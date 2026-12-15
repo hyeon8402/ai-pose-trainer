@@ -74,7 +74,7 @@ export function normalizeSet(s = {}) {
     kg: num(s.kg),
     reps: num(s.reps),
     sec: num(s.sec),
-    type: ["normal", "warmup", "drop", "failure"].includes(s.type) ? s.type : "normal",
+    type: ["normal", "warmup", "compound", "super", "tri", "drop", "amrap", "failure", "assisted"].includes(s.type) ? s.type : "normal",
     rir: num(s.rir),
     done: Boolean(s.done),
     ...(typeof s.doneAt === "number" ? { doneAt: s.doneAt } : {}),

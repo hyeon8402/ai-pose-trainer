@@ -32,9 +32,21 @@ const sheet = $("sheet");
 const sheetBody = $("sheet-body");
 
 const TITLES = { workout: "홈", history: "기록", stats: "통계", exercise: "종목별 기록" };
-const SET_TYPES = ["normal", "warmup", "drop", "failure"];
-const TYPE_LABEL = { warmup: "W", drop: "D", failure: "F" };
-const TYPE_NAME = { normal: "일반", warmup: "워밍업", drop: "드롭", failure: "실패" };
+// set types: [type, name, what it is, label on the set number (none = the number)]
+const SET_TYPE_LIST = [
+  ["normal", "일반", "일반 세트", null],
+  ["warmup", "웜업", "근육을 준비하기 위한 워밍업 (기록·볼륨에 안 들어가요)", "W"],
+  ["compound", "컴파운드", "같은 근육 운동 두 가지를 연속으로", "C"],
+  ["super", "슈퍼", "두 가지 운동을 휴식 없이", "S"],
+  ["tri", "트라이", "세 가지 운동을 휴식 없이", "T"],
+  ["drop", "드랍", "휴식 없이 무게를 내려서 이어 하기", "D"],
+  ["amrap", "암랩", "가능한 한 많은 횟수", "A"],
+  ["failure", "실패", "끝까지 못 한 세트", "F"],
+  ["assisted", "보조", "보조를 받아 세트를 완료", "B"],
+];
+const SET_TYPES = SET_TYPE_LIST.map((t) => t[0]);
+const TYPE_LABEL = Object.fromEntries(SET_TYPE_LIST.filter((t) => t[3]).map((t) => [t[0], t[3]]));
+const TYPE_NAME = Object.fromEntries(SET_TYPE_LIST.map((t) => [t[0], t[1]]));
 
 const state = {
   data: load(),
@@ -845,9 +857,14 @@ function onWorkoutClick(target) {
       return render();
     case "cycle-type": {
       const s = entry.sets[si];
-      s.type = SET_TYPES[(SET_TYPES.indexOf(s.type) + 1) % SET_TYPES.length];
-      persist(true);
-      return render();
+      readRow(row, s); // keep what was typed in the row
+      state.typeTarget = { ei, si, editId: state.editId };
+      return openSheet(`
+        <h2 class="type-title">세트 타입 <small class="muted">${si + 1}번째 세트</small></h2>
+        <div class="type-list">${SET_TYPE_LIST.map(([t, name, desc, lab]) => `
+          <button type="button" class="type-opt ${s.type === t ? "on" : ""}" data-settype="${t}">
+            <i class="radio"></i><span class="type-badge ${t}">${lab ?? si + 1}</span>
+            <span class="type-txt"><b>${name}</b><small>${desc}</small></span></button>`).join("")}</div>`);
     }
     case "toggle-done": {
       const s = entry.sets[si];
@@ -1535,6 +1552,18 @@ function showExercise(id) {
 }
 
 sheetBody.addEventListener("click", (event) => {
+  const st = event.target.closest("[data-settype]");
+  if (st && state.typeTarget) {
+    const { ei, si } = state.typeTarget;
+    const set = cur()?.exercises[ei]?.sets[si];
+    state.typeTarget = null;
+    if (set) {
+      set.type = st.dataset.settype;
+      persist(true);
+    }
+    closeSheet();
+    return render();
+  }
   const mv = event.target.closest("[data-rmove]");
   if (mv) {
     const [i, dir] = mv.dataset.rmove.split(":").map(Number);

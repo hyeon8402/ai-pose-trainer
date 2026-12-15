@@ -4,7 +4,7 @@
  *
  * Data shapes
  *   workout: { id, start (ms), end (ms|null), exercises: [{ exId, sets: [set] }] }
- *   set:     { kg, reps, sec, type: "normal"|"warmup"|"drop"|"failure", rir: number|null, done }
+ *   set:     { kg, reps, sec, type: "normal"|"warmup"|"compound"|"super"|"tri"|"drop"|"amrap"|"failure"|"assisted", rir: number|null, done }
  * (Written for the Korean fork; not part of the original project.)
  */
 
