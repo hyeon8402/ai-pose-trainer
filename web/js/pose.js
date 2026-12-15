@@ -9,11 +9,14 @@
 const VERSION = "0.10.21";
 const LIBRARY_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
 // "full" is more accurate than "lite" and still runs in real time on recent phones.
-// If it cannot be loaded, the detector falls back to "lite".
-const MODEL_URLS = [
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-];
+// "heavy" is the most accurate but much slower: it is an option, not the default.
+// If the chosen model cannot be loaded, the detector falls back to the next one.
+const MODEL_BASE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker";
+export const MODELS = {
+  heavy: `${MODEL_BASE}/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task`,
+  full: `${MODEL_BASE}/pose_landmarker_full/float16/1/pose_landmarker_full.task`,
+  lite: `${MODEL_BASE}/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`,
+};
 
 export class PoseDetector {
   constructor(library, fileset) {
@@ -21,34 +24,60 @@ export class PoseDetector {
     this.fileset = fileset;
     this.landmarker = null;
     this.delegate = null; // "GPU" or "CPU"
+    this.modelName = null; // "heavy", "full" or "lite"
     this._lastTimestamp = -1;
     this._switching = false;
   }
 
   /** Download and start the pose model (needs the internet the first time). */
-  static async create() {
+  static async create(preferred = "full") {
     const library = await import(`${LIBRARY_URL}/vision_bundle.mjs`);
     const fileset = await library.FilesetResolver.forVisionTasks(`${LIBRARY_URL}/wasm`);
     const detector = new PoseDetector(library, fileset);
+    const order = preferred === "heavy" ? ["heavy", "full", "lite"] : ["full", "lite"];
     let lastError = null;
-    for (const model of MODEL_URLS) {
-      for (const delegate of ["GPU", "CPU"]) {
-        try {
-          detector.model = model;
-          detector.landmarker = await detector._make(delegate);
-          detector.delegate = delegate;
-          return detector;
-        } catch (error) {
-          lastError = error; // GPU is not available everywhere: fall back to CPU
-        }
+    for (const name of order) {
+      try {
+        await detector.useModel(name);
+        return detector;
+      } catch (error) {
+        lastError = error;
       }
     }
     throw lastError;
   }
 
-  _make(delegate) {
+  /**
+   * Switch to another model. On failure the current model keeps running and the error
+   * is thrown, so the caller can tell the user.
+   */
+  async useModel(name) {
+    const url = MODELS[name];
+    if (!url) throw new Error(`unknown model ${name}`);
+    let lastError = null;
+    for (const delegate of ["GPU", "CPU"]) {
+      try {
+        const landmarker = await this._make(delegate, url);
+        const old = this.landmarker;
+        Object.assign(this, { landmarker, delegate, model: url, modelName: name });
+        if (old && old.close) {
+          try {
+            old.close();
+          } catch (_error) {
+            /* already closed */
+          }
+        }
+        return;
+      } catch (error) {
+        lastError = error; // GPU is not available everywhere: fall back to CPU
+      }
+    }
+    throw lastError;
+  }
+
+  _make(delegate, model = this.model) {
     return this.library.PoseLandmarker.createFromOptions(this.fileset, {
-      baseOptions: { modelAssetPath: this.model, delegate },
+      baseOptions: { modelAssetPath: model, delegate },
       runningMode: "VIDEO",
       numPoses: 1,
       minPoseDetectionConfidence: 0.5,

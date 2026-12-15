@@ -44,7 +44,9 @@ const FEEDBACK_KO = {
   "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
 };
 const ko = (text) => FEEDBACK_KO[text] ?? text;
-const readyText = () => `준비 완료 (${app.detector.delegate === "GPU" ? "GPU" : "CPU"})`;
+const MODEL_KO = { heavy: "정확도 우선", full: "기본", lite: "가벼운" };
+const readyText = () =>
+  `준비 완료 (${MODEL_KO[app.detector.modelName] ?? app.detector.modelName} 모델 · ${app.detector.delegate === "GPU" ? "GPU" : "CPU"})`;
 const $ = (id) => document.getElementById(id);
 
 const el = {
@@ -67,6 +69,7 @@ const el = {
   btnFlip: $("btn-flip"),
   btnSound: $("btn-sound"),
   btnRec: $("btn-rec"),
+  btnModel: $("btn-model"),
   rec: $("rec"),
   halfReps: $("half-reps"),
   formWarnings: $("form-warnings"),
@@ -102,7 +105,23 @@ const app = {
   rec: null, // { recorder, chunks, canvas, ctx, start, type }
   orientation: null, // { beta, gamma } from the phone's tilt sensor
   filter: new LandmarkFilter(), // drops impossible frames and smooths the jitter
+  heavy: loadSetting("heavy-model") === "on", // 정확도 우선 모델을 쓸지
 };
+
+function loadSetting(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (_error) {
+    return null;
+  }
+}
+function saveSetting(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (_error) {
+    /* private mode etc.: the setting just isn't remembered */
+  }
+}
 app.counter = new EXERCISES[app.exerciseName]();
 
 // ---- small helpers -----------------------------------------------------------
@@ -227,7 +246,8 @@ async function enableCamera() {
     if (!app.detector) {
       setStatus("AI 모델 불러오는 중...");
       try {
-        app.detector = await PoseDetector.create();
+        if (app.heavy) setStatus("정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)");
+        app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full");
       } catch (error) {
         throw Object.assign(new Error("model"), { cause: error, isModelError: true });
       }
@@ -245,7 +265,12 @@ async function enableCamera() {
 
   el.splash.hidden = true;
   el.hud.hidden = false;
-  for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec]) button.disabled = false;
+  for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel]) button.disabled = false;
+  if (app.heavy && app.detector.modelName !== "heavy") {
+    app.heavy = false; // could not load it: show the switch as off
+    notify("정확도 우선 모델을 못 불러와서 기본 모델로 시작했어요", 5000);
+  }
+  renderModel();
   setStatus(readyText());
   requestAnimationFrame(loop);
 }
@@ -376,10 +401,37 @@ function resetSession() {
   renderControls();
 }
 
+// ---- 모델 바꾸기 (정확도 우선 = heavy) ----------------------------------------------
+function renderModel() {
+  el.btnModel.textContent = app.heavy ? "정확도 우선: 켜짐" : "정확도 우선: 꺼짐";
+  el.btnModel.setAttribute("aria-pressed", String(app.heavy));
+}
+
+async function toggleModel() {
+  if (app.running || !app.detector) return;
+  const want = !app.heavy;
+  el.btnModel.disabled = true;
+  setStatus(want ? "정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)" : "기본 모델로 바꾸는 중...");
+  try {
+    await app.detector.useModel(want ? "heavy" : "full");
+    app.heavy = want;
+    saveSetting("heavy-model", want ? "on" : "off");
+    app.filter.reset();
+    app.fps = 0; // measure the new model's speed from scratch
+    notify(want ? "정확도 우선 모델로 바꿨어요. FPS를 확인해 보세요" : "기본 모델로 바꿨어요", 5000);
+  } catch (_error) {
+    notify("모델을 바꾸지 못했어요. 인터넷 연결을 확인해 주세요", 5000);
+  } finally {
+    el.btnModel.disabled = app.running;
+    renderModel();
+  }
+}
+
 function renderControls() {
   el.btnStart.textContent = app.running ? "정지" : "시작";
   el.btnStart.classList.toggle("stop", app.running);
   el.btnFlip.disabled = app.running;
+  el.btnModel.disabled = app.running || !app.detector;
   for (const button of el.picker.children) button.disabled = app.running;
 }
 
@@ -643,6 +695,8 @@ el.btnCamera.addEventListener("click", enableCamera);
 el.btnStart.addEventListener("click", () => (app.running ? stopSession() : startSession()));
 el.btnReset.addEventListener("click", resetSession);
 el.btnFlip.addEventListener("click", flipCamera);
+el.btnModel.addEventListener("click", toggleModel);
+renderModel();
 el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startRecording()));
 // 탭을 닫거나 다른 앱으로 갈 때 녹화 중이면 거기까지 저장해요.
 document.addEventListener("visibilitychange", () => {
