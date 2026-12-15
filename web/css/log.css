@@ -83,7 +83,8 @@ select.field {
   background: #11233b; border-top: 1px solid #23406a; z-index: 20; flex-wrap: nowrap;
 }
 .rest-label { font-size: 0.85rem; color: var(--muted); }
-.rest-time { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.2em; }
+button.rest-time { background: none; border: 0; color: inherit; padding: 0; text-decoration: underline dotted #4f6d96; text-underline-offset: 4px; }
+.rest-time { font-family: inherit; font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .rest-progress { flex: 1; min-width: 30px; height: 6px; border-radius: 3px; background: #23406a; overflow: hidden; }
 .rest-progress div { height: 100%; background: var(--accent); width: 0; }
 .rest-bar.over .rest-time { color: var(--good); }
@@ -169,3 +170,26 @@ select.field {
   background: #2b3242; color: var(--text); padding: 10px 16px; border-radius: 12px; z-index: 40;
   font-size: 0.9rem; max-width: 90vw; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
 }
+
+/* ---- wheel picker ---- */
+.wheel-wrap { position: relative; display: flex; justify-content: center; gap: 18px; padding: 4px 0; }
+.wheel-wrap::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 220px; height: 40px;
+  transform: translate(-50%, -50%); background: var(--panel-2); border-radius: 12px; pointer-events: none;
+}
+.wheel-col { position: relative; display: flex; align-items: center; gap: 6px; }
+.wheel {
+  height: 200px; width: 64px; overflow-y: scroll; scroll-snap-type: y mandatory;
+  padding: 80px 0; box-sizing: border-box; scrollbar-width: none; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent);
+  mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent);
+  touch-action: pan-y;
+}
+.wheel::-webkit-scrollbar { display: none; }
+.wheel:focus-visible { outline: 2px solid var(--accent); border-radius: 12px; }
+.wheel > div {
+  height: 40px; line-height: 40px; text-align: center; scroll-snap-align: center;
+  font-size: 1.35rem; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.wheel > div.sel { color: var(--text); font-weight: 800; font-size: 1.6rem; }
+.wheel-unit { font-weight: 700; color: var(--muted); }

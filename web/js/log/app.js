@@ -417,6 +417,7 @@ function beep() {
     /* no sound */
   }
 }
+$("rest-time").addEventListener("click", openRestNow);
 $("rest-bar").addEventListener("click", (event) => {
   const b = event.target.closest("[data-rest]");
   if (!b || !state.rest) return;
@@ -666,6 +667,21 @@ sheetBody.addEventListener("click", (event) => {
     unhide: () => setHidden(false),
     restore: restoreDefault,
     "delete-exercise": deleteExercise,
+    "rest-apply": () => {
+      const t = state.restChoice?.() ?? 0;
+      closeSheet();
+      if (t) startRest(t);
+      else stopRest();
+    },
+    "rest-default": () => {
+      const t = state.restChoice?.() ?? 0;
+      state.data.settings.restSeconds = t;
+      persist(true);
+      closeSheet();
+      if (t) startRest(t);
+      else stopRest();
+      toast(`기본 휴식 시간을 ${restText(t)}(으)로 바꿨어요`);
+    },
     export: exportBackup,
     import: () => $("import-file").click(),
     "wipe": wipeAll,
@@ -675,10 +691,6 @@ sheetBody.addEventListener("click", (event) => {
 sheetBody.addEventListener("input", (event) => {
   if (event.target.id === "pick-search") renderPickList();
   if (event.target.id === "manage-search") renderManageList();
-  if (event.target.id === "set-rest") {
-    state.data.settings.restSeconds = Number(event.target.value);
-    persist(true);
-  }
   if (event.target.id === "set-sound") {
     state.data.settings.sound = event.target.checked;
     persist(true);
@@ -882,15 +894,94 @@ function recoverText(f) {
   return h >= 24 ? `약 ${Math.floor(h / 24)}일 ${h % 24}시간 뒤 회복` : `약 ${h}시간 뒤 회복`;
 }
 
+// ---- wheel picker (drag up/down to choose minutes and seconds) -----------------
+const WHEEL_ITEM = 40; // px, must match .wheel > div height in log.css
+const MINUTES = Array.from({ length: 11 }, (_, i) => i); // 0..10
+const SECONDS = Array.from({ length: 12 }, (_, i) => i * 5); // 0..55
+
+function wheel(name, values, current, unit) {
+  return `<div class="wheel-col"><div class="wheel" data-wheel="${name}" tabindex="0" role="listbox" aria-label="${unit}">
+    ${values.map((v) => `<div data-value="${v}" role="option" ${v === current ? 'aria-selected="true" class="sel"' : ""}>${String(v).padStart(2, "0")}</div>`).join("")}
+  </div><span class="wheel-unit">${unit}</span></div>`;
+}
+
+/** Minutes + seconds wheels for a duration. */
+function durationWheels(seconds) {
+  const m = Math.min(10, Math.floor(seconds / 60));
+  const sec = SECONDS.reduce((best, v) => (Math.abs(v - (seconds % 60)) < Math.abs(best - (seconds % 60)) ? v : best), 0);
+  return `<div class="wheel-wrap">${wheel("min", MINUTES, m, "분")}${wheel("sec", SECONDS, sec, "초")}</div>`;
+}
+
+/** Make the wheels in the open sheet scrollable; onChange(totalSeconds) after each settle. */
+function initWheels(onChange) {
+  const wheels = [...sheetBody.querySelectorAll("[data-wheel]")];
+  const value = (w) => Number(w.querySelector(".sel")?.dataset.value ?? 0);
+  const total = () => {
+    const get = (n) => value(wheels.find((w) => w.dataset.wheel === n));
+    return get("min") * 60 + get("sec");
+  };
+  for (const w of wheels) {
+    const items = [...w.children];
+    const start = Math.max(0, items.findIndex((i) => i.classList.contains("sel")));
+    w.scrollTop = start * WHEEL_ITEM;
+    let timer = null;
+    const pick = (index) => {
+      items.forEach((item, i) => {
+        item.classList.toggle("sel", i === index);
+        if (i === index) item.setAttribute("aria-selected", "true");
+        else item.removeAttribute("aria-selected");
+      });
+    };
+    const settle = () => {
+      const index = Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / WHEEL_ITEM)));
+      pick(index);
+      onChange(total());
+    };
+    w.addEventListener("scroll", () => {
+      pick(Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / WHEEL_ITEM))));
+      clearTimeout(timer);
+      timer = setTimeout(settle, 140);
+    });
+    // tap an item to jump to it; arrow keys for keyboards
+    w.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-value]");
+      if (item) w.scrollTo({ top: items.indexOf(item) * WHEEL_ITEM, behavior: "smooth" });
+    });
+    w.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      w.scrollBy({ top: event.key === "ArrowUp" ? -WHEEL_ITEM : WHEEL_ITEM, behavior: "smooth" });
+    });
+  }
+}
+
+const restText = (seconds) => (seconds ? `${Math.floor(seconds / 60)}분 ${String(seconds % 60).padStart(2, "0")}초` : "끔");
+
+/** Tap the timer while resting: change just this rest. */
+function openRestNow() {
+  if (!state.rest) return;
+  const left = Math.max(0, Math.round((state.rest.end - Date.now()) / 1000));
+  let chosen = left;
+  openSheet(`
+    <div class="row between"><h2>이번 휴식 시간</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
+    <p class="muted small-text">위아래로 끌어서 남은 시간을 정해요.</p>
+    ${durationWheels(left)}
+    <div class="row">
+      <button class="btn grow" type="button" data-sheet="rest-default">기본값으로 저장</button>
+      <button class="btn primary grow" type="button" data-sheet="rest-apply">적용</button>
+    </div>`);
+  initWheels((t) => (chosen = t));
+  state.restChoice = () => chosen;
+}
+
 // ---- settings / backup -------------------------------------------------------
 function openSettings() {
-  const opts = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300]
-    .map((s) => `<option value="${s}" ${s === state.data.settings.restSeconds ? "selected" : ""}>${clock(s)}</option>`)
-    .join("");
   const finished = state.data.workouts.filter((w) => w.end).length;
   openSheet(`
     <div class="row between"><h2>설정</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
-    <label class="row between">기본 휴식 시간 <select id="set-rest" style="width:auto">${opts}</select></label>
+    <div class="row between"><b>기본 휴식 시간</b><span class="muted" id="rest-value">${restText(state.data.settings.restSeconds)}</span></div>
+    ${durationWheels(state.data.settings.restSeconds)}
+    <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요. 운동 중에는 아래 타이머 숫자를 눌러 이번 휴식만 바꿀 수 있어요.</p>
     <label class="row between">휴식 끝 알림 소리 <input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
     <button class="btn" type="button" data-sheet="manage">운동 종류 관리 (추가·수정·숨기기)</button>
     <h3>백업</h3>
@@ -901,6 +992,11 @@ function openSettings() {
     </div>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
     <button class="btn small danger" type="button" data-sheet="wipe">모든 기록 지우기</button>`);
+  initWheels((t) => {
+    state.data.settings.restSeconds = t;
+    $("rest-value").textContent = restText(t);
+    persist(true);
+  });
 }
 
 function exportBackup() {
