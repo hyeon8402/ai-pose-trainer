@@ -16,6 +16,7 @@ export function emptyData() {
     customExercises: [],
     exerciseEdits: {}, // built-in exercise id -> { name, part, kind, primary, secondary }
     hiddenExercises: [], // ids hidden from the exercise picker
+    folders: [], // [{ id, name, exIds }] e.g. one per gym, holding what can be done there
     settings: { restSeconds: 90, sound: true },
   };
 }
@@ -45,6 +46,9 @@ export function normalize(raw) {
       ? raw.exerciseEdits
       : {};
   data.hiddenExercises = Array.isArray(raw.hiddenExercises) ? raw.hiddenExercises.map(String) : [];
+  data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
+    .filter((f) => f && f.id && typeof f.name === "string")
+    .map((f) => ({ id: String(f.id), name: f.name, exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
   return data;
 }
 
@@ -96,8 +100,19 @@ export async function askToKeep() {
   return false;
 }
 
-export function backupText(data) {
-  return JSON.stringify({ kind: BACKUP_KIND, exportedAt: new Date().toISOString(), data }, null, 1);
+/** `media`: the user's own pictures as { exerciseId: dataURL } (optional). */
+export function backupText(data, media = {}) {
+  return JSON.stringify({ kind: BACKUP_KIND, exportedAt: new Date().toISOString(), data, media }, null, 1);
+}
+
+/** The pictures inside a backup file's text ({} if none). */
+export function backupMedia(text) {
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && parsed.media && typeof parsed.media === "object" ? parsed.media : {};
+  } catch (_error) {
+    return {};
+  }
 }
 
 /**
@@ -128,5 +143,9 @@ export function restoreBackup(text, current, { merge = true } = {}) {
     // changes already made on this phone win; the backup only fills in the rest
     exerciseEdits: { ...incoming.exerciseEdits, ...current.exerciseEdits },
     hiddenExercises: [...new Set([...current.hiddenExercises, ...incoming.hiddenExercises])],
+    folders: [
+      ...current.folders,
+      ...incoming.folders.filter((f) => !current.folders.some((c) => c.id === f.id)),
+    ],
   };
 }

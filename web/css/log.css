@@ -193,3 +193,25 @@ button.rest-time { background: none; border: 0; color: inherit; padding: 0; text
 }
 .wheel > div.sel { color: var(--text); font-weight: 800; font-size: 1.6rem; }
 .wheel-unit { font-weight: 700; color: var(--muted); }
+
+/* ---- exercise pictures ---- */
+.thumb {
+  position: relative; display: inline-block; flex: none; width: 52px; height: 52px; border-radius: 10px;
+  overflow: hidden; background: #fff;
+}
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.thumb.anim img:nth-child(2) { animation: frame-swap 1.6s steps(1) infinite; }
+@keyframes frame-swap { 0% { opacity: 0; } 50% { opacity: 1; } }
+.thumb.none { background: var(--panel-2); display: inline-grid; place-items: center; font-size: 1.4rem; }
+.thumb.big-thumb { width: 96px; height: 96px; }
+.thumb.hero { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 14px; }
+.thumb.hero img { object-fit: contain; background: #fff; }
+.thumb-btn { padding: 0; border: 0; background: none; border-radius: 10px; flex: none; line-height: 0; }
+.ex-head .thumb { width: 44px; height: 44px; }
+.pick-list button.has-thumb { grid-template-columns: 52px 1fr; align-items: center; column-gap: 12px; display: grid; }
+.pick-text { display: grid; gap: 2px; }
+.pick-check {
+  display: flex; align-items: center; gap: 12px; background: var(--panel-2); border-radius: 12px; padding: 8px 12px;
+}
+.pick-check .thumb { width: 40px; height: 40px; }
+.pick-check input { width: 22px; height: 22px; }

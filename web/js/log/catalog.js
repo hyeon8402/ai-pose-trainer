@@ -100,6 +100,11 @@ export const EXERCISES = [
   ex("stairs", "천국의 계단", "유산소", [], ["calves", "glutes"], "time"),
 ];
 
+// Built-in exercises have two photos each (start and end of the movement) in img/ex/,
+// shown one after the other like a GIF. Source: free-exercise-db (public domain),
+// see img/ex/SOURCES.md.
+for (const e of EXERCISES) e.img = `img/ex/${e.id}`;
+
 /**
  * Look up an exercise by id. `list` (the user's own and edited exercises, as made by
  * exerciseList) is searched first, so the user's changes win over the built-in list.

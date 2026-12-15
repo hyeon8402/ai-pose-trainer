@@ -12,7 +12,7 @@ import {
   workoutSummary,
 } from "../js/log/calc.js";
 import { EXERCISES, MUSCLES, exerciseList, findExercise } from "../js/log/catalog.js";
-import { emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
+import { backupMedia, emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
 
 const H = 3600 * 1000;
 const set = (kg, reps, extra = {}) => ({ kg, reps, sec: null, type: "normal", rir: null, done: true, ...extra });
@@ -149,4 +149,22 @@ test("storage keeps exercise edits and merges them from backups", () => {
   assert.equal(merged.exerciseEdits.bench.name, "A"); // this phone's change wins
   assert.equal(merged.exerciseEdits.squat.name, "S");
   assert.deepEqual(merged.hiddenExercises.sort(), ["dips", "shrug"]);
+});
+
+test("folders (gyms) are kept, cleaned and merged; pictures ride along in backups", () => {
+  const data = normalize({ folders: [{ id: "g1", name: "강남 헬스", exIds: ["bench", "bench", "squat"] }, { name: "no id" }] });
+  assert.equal(data.folders.length, 1);
+  assert.deepEqual(data.folders[0].exIds, ["bench", "squat"]); // duplicates removed
+  const text = backupText(normalize({ folders: [{ id: "g2", name: "회사 헬스", exIds: ["dips"] }, { id: "g1", name: "다른 이름", exIds: [] }] }), { mine: "data:image/gif;base64,R0lG" });
+  const merged = restoreBackup(text, data);
+  assert.deepEqual(merged.folders.map((f) => f.name), ["강남 헬스", "회사 헬스"]); // same id: this phone wins
+  assert.deepEqual(backupMedia(text), { mine: "data:image/gif;base64,R0lG" });
+  assert.deepEqual(backupMedia("nope"), {});
+});
+
+test("every built-in exercise has its two photos", async () => {
+  const { existsSync } = await import("node:fs");
+  for (const e of EXERCISES) {
+    for (const n of [0, 1]) assert.ok(existsSync(new URL(`../${e.img}-${n}.jpg`, import.meta.url)), `${e.id}-${n}`);
+  }
 });
