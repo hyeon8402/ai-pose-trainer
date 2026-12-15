@@ -436,3 +436,27 @@ test("push-ups still count with the phone on its side (screen rotation locked)",
   const s = new Clock(noSensor, turned).rep(175, 70);
   assert.equal(noSensor.count, 0);
 });
+
+test("a person whose lockout reads low (about 148 degrees) still gets every push-up", () => {
+  // arms never read straighter than 148: the old fixed 150-degree line missed every rep
+  const c = new PushUpCounter();
+  const clock = new Clock(c, pushupLandmarks);
+  for (let k = 0; k < 8; k++) clock.frame(148); // starting plank
+  for (let i = 0; i < 5; i++) {
+    clock.rep(148, 65);
+    for (let k = 0; k < 4; k++) clock.frame(148);
+  }
+  assert.equal(c.count, 5);
+  assert.ok(c.thresholds().up < 140, `${JSON.stringify(c.thresholds())}`);
+  // a wobble at the top is still not a rep
+  for (const a of [148, 135, 125, 135, 148]) clock.frame(a);
+  assert.equal(c.count, 5);
+});
+
+test("thresholds never go above the defaults for straight-armed people", () => {
+  const c = new PushUpCounter();
+  const clock = new Clock(c, pushupLandmarks);
+  for (let i = 0; i < 3; i++) clock.rep(178, 70);
+  assert.equal(c.count, 3);
+  assert.deepEqual(c.thresholds(), { up: c.UP_ANGLE, start: c.START_ANGLE });
+});

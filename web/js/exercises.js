@@ -78,6 +78,11 @@ export class Exercise {
   START_ANGLE = 150;
   DOWN_ANGLE = 100;
   HALF_REP_MARGIN = 15; // must go this far below START_ANGLE to count as a half rep
+  // Personal lockout: people (and camera angles) differ in how straight the joint reads at
+  // the top. The thresholds follow the angle actually reached at the top of the movement,
+  // never above UP_ANGLE / START_ANGLE.
+  TOP_MARGIN = 12; // a rep is finished this far below the person's lockout
+  START_MARGIN = 20; // a rep starts this far below it
   SMOOTHING = 0.6; // 1.0 = no smoothing (the landmarks are already filtered)
   SIDES = []; // one array of landmark indices per body side
   VISIBLE = []; // positions inside those arrays that must be visible
@@ -90,6 +95,7 @@ export class Exercise {
     this._t = performance.now() / 1000;
     this.up = [0, -1, 0]; // true up in camera coordinates (see torsoAngle)
     this.torso = null; // live torso angle from vertical (smoothed), or null
+    this._lockout = null; // learned top angle of this person (see thresholds)
     this.restartMotion();
   }
 
@@ -112,7 +118,19 @@ export class Exercise {
   reset() {
     this.count = 0;
     this.attempts = [];
+    this._lockout = null;
     this.restartMotion();
+  }
+
+  /** The angles that start and finish a rep, adapted to this person's lockout. */
+  thresholds() {
+    const top = this._lockout ?? this._peak;
+    if (top === null || top === undefined) return { up: this.UP_ANGLE, start: this.START_ANGLE };
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    return {
+      up: clamp(top - this.TOP_MARGIN, this.DOWN_ANGLE + 30, this.UP_ANGLE),
+      start: clamp(top - this.START_MARGIN, this.DOWN_ANGLE + 20, this.START_ANGLE),
+    };
   }
 
   /** Forget the movement in progress but keep the count and statistics. */
@@ -146,7 +164,7 @@ export class Exercise {
     if (
       this._descending &&
       this._minAngle !== null &&
-      this._minAngle < this.START_ANGLE - this.HALF_REP_MARGIN
+      this._minAngle < this.thresholds().start - this.HALF_REP_MARGIN
     ) {
       this._record(false);
     }
@@ -289,9 +307,14 @@ export class Exercise {
     if (this.stage === "up" && !this._descending) {
       this._peak = this._peak === null ? angle : Math.max(this._peak, angle);
     }
+    const { up, start } = this.thresholds();
     if (this.stage === "up") {
-      if (angle < this.START_ANGLE) {
+      if (angle < start) {
         if (!this._descending) {
+          // learn the lockout from the top just before each rep
+          if (this._peak !== null) {
+            this._lockout = this._lockout === null ? this._peak : 0.6 * this._lockout + 0.4 * this._peak;
+          }
           this._descending = true;
           this._repStart = this._t;
           this._minAngle = angle;
@@ -304,9 +327,9 @@ export class Exercise {
       }
       if (angle < this.DOWN_ANGLE) {
         this.stage = "down";
-      } else if (this._descending && angle > this.UP_ANGLE) {
+      } else if (this._descending && angle > up) {
         this._descending = false;
-        if (this._minAngle < this.START_ANGLE - this.HALF_REP_MARGIN) {
+        if (this._minAngle < start - this.HALF_REP_MARGIN) {
           this._record(false);
           this._setSticky("Go lower", false);
         }
@@ -315,7 +338,7 @@ export class Exercise {
     } else {
       // stage === "down"
       this._minAngle = Math.min(this._minAngle, angle);
-      if (angle > this.UP_ANGLE) {
+      if (angle > up) {
         this.stage = "up";
         this._descending = false;
         this.count += 1;
@@ -504,7 +527,7 @@ export class PressCounter extends Exercise {
 
     // Straight arms that are not pointing away from the chest: not a press. Checking this
     // whenever the arms are straight means a rep can neither start nor finish there.
-    if (!inPosition && raw >= this.START_ANGLE) {
+    if (!inPosition && raw >= this.thresholds().start) {
       this.restartMotion();
       return this._state(null, this.MESSAGES.position, false);
     }
