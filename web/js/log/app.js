@@ -251,7 +251,7 @@ function renderFocus(w, i) {
     .join("");
   const recent = recentSessions(entry.exId, w.id);
   const camera = e?.camera
-    ? `<a class="btn small" href="camera.html?exercise=${encodeURIComponent(e.camera)}" title="카메라로 횟수 세기">📷</a>`
+    ? `<a class="btn small cam-inline-btn" href="camera.html?exercise=${encodeURIComponent(e.camera)}" title="카메라로 횟수 세기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>AI 카운트</span></a>`
     : "";
   return `
   <div class="focus-top">
@@ -270,10 +270,10 @@ function renderFocus(w, i) {
       <textarea data-note="${i}" rows="2" maxlength="300" placeholder="이 운동 메모 (예: 의자 높이 4, 그립 넓게)">${esc(entry.note ?? "")}</textarea></details>
     ${renderExerciseCard(w, entry, i, prs, true)}
     <div class="focus-btns">
-      <button type="button" class="link-btn red" data-action="add-set">＋ 세트추가</button>
-      <button type="button" class="link-btn yellow" data-action="remove-set" ${entry.sets.length ? "" : "disabled"}>− 세트삭제</button>
-      <button type="button" class="link-btn green" data-action="all-done">✓ 모든 세트완료</button>
-      <button type="button" class="link-btn" data-action="next">→ ${i < w.exercises.length - 1 ? "다음운동" : "목록으로"}</button>
+      <button type="button" class="link-btn red" data-action="add-set">＋ 세트 추가</button>
+      <button type="button" class="link-btn yellow" data-action="remove-set" ${entry.sets.length ? "" : "disabled"}>− 세트 삭제</button>
+      <button type="button" class="link-btn green" data-action="all-done">✓ 모든 세트 완료</button>
+      <button type="button" class="link-btn next-ex" data-action="next">${i < w.exercises.length - 1 ? "다음 운동 →" : "목록으로 →"}</button>
     </div>
     <h3 class="sub">현재 기록</h3>
     <div class="rec-grid">${kind === "weight"
@@ -1079,7 +1079,7 @@ function renderPickList() {
           return `<div class="pick-row ${order >= 0 ? "picked" : ""}" data-pick="${esc(e.id)}">
             <button type="button" class="fav ${isFavorite(e.id) ? "on" : ""}" data-fav="${esc(e.id)}" aria-label="좋아하는 운동">${isFavorite(e.id) ? "♥" : "♡"}</button>
             <span class="pick-thumb">${thumb(e)}${order >= 0 ? `<b class="pick-order">${order + 1}</b>` : ""}</span>
-            <span class="pick-text"><b>${esc(e.name)}${e.camera ? " 📷" : ""}</b>
+            <span class="pick-text"><b>${esc(e.name)}${e.camera ? `<span class="cam-badge" title="AI 카메라 지원"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>` : ""}</b>
               <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
               <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small></span>
             <button type="button" class="more" data-edit="${esc(e.id)}" aria-label="수정·폴더·숨기기">⋯</button>
@@ -1194,7 +1194,7 @@ function renderManageList() {
           return `<div class="pick-row ${folder ? "" : "plain"} ${inF ? "picked" : ""}" ${folder ? `data-fx="${esc(e.id)}"` : `data-edit="${esc(e.id)}"`}>
             ${folder ? `<span class="fx-check ${inF ? "on" : ""}">${inF ? "✓" : ""}</span>` : ""}
             <span class="pick-thumb">${thumb(e)}</span>
-            <span class="pick-text"><b>${esc(e.name)}${e.camera ? " 📷" : ""}</b>
+            <span class="pick-text"><b>${esc(e.name)}${e.camera ? `<span class="cam-badge" title="AI 카메라 지원"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>` : ""}</b>
               <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
               <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}${tags.length ? ` · ${tags.join(" · ")}` : ""}</small></span>
             <button type="button" class="more" data-edit="${esc(e.id)}" aria-label="수정·숨기기">⋯</button>
@@ -2257,26 +2257,65 @@ function openRestNow() {
 // ---- settings / backup -------------------------------------------------------
 function openSettings() {
   const finished = state.data.workouts.filter((w) => w.end).length;
+  const routineCount = (state.data.routines || []).length;
+  const customCount = (state.data.customExercises || []).filter((e) => !e.deleted).length;
   openSheet(`
     <div class="row between"><h2>설정</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
-    <div class="row between"><b>기본 휴식 시간</b><span class="muted" id="rest-value">${restText(state.data.settings.restSeconds)}</span></div>
-    ${durationWheels(state.data.settings.restSeconds)}
-    <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요. 운동 중에는 아래 타이머 숫자를 눌러 이번 휴식만 바꿀 수 있어요.</p>
-    <label class="row between">키 (cm) <input type="number" id="set-height" inputmode="numeric" min="120" max="230" placeholder="175" value="${state.data.settings.heightCm ?? ""}" style="width:90px;text-align:center"></label>
-    <p class="legend">카메라 카운터가 이동 거리(cm)와 속도(m/s)를 계산할 때 써요.</p>
-    <label class="row between">피로도 지도 그림 <select id="set-body" style="width:auto">
-      <option value="photo" ${state.data.settings.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
-      <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
-    <label class="row between">휴식 끝 알림 소리 <input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
-    <button class="btn" type="button" data-sheet="manage">운동 종류 · 폴더 관리</button>
-    <h3>백업</h3>
-    <p class="muted small-text">기록은 이 폰의 브라우저 안에만 있어요 (지금 ${finished}회). 브라우저 데이터를 지우거나 폰을 바꾸면 사라지니 가끔 백업 파일을 저장해 두세요. 내가 넣은 사진·GIF도 백업 파일에 들어가요.${state.persisted ? " 이 브라우저는 기록을 지우지 않도록 설정됐어요." : ""}</p>
-    <div class="row">
-      <button class="btn grow" type="button" data-sheet="export">백업 파일 저장</button>
-      <button class="btn grow" type="button" data-sheet="import">백업 불러오기</button>
+    <div class="settings-card">
+      <div class="row between"><b>기본 휴식 시간</b><span class="rest-val-pill" id="rest-value">${restText(state.data.settings.restSeconds)}</span></div>
+      ${durationWheels(state.data.settings.restSeconds)}
+      <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요.</p>
+      <label class="row between setting-line"><span>키 (cm)</span><input type="number" id="set-height" inputmode="numeric" min="120" max="230" placeholder="175" value="${state.data.settings.heightCm ?? ""}" style="width:88px;text-align:center"></label>
+      <p class="legend">카메라 카운터가 이동 거리(cm)와 속도(m/s)를 계산할 때 써요.</p>
+      <label class="row between setting-line"><span>피로도 지도 그림</span><select id="set-body" style="width:auto">
+        <option value="photo" ${state.data.settings.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
+        <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
+      <label class="row between setting-line"><span>휴식 끝 알림 소리</span><input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
+      <button class="btn manage-ex-btn" type="button" data-sheet="manage">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11"/><path d="M6.5 17.5h11"/><path d="M6 20v-2a6 6 0 1 1 12 0v2"/><path d="M6 4v2a6 6 0 1 0 12 0V4"/></svg>
+        <span>운동 종류 · 폴더 관리</span>
+      </button>
     </div>
-    <input type="file" id="import-file" accept="application/json,.json" hidden>
-    <button class="btn small danger" type="button" data-sheet="wipe">모든 기록 지우기</button>`);
+
+    <section class="backup-card">
+      <div class="backup-head">
+        <span class="backup-ic">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </span>
+        <div class="grow">
+          <h3>데이터 백업 및 복원</h3>
+          <span class="muted small-text">기기 내부 브라우저 로컬 저장소</span>
+        </div>
+        <span class="backup-badge ${state.persisted ? "safe" : "local"}">${state.persisted ? "보호 활성" : "로컬 전용"}</span>
+      </div>
+
+      <div class="backup-stats">
+        <div><b>${finished}회</b><span>완료 운동</span></div>
+        <div><b>${routineCount}개</b><span>저장 루틴</span></div>
+        <div><b>${customCount}개</b><span>커스텀 종목</span></div>
+      </div>
+
+      <p class="backup-note">기록과 직접 넣은 사진·GIF는 이 폰의 브라우저에만 저장됩니다. 기기 변경이나 브라우저 데이터 삭제에 대비해 백업 파일(JSON)을 저장해 두세요.</p>
+
+      <div class="backup-actions">
+        <button class="btn primary backup-save" type="button" data-sheet="export">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>백업 저장</span>
+        </button>
+        <button class="btn backup-load" type="button" data-sheet="import">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>불러오기</span>
+        </button>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+
+      <div class="backup-danger-zone">
+        <button class="btn small danger wipe-btn" type="button" data-sheet="wipe">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>모든 기록 초기화</span>
+        </button>
+      </div>
+    </section>`);
   initWheels((t) => {
     state.data.settings.restSeconds = t;
     const label = $("rest-value");

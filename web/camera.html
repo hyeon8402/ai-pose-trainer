@@ -43,6 +43,7 @@
     .rep-table tr.jump:active { background: #262b36; }
     .result textarea { width: 100%; box-sizing: border-box; background: #1b202c; color: #f3f5f9; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; font: inherit; }
     .stage.file video { pointer-events: auto; }
+      #result-title:focus { outline: none; }
   </style>
 </head>
 <body>
@@ -78,7 +79,7 @@
         <div class="guide-box"><h3 id="guide-title">찍는 법</h3><ol id="guide"></ol></div>
         <div class="splash-buttons">
           <button class="btn primary big" id="btn-camera" type="button">카메라 켜기</button>
-          <button class="btn big" id="btn-file-splash" type="button">📂 찍어 둔 영상 분석</button>
+          <button class="btn big" id="btn-file-splash" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>찍어 둔 영상 분석</button>
         </div>
         <p class="splash-error" id="splash-error" role="alert"></p>
       </div>
@@ -88,14 +89,14 @@
       <div class="segmented" id="exercise-picker" role="radiogroup" aria-label="운동 선택"></div>
 
       <div class="actions">
-        <button class="btn primary" id="btn-start" type="button" disabled>시작</button>
+        <button class="btn primary" id="btn-start" type="button" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>시작</span></button>
         <button class="btn" id="btn-reset" type="button" disabled>초기화</button>
         <button class="btn" id="btn-flip" type="button" disabled>카메라 전환</button>
         <button class="btn" id="btn-sound" type="button" aria-pressed="true">소리 켜짐</button>
         <button class="btn" id="btn-rec" type="button" disabled>● 녹화</button>
         <button class="btn" id="btn-model" type="button" aria-pressed="false" disabled>정확도 우선: 꺼짐</button>
         <button class="btn" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
-        <button class="btn" id="btn-file" type="button">📂 영상 분석</button>
+        <button class="btn" id="btn-file" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>영상 분석</span></button>
       </div>
       <input type="file" id="file-input" accept="video/*" hidden>
 

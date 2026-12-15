@@ -239,3 +239,105 @@ body { background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) 
 .chips div { background: rgba(19, 23, 32, 0.92); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 14px; }
 .tips { background: rgba(19, 23, 32, 0.92); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; }
 .feedback { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+
+/* ==== UI POLISH 2 ==== */
+/* Fix splash clipping on 4:3 stage when camera is not active yet */
+.stage:has(.splash:not([hidden])) {
+  aspect-ratio: auto;
+  min-height: 350px;
+}
+.stage:has(.splash:not([hidden])) .splash {
+  position: relative;
+  min-height: 350px;
+  padding: 22px 16px;
+}
+.splash-buttons {
+  width: 100%;
+  max-width: 420px;
+  margin-top: 4px;
+}
+.splash-buttons .btn.big {
+  flex: 1 1 150px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 0.95rem;
+}
+
+/* Single-line 4-tab exercise selector */
+.segmented button {
+  font-size: 0.82rem;
+  padding: 4px 2px;
+  white-space: nowrap;
+}
+
+/* Action buttons hierarchy: primary row (Start + Video) + compact 3x2 utility grid */
+.actions {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.actions .btn {
+  grid-column: span 2;
+  min-height: 42px;
+  padding: 0 8px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+#btn-start {
+  grid-column: span 3;
+  min-height: 50px;
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+#btn-file {
+  grid-column: span 3;
+  min-height: 50px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  background: rgba(255, 90, 60, 0.14);
+  border-color: rgba(255, 90, 60, 0.34);
+  color: #ff7b63;
+}
+#btn-camera-off:not(:disabled) {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.28);
+}
+
+/* Result modal polish */
+.result {
+  background: #12161f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 0;
+  box-shadow: 0 -20px 44px rgba(0, 0, 0, 0.55);
+}
+.result-inner {
+  gap: 14px;
+}
+.r-grid div {
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 10px 10px;
+}
+.r-grid b {
+  font-size: 1.08rem;
+  color: #f3f5f9;
+}
+.fix {
+  background: #181d28;
+  border-left: 3px solid #ff5a3c;
+}
+.rep-table th {
+  padding: 6px 2px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.rep-table td {
+  padding: 8px 2px;
+}
+/* keep 시작 + 영상 분석 together on the first row (the file button comes last in the HTML) */
+.actions .btn { order: 2; }
+#btn-start { order: 0; }
+#btn-file { order: 1; }
+.splash-buttons .btn.big { white-space: nowrap; font-size: 0.9rem; }
