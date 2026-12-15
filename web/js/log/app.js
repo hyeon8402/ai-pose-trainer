@@ -21,7 +21,7 @@ import {
   previousSets,
   workoutSummary,
 } from "./calc.js";
-import { MUSCLES, PARTS, builtInExercise, exerciseList, findExercise } from "./catalog.js";
+import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
 import { askToKeep, backupMedia, backupText, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
 
@@ -42,7 +42,10 @@ const state = {
   calDay: null,
   statsEx: null,
   statsMetric: "best1RM",
-  pickPart: null, // set from settings.lastPick at start
+  pickPart: null, // first row: "전체" | "fav" | "freq" | "recent" | "mine" | "f:<folder id>" (remembered)
+  pickMuscle: "전체",
+  pickEq: "전체",
+  pickSelected: [], // exercises ticked in the picker, in tap order
   managePart: "전체",
   pickedMuscle: null,
   st: { unit: "week", metric: "volume", group: "전체", periods: 6, radar: 7, fatigueAt: 0 },
@@ -243,7 +246,7 @@ function startWorkout() {
   openPicker();
 }
 
-function addExercise(exId) {
+function addExercise(exId, finish = true) {
   const w = active();
   if (!w) return;
   const prev = previousSets(state.data.workouts, exId, w.id);
@@ -252,6 +255,7 @@ function addExercise(exId) {
     : [normalizeSet({}), normalizeSet({}), normalizeSet({})];
   w.exercises.push({ exId, sets });
   persist(true);
+  if (!finish) return;
   closeSheet();
   render();
   // scroll to the new card
@@ -452,8 +456,9 @@ $("rest-bar").addEventListener("click", (event) => {
 });
 
 // ---- exercise picker ----------------------------------------------------------
-function openSheet(html) {
+function openSheet(html, size = "") {
   sheetBody.innerHTML = html;
+  sheet.classList.toggle("tall", size === "tall");
   if (!sheet.open) sheet.showModal();
 }
 function closeSheet() {
@@ -464,51 +469,115 @@ sheet.addEventListener("click", (event) => {
 });
 
 function openPicker() {
+  state.pickSelected = [];
   openSheet(`
-    <div class="row between"><h2>종목 추가</h2><div class="row">
-      <button class="btn small" type="button" data-sheet="manage">관리</button>
-      <button class="btn small" type="button" data-sheet="close">닫기</button></div></div>
-    <input type="search" id="pick-search" placeholder="종목 검색 (예: 벤치, 스쿼트)" autocomplete="off">
-    <div class="chips-line" id="pick-parts">${pickChips()}</div>
-    <div class="pick-list" id="pick-list"></div>
-    <button class="btn small" type="button" data-sheet="new-from-picker">+ 내 운동 만들기</button>`);
+    <div class="picker-top">
+      <button class="btn small icon" type="button" data-sheet="close" aria-label="닫기">‹</button>
+      <input type="search" id="pick-search" placeholder="종목 검색 (예: 벤치, 스쿼트)" autocomplete="off">
+      <button class="btn small icon" type="button" data-sheet="manage" aria-label="운동 종류 관리">⚙</button>
+    </div>
+    <div class="filter-row r1" id="pick-row1"></div>
+    <div class="filter-row r2" id="pick-row2"></div>
+    <div class="filter-row r3" id="pick-row3"></div>
+    <button class="add-custom" type="button" data-sheet="new-from-picker"><span>+</span> 커스텀 운동 추가</button>
+    <div class="pick-scroll" id="pick-scroll">
+      <div class="pick-rows" id="pick-list"></div>
+      <button class="to-top" type="button" id="pick-top" aria-label="맨 위로" hidden>↑</button>
+    </div>
+    <button class="btn primary pick-add" type="button" data-sheet="add-selected" id="pick-add" hidden></button>`, "tall");
+  renderPickFilters();
   renderPickList();
+  $("pick-scroll").addEventListener("scroll", (e) => ($("pick-top").hidden = e.target.scrollTop < 400));
 }
 
-function pickChips() {
-  const chips = [
+function renderPickFilters() {
+  const row1 = [
+    ["전체", "전체"], ["fav", "좋아하는"], ["freq", "자주하는"], ["recent", "최근"], ["mine", "커스텀"],
     ...folders().map((f) => [`f:${f.id}`, `📁 ${esc(f.name)}`]),
-    ...["전체", ...PARTS, "내 운동"].map((p) => [p, p]),
   ];
-  if (!chips.some(([v]) => v === state.pickPart)) state.pickPart = folders().length ? `f:${folders()[0].id}` : "전체";
-  return chips.map(([v, t]) => `<button type="button" class="chip ${v === state.pickPart ? "on" : ""}" data-part="${esc(v)}">${t}</button>`).join("");
+  if (!row1.some(([v]) => v === state.pickPart)) state.pickPart = "전체";
+  const chips = (row, current, attr) =>
+    row.map(([v, t]) => `<button type="button" class="${v === current ? "on" : ""}" data-${attr}="${esc(v)}">${t}</button>`).join("");
+  $("pick-row1").innerHTML = chips(row1, state.pickPart, "part");
+  $("pick-row2").innerHTML = chips(["전체", ...Object.keys(MUSCLE_GROUPS)].map((g) => [g, g]), state.pickMuscle, "muscle-group");
+  $("pick-row3").innerHTML = chips(["전체", ...EQUIPMENT].map((g) => [g, g]), state.pickEq, "eq");
 }
 
-/** Does exercise e belong in the picker group `group` (a part, "전체", "내 운동" or "f:<folder id>")? */
-function inGroup(e, group) {
-  if (group === "전체") return true;
-  if (group === "내 운동") return Boolean(e.mine);
-  if (group.startsWith("f:")) return folders().find((f) => `f:${f.id}` === group)?.exIds.includes(e.id) ?? false;
-  return e.part === group;
+/** When each exercise was last done (ms), from finished workouts. */
+function lastDone() {
+  const at = new Map();
+  for (const w of state.data.workouts) {
+    for (const e of w.exercises) at.set(e.exId, Math.max(at.get(e.exId) || 0, w.start));
+  }
+  return at;
 }
+const isFavorite = (id) => (state.data.favorites || []).includes(id);
 
 function renderPickList() {
   const q = ($("pick-search")?.value || "").replace(/\s/g, "").toLowerCase();
   const used = usage();
-  const list = exList()
+  const recent = lastDone();
+  const mode = state.pickPart;
+  let list = exList()
     .filter((e) => !e.hidden)
-    // a search looks through everything, whatever group is selected
-    .filter((e) => q || inGroup(e, state.pickPart))
     .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q))
-    .sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0));
+    .filter((e) => inMuscleGroup(e, state.pickMuscle))
+    .filter((e) => state.pickEq === "전체" || (e.eq ?? "기타") === state.pickEq);
+  if (!q) {
+    if (mode === "fav") list = list.filter((e) => isFavorite(e.id));
+    else if (mode === "freq") list = list.filter((e) => used.get(e.id));
+    else if (mode === "recent") list = list.filter((e) => recent.get(e.id));
+    else if (mode === "mine") list = list.filter((e) => e.mine);
+    else if (mode.startsWith("f:")) list = list.filter((e) => folders().find((f) => `f:${f.id}` === mode)?.exIds.includes(e.id));
+  }
+  list.sort((a, b) =>
+    mode === "recent" ? (recent.get(b.id) || 0) - (recent.get(a.id) || 0)
+      : (isFavorite(b.id) - isFavorite(a.id)) || (used.get(b.id) || 0) - (used.get(a.id) || 0));
+  const names = (ms) => ms.map((m) => MUSCLES[m]?.name ?? m).join(", ");
+  const empty = {
+    fav: "♡를 눌러 자주 쓰는 운동을 모아 보세요.",
+    freq: "기록한 운동이 여기에 모여요.",
+    recent: "최근에 한 운동이 여기에 나와요.",
+    mine: "'커스텀 운동 추가'로 나만의 운동을 만들어 보세요.",
+  };
   $("pick-list").innerHTML = list.length
     ? list
-        .map((e) => `<button type="button" class="has-thumb" data-add="${esc(e.id)}">${thumb(e)}<span class="pick-text"><span>${esc(e.name)}${e.camera ? " 📷" : ""}</span>
-          <small>${e.primary.map((m) => MUSCLES[m]?.name ?? m).join(", ") || "근육 정보 없음"}${used.get(e.id) ? ` · ${used.get(e.id)}번 함` : ""}</small></span></button>`)
+        .map((e) => {
+          const order = state.pickSelected.indexOf(e.id);
+          return `<div class="pick-row ${order >= 0 ? "picked" : ""}" data-pick="${esc(e.id)}">
+            <button type="button" class="fav ${isFavorite(e.id) ? "on" : ""}" data-fav="${esc(e.id)}" aria-label="좋아하는 운동">${isFavorite(e.id) ? "♥" : "♡"}</button>
+            <span class="pick-thumb">${thumb(e)}${order >= 0 ? `<b class="pick-order">${order + 1}</b>` : ""}</span>
+            <span class="pick-text"><b>${esc(e.name)}${e.camera ? " 📷" : ""}</b>
+              <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
+              <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small></span>
+            <button type="button" class="more" data-edit="${esc(e.id)}" aria-label="수정·폴더·숨기기">⋯</button>
+          </div>`;
+        })
         .join("")
-    : state.pickPart.startsWith("f:") && !q
-      ? `<p class="muted">이 폴더가 비어 있어요. '관리'에서 폴더에 운동을 담아 보세요.</p>`
-      : `<p class="muted">찾는 종목이 없어요. '내 운동 만들기'로 추가해 보세요.</p>`;
+    : `<p class="muted pick-empty">${q ? "찾는 종목이 없어요. '커스텀 운동 추가'로 만들어 보세요." : mode.startsWith("f:") ? "이 폴더가 비어 있어요. ⚙에서 폴더에 운동을 담아 보세요." : empty[mode] || "해당하는 종목이 없어요."}</p>`;
+  renderPickAdd();
+}
+
+function renderPickAdd() {
+  const btn = $("pick-add");
+  if (!btn) return;
+  const n = state.pickSelected.length;
+  btn.hidden = n === 0;
+  btn.textContent = active() ? `${n}개 운동 추가` : `${n}개로 운동 시작`;
+}
+
+function togglePick(id) {
+  const i = state.pickSelected.indexOf(id);
+  if (i >= 0) state.pickSelected.splice(i, 1);
+  else state.pickSelected.push(id);
+  renderPickList();
+}
+
+function addSelected() {
+  if (!active()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", exercises: [] });
+  const ids = [...state.pickSelected];
+  state.pickSelected = [];
+  ids.forEach((id, i) => addExercise(id, i === ids.length - 1));
 }
 
 /** How many workouts used each exercise. */
@@ -560,7 +629,7 @@ function renderManageList() {
 
 /** Form for a new exercise (id null) or an existing one. `from` decides where "back" goes. */
 function openExerciseForm(id, from = "manage") {
-  const e = id ? exOf(id) : { name: "", part: state.pickPart in { 전체: 1, "내 운동": 1 } ? "가슴" : state.pickPart, kind: "weight", primary: [], secondary: [] };
+  const e = id ? exOf(id) : { name: "", part: "가슴", eq: state.pickEq !== "전체" ? state.pickEq : "기타", kind: "weight", primary: [], secondary: [] };
   const original = id ? builtInExercise(id) : null;
   const used = id ? usage().get(id) || 0 : 0;
   const checks = (name, chosen) =>
@@ -578,6 +647,7 @@ function openExerciseForm(id, from = "manage") {
     <input type="text" id="ex-name" placeholder="이름 (예: 스미스 머신 스쿼트)" maxlength="40" value="${esc(e.name)}">
     <div class="row">
       <select id="ex-part" class="grow">${PARTS.map((p) => `<option ${p === e.part ? "selected" : ""}>${p}</option>`).join("")}</select>
+      <select id="ex-eq" class="grow" aria-label="장비">${EQUIPMENT.map((q) => `<option ${q === (e.eq ?? "기타") ? "selected" : ""}>${q}</option>`).join("")}</select>
       <select id="ex-kind" class="grow">${[["weight", "무게 × 횟수"], ["reps", "횟수 (맨몸)"], ["time", "시간"]]
         .map(([v, t]) => `<option value="${v}" ${v === e.kind ? "selected" : ""}>${t}</option>`)
         .join("")}</select>
@@ -640,6 +710,7 @@ function readExerciseForm() {
   return {
     name,
     part: $("ex-part").value,
+    eq: $("ex-eq").value,
     kind: $("ex-kind").value,
     primary,
     secondary: picked("secondary").filter((m) => !primary.includes(m)),
@@ -670,7 +741,7 @@ function saveExercise() {
     const original = builtInExercise(id);
     const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
     const edit = {};
-    for (const key of ["name", "part", "kind"]) if (values[key] !== original[key]) edit[key] = values[key];
+    for (const key of ["name", "part", "kind", "eq"]) if (values[key] !== original[key]) edit[key] = values[key];
     for (const key of ["primary", "secondary"]) if (!same(values[key], original[key])) edit[key] = values[key];
     if (Object.keys(edit).length) state.data.exerciseEdits[id] = edit;
     else delete state.data.exerciseEdits[id];
@@ -799,12 +870,36 @@ function showExercise(id) {
 }
 
 sheetBody.addEventListener("click", (event) => {
+  const fav = event.target.closest("[data-fav]");
+  if (fav) {
+    const id = fav.dataset.fav;
+    const set = new Set(state.data.favorites || []);
+    set.has(id) ? set.delete(id) : set.add(id);
+    state.data.favorites = [...set];
+    persist();
+    return renderPickList();
+  }
+  const mg = event.target.closest("[data-muscle-group]");
+  if (mg) {
+    state.pickMuscle = mg.dataset.muscleGroup;
+    renderPickFilters();
+    return renderPickList();
+  }
+  const eq = event.target.closest("[data-eq]");
+  if (eq) {
+    state.pickEq = eq.dataset.eq;
+    renderPickFilters();
+    return renderPickList();
+  }
+  if (event.target.id === "pick-top") return $("pick-scroll").scrollTo({ top: 0, behavior: "smooth" });
+  const pickRow = event.target.closest("[data-pick]");
+  if (pickRow && !event.target.closest("[data-edit]")) return togglePick(pickRow.dataset.pick);
   const part = event.target.closest("[data-part]");
   if (part) {
     state.pickPart = part.dataset.part;
     state.data.settings.lastPick = state.pickPart;
     persist();
-    for (const c of $("pick-parts").children) c.classList.toggle("on", c.dataset.part === state.pickPart);
+    renderPickFilters();
     return renderPickList();
   }
   const add = event.target.closest("[data-add]");
@@ -832,6 +927,7 @@ sheetBody.addEventListener("click", (event) => {
     unhide: () => setHidden(false),
     restore: restoreDefault,
     "delete-exercise": deleteExercise,
+    "add-selected": addSelected,
     "new-folder": () => openFolder(null),
     "save-folder": saveFolder,
     "delete-folder": deleteFolder,

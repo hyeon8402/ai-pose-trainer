@@ -17,6 +17,7 @@ export function emptyData() {
     exerciseEdits: {}, // built-in exercise id -> { name, part, kind, primary, secondary }
     hiddenExercises: [], // ids hidden from the exercise picker
     folders: [], // [{ id, name, exIds }] e.g. one per gym, holding what can be done there
+    favorites: [], // exercise ids marked ♥ in the picker
     settings: { restSeconds: 90, sound: true },
   };
 }
@@ -46,6 +47,7 @@ export function normalize(raw) {
       ? raw.exerciseEdits
       : {};
   data.hiddenExercises = Array.isArray(raw.hiddenExercises) ? raw.hiddenExercises.map(String) : [];
+  data.favorites = Array.isArray(raw.favorites) ? [...new Set(raw.favorites.map(String))] : [];
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
     .map((f) => ({ id: String(f.id), name: f.name, exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
@@ -179,6 +181,7 @@ export function restoreBackup(text, current, { merge = true } = {}) {
     // changes already made on this phone win; the backup only fills in the rest
     exerciseEdits: { ...incoming.exerciseEdits, ...current.exerciseEdits },
     hiddenExercises: [...new Set([...current.hiddenExercises, ...incoming.hiddenExercises])],
+    favorites: [...new Set([...current.favorites, ...incoming.favorites])],
     folders: [
       ...current.folders,
       ...incoming.folders.filter((f) => !current.folders.some((c) => c.id === f.id)),
