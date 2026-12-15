@@ -877,6 +877,11 @@ sheetBody.addEventListener("input", (event) => {
     event.target.checked ? set.add(event.target.dataset.fx) : set.delete(event.target.dataset.fx);
     $("folder-count").textContent = `${set.size}개 담음`;
   }
+  if (event.target.id === "set-body") {
+    state.data.settings.bodyStyle = event.target.value;
+    persist(true);
+    render();
+  }
   if (event.target.id === "set-sound") {
     state.data.settings.sound = event.target.checked;
     persist(true);
@@ -1110,7 +1115,7 @@ function fatigueCard() {
   return `
   <section class="card">
     <h2>근육 피로도</h2>
-    <div id="fatigue-map">${bodyMapSvg(fatigue)}</div>
+    <div id="fatigue-map">${bodyMapSvg(fatigue, state.data.settings.bodyStyle)}</div>
     <div class="fatigue-legend">${[["회복", 10], ["보통", 40], ["피로", 70], ["매우 피로", 95]]
       .map(([t, p]) => `<span><i style="background:${fatigueColor(p)}"></i>${t}</span>`)
       .join("")}</div>
@@ -1138,7 +1143,15 @@ function onFatigueTime(hours) {
   const at = Date.now() + hours * 3600 * 1000;
   const fatigue = muscleFatigue(state.data.workouts, at, exList());
   const d = new Date(at);
-  $("fatigue-map").innerHTML = bodyMapSvg(fatigue);
+  if (state.data.settings.bodyStyle === "drawing") {
+    $("fatigue-map").innerHTML = bodyMapSvg(fatigue, "drawing");
+  } else {
+    // photo: only recolour, so the picture does not flicker while dragging
+    $("fatigue-map").querySelectorAll("[data-muscle]").forEach((el) => {
+      const percent = fatigue[el.dataset.muscle]?.percent ?? 0;
+      el.setAttribute("fill", percent < 5 ? "transparent" : fatigueColor(percent));
+    });
+  }
   $("fatigue-when").textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${d.getHours()}시`;
   $("fatigue-rel").textContent = relText(hours);
   $("fatigue-bars").innerHTML = fatigueBars(Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent));
@@ -1353,6 +1366,9 @@ function openSettings() {
     <div class="row between"><b>기본 휴식 시간</b><span class="muted" id="rest-value">${restText(state.data.settings.restSeconds)}</span></div>
     ${durationWheels(state.data.settings.restSeconds)}
     <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요. 운동 중에는 아래 타이머 숫자를 눌러 이번 휴식만 바꿀 수 있어요.</p>
+    <label class="row between">피로도 지도 그림 <select id="set-body" style="width:auto">
+      <option value="photo" ${state.data.settings.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
+      <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
     <label class="row between">휴식 끝 알림 소리 <input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
     <button class="btn" type="button" data-sheet="manage">운동 종류 · 폴더 관리</button>
     <h3>백업</h3>

@@ -5,6 +5,7 @@
  */
 
 import { ART_MUSCLES, ART_OTHER, ART_OUTLINE } from "./body-art.js";
+import { PHOTO, regionPolygons, smoothPath } from "./body-photo.js";
 import { MUSCLES } from "./catalog.js";
 
 // The drawing has both figures side by side (front left, back right) in a 1024 x 1024 box;
@@ -20,8 +21,33 @@ export function fatigueColor(percent) {
   return "#ff5b5b";
 }
 
-/** The SVG for both figures, coloured by `fatigue` ({ muscle: { percent } }). */
-export function bodyMapSvg(fatigue) {
+/**
+ * The fatigue map, coloured by `fatigue` ({ muscle: { percent } }).
+ * style "photo" (default): the realistic picture with coloured muscle regions on top;
+ * style "drawing": the vector drawing from vue-human-muscle-anatomy.
+ */
+export function bodyMapSvg(fatigue, style = "photo") {
+  return style === "drawing" ? drawingSvg(fatigue) : photoSvg(fatigue);
+}
+
+let photoShapes = null;
+function photoSvg(fatigue) {
+  photoShapes = photoShapes || regionPolygons().map((r) => ({ muscle: r.muscle, d: smoothPath(r.points) }));
+  const shapes = photoShapes
+    .map(({ muscle, d }) => {
+      const percent = fatigue[muscle]?.percent ?? 0;
+      const fill = percent < 5 ? "transparent" : fatigueColor(percent);
+      return `<path data-muscle="${muscle}" d="${d}" fill="${fill}"><title>${MUSCLES[muscle]?.name ?? muscle}</title></path>`;
+    })
+    .join("");
+  return `<svg class="body-map photo" viewBox="0 0 ${PHOTO.width} ${PHOTO.height + 40}" role="img" aria-label="근육 피로도 지도">
+  <image href="${PHOTO.src}" width="${PHOTO.width}" height="${PHOTO.height}"/>
+  <g class="muscles">${shapes}</g>
+  <text x="${PHOTO.front}" y="${PHOTO.height + 32}" text-anchor="middle">앞</text><text x="${PHOTO.back}" y="${PHOTO.height + 32}" text-anchor="middle">뒤</text>
+</svg>`;
+}
+
+function drawingSvg(fatigue) {
   const fill = Object.keys(MUSCLES)
     .map((m) => `[data-muscle="${m}"]{fill:${fatigueColor(fatigue[m]?.percent ?? 0)}}`)
     .join("");
