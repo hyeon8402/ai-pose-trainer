@@ -414,3 +414,25 @@ test("one euro filter: calm when still, quick when moving", () => {
   for (let i = 30; i < 45; i++) v = f.filter(100 + (i - 29) * 30, i / 30); // fast move
   assert.ok(v > 100 + 15 * 30 - 120, `moving ${v}`); // stays close behind
 });
+
+test("push-ups still count with the phone on its side (screen rotation locked)", () => {
+  // the picture arrives turned by 90 degrees: (x, y) -> (600 - y, x); true up then points right
+  const turned = (angle, opts) =>
+    pushupLandmarks(angle, opts).map(([x, y, v]) => (v ? [600 - y, x, v] : [x, y, v]));
+  const withSensor = new PushUpCounter();
+  withSensor.setUp([1, 0, 0]);
+  const clock = new Clock(withSensor, turned);
+  for (let i = 0; i < 3; i++) {
+    clock.rep(175, 70);
+    clock.idle(175);
+  }
+  assert.equal(withSensor.count, 3);
+  // standing up (also turned) still never counts
+  for (const angle of [...ramp(175, 50), ...ramp(50, 175)]) clock.frame(angle, { standing: true });
+  assert.equal(withSensor.count, 3);
+
+  // without the sensor the turned picture looks like someone standing: no reps
+  const noSensor = new PushUpCounter();
+  const s = new Clock(noSensor, turned).rep(175, 70);
+  assert.equal(noSensor.count, 0);
+});

@@ -416,10 +416,11 @@ export class PushUpCounter extends Exercise {
     const shoulder = this._middle(lm, sides, 0);
     const hip = this._middle(lm, sides, 3);
 
-    // Must be in a push-up position (body roughly horizontal)
-    const tilt =
-      (Math.atan2(Math.abs(hip[1] - shoulder[1]), Math.abs(hip[0] - shoulder[0]) + 1e-6) * 180) /
-      Math.PI;
+    // Must be in a push-up position (body roughly horizontal). "Horizontal" is judged against
+    // true up from the phone's tilt sensor, so it still works with the phone on its side and
+    // screen rotation locked (the picture then arrives turned by 90 degrees).
+    const fromVertical = torsoAngle(shoulder, hip, this.up);
+    const tilt = fromVertical === null ? 90 : Math.abs(90 - fromVertical);
     if (tilt > this.MAX_TILT) {
       this.restartMotion();
       return this._state(null, "Get into push-up position", false);
