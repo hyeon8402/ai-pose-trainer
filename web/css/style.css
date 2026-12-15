@@ -142,6 +142,7 @@ body {
 .splash-title { margin: 0; font-size: clamp(1.1rem, 4.5vw, 1.6rem); font-weight: 700; }
 .splash-text { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; max-width: 34ch; }
 .splash-error { margin: 6px 0 0; color: var(--bad); font-size: 0.9rem; max-width: 40ch; min-height: 1.2em; }
+.splash-error.info { color: var(--muted); }
 
 /* ---- controls ---- */
 .panel { margin: 12px auto 0; max-width: 960px; display: grid; gap: 12px; }

@@ -10,6 +10,7 @@ import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
 
 const COUNTDOWN_SECONDS = 3;
+const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
 
 // ---- 한글 표시 --------------------------------------------------------------------
 // exercises.js의 영어 메시지는 테스트와 맞추기 위해 그대로 두고, 화면에 보일 때만 바꿔요.
@@ -70,6 +71,7 @@ const el = {
   btnSound: $("btn-sound"),
   btnRec: $("btn-rec"),
   btnModel: $("btn-model"),
+  btnCameraOff: $("btn-camera-off"),
   rec: $("rec"),
   halfReps: $("half-reps"),
   formWarnings: $("form-warnings"),
@@ -106,6 +108,8 @@ const app = {
   orientation: null, // { beta, gamma } from the phone's tilt sensor
   filter: new LandmarkFilter(), // drops impossible frames and smooths the jitter
   heavy: loadSetting("heavy-model") === "on", // 정확도 우선 모델을 쓸지
+  loopId: null, // requestAnimationFrame id while the camera is on
+  lastActive: 0, // seconds: last time someone was seen, or a session/recording ran
 };
 
 function loadSetting(key) {
@@ -222,10 +226,15 @@ async function openStream(facing, exact = false) {
   app.facing = facing;
   app.lastVideoTime = -1;
   app.filter.reset(); // a different picture: forget the old bone lengths
+  // switching cameras stops the old stream for a moment, which ends the loop: restart it
+  if (app.loopId === null && app.detector && el.splash.hidden) {
+    app.loopId = requestAnimationFrame(loop);
+  }
 }
 
 async function enableCamera() {
   el.splashError.textContent = "";
+  el.splashError.classList.remove("info");
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     el.splashError.textContent =
       "카메라를 쓰려면 보안 연결(https)이 필요해요. https 주소로 열어 주세요.";
@@ -265,14 +274,44 @@ async function enableCamera() {
 
   el.splash.hidden = true;
   el.hud.hidden = false;
-  for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel]) button.disabled = false;
+  for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel, el.btnCameraOff]) {
+    button.disabled = false;
+  }
   if (app.heavy && app.detector.modelName !== "heavy") {
     app.heavy = false; // could not load it: show the switch as off
     notify("정확도 우선 모델을 못 불러와서 기본 모델로 시작했어요", 5000);
   }
   renderModel();
   setStatus(readyText());
-  requestAnimationFrame(loop);
+  app.lastActive = nowSeconds();
+  if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
+}
+
+/**
+ * Turn the camera off (button, leaving the app, or nobody around for a while). The AI
+ * model stays loaded, so turning it back on is quick. A recording is saved first.
+ */
+function stopCamera(message = "") {
+  if (!app.stream) return;
+  if (app.rec) stopRecording();
+  if (app.running) stopSession();
+  app.stream.getTracks().forEach((track) => track.stop());
+  app.stream = null;
+  el.video.srcObject = null;
+  if (app.loopId !== null) cancelAnimationFrame(app.loopId);
+  app.loopId = null;
+  ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+  clearTimeout(app.statusTimer);
+  for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel, el.btnCameraOff]) {
+    button.disabled = true;
+  }
+  el.hud.hidden = true;
+  el.splash.hidden = false;
+  el.btnCamera.disabled = false;
+  el.btnCamera.textContent = "카메라 켜기";
+  el.splashError.textContent = message;
+  el.splashError.classList.toggle("info", Boolean(message));
+  setStatus("카메라 꺼짐");
 }
 
 /** Show a short message in the status badge, then go back to the normal status. */
@@ -604,7 +643,11 @@ function renderRecording() {
 
 // ---- main loop ---------------------------------------------------------------
 function loop() {
-  requestAnimationFrame(loop);
+  if (!app.stream) {
+    app.loopId = null;
+    return;
+  }
+  app.loopId = requestAnimationFrame(loop);
   const video = el.video;
   if (video.readyState < 2 || video.currentTime === app.lastVideoTime) return;
   app.lastVideoTime = video.currentTime;
@@ -615,6 +658,12 @@ function loop() {
   if (dt > 0 && dt < 1000) app.fps = app.fps ? 0.9 * app.fps + 0.1 * (1000 / dt) : 1000 / dt;
 
   const landmarks = app.filter.apply(app.detector.detect(video, nowMs), nowMs / 1000);
+  const nowS = nowMs / 1000;
+  if (landmarks || app.running || app.rec) app.lastActive = nowS;
+  if (nowS - app.lastActive > IDLE_OFF_SECONDS) {
+    stopCamera("한동안 아무도 안 보여서 카메라를 껐어요.");
+    return;
+  }
   drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
 
   const now = nowMs / 1000;
@@ -698,9 +747,10 @@ el.btnFlip.addEventListener("click", flipCamera);
 el.btnModel.addEventListener("click", toggleModel);
 renderModel();
 el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startRecording()));
-// 탭을 닫거나 다른 앱으로 갈 때 녹화 중이면 거기까지 저장해요.
+el.btnCameraOff.addEventListener("click", () => stopCamera());
+// 탭을 닫거나 다른 앱으로 가면 카메라를 꺼요 (녹화 중이면 거기까지 저장해요).
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden" && app.rec) stopRecording();
+  if (document.visibilityState === "hidden") stopCamera("다른 화면으로 가서 카메라를 껐어요.");
 });
 el.btnSound.addEventListener("click", () => {
   app.muted = !app.muted;
