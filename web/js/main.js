@@ -5,6 +5,7 @@
  */
 import { drawSkeleton } from "./draw.js";
 import { EXERCISES } from "./exercises.js";
+import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
 
 const COUNTDOWN_SECONDS = 3;
@@ -399,13 +400,21 @@ function stopRecording() {
   renderRecording();
 }
 
-function saveRecording(rec) {
+async function saveRecording(rec) {
   if (!rec.chunks.length) {
     notify("저장할 영상이 없어요");
     return;
   }
   const type = rec.type.split(";")[0] || rec.chunks[0].type || "video/webm";
-  const blob = new Blob(rec.chunks, { type });
+  let blob = new Blob(rec.chunks, { type });
+  // 안드로이드 크롬의 mp4는 전체 길이가 0으로 저장돼서 갤러리가 앞 몇 초만 보여 줘요.
+  if (type.includes("mp4")) {
+    try {
+      blob = new Blob([fixMp4Duration(await blob.arrayBuffer())], { type });
+    } catch (_error) {
+      /* 고치지 못해도 원본은 그대로 저장해요 */
+    }
+  }
   const d = new Date();
   const p = (n) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;

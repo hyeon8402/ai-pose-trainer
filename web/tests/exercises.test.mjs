@@ -232,3 +232,77 @@ test("presses ignore curls, hanging arms and overhead presses", () => {
     assert.equal(c.count, 0);
   }
 });
+
+// ---- recorded MP4 duration fix -------------------------------------------------
+import { fixMp4Duration } from "../js/mp4fix.js";
+
+function box(type, ...parts) {
+  const body = parts.flatMap((p) => [...p]);
+  const out = new Uint8Array(8 + body.length);
+  new DataView(out.buffer).setUint32(0, out.length);
+  out.set([...type].map((c) => c.charCodeAt(0)), 4);
+  out.set(body, 8);
+  return out;
+}
+const u32 = (...values) => {
+  const a = new Uint8Array(values.length * 4);
+  values.forEach((v, i) => new DataView(a.buffer).setUint32(i * 4, v));
+  return a;
+};
+const u64 = (v) => u32(Math.floor(v / 2 ** 32), v >>> 0);
+
+/** A fragmented MP4 like Chrome makes: duration 0 in the header, 2 fragments of 3 s. */
+function chromeLikeMp4() {
+  const mvhd = box("mvhd", u32(0x01000000), u64(0), u64(0), u32(1000), u64(0), new Uint8Array(80));
+  const tkhd = box("tkhd", u32(0x01000003), u64(0), u64(0), u32(1, 0), u64(0), new Uint8Array(60));
+  const mdhd = box("mdhd", u32(0x01000000), u64(0), u64(0), u32(30000), u64(0), u32(0));
+  const moov = box("moov", mvhd, box("trak", tkhd, box("mdia", mdhd)),
+    box("mvex", box("trex", u32(0, 1, 1, 0, 0, 0))));
+  const fragment = (start) => {
+    const durations = Array.from({ length: 30 }, () => 3000); // 30 frames x 0.1 s
+    const trun = box("trun", u32(0x01000101, 30, 0), u32(...durations));
+    const traf = box("traf", box("tfhd", u32(0x020000, 1)), box("tfdt", u32(0x01000000), u64(start)), trun);
+    return [box("moof", traf), box("mdat", new Uint8Array(4))];
+  };
+  const parts = [box("ftyp", u32(0x69736f6d)), moov, ...fragment(0), ...fragment(90000)];
+  const file = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    file.set(p, o);
+    o += p.length;
+  }
+  return file;
+}
+
+function headerDurations(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const text = String.fromCharCode(...bytes);
+  const at = (type) => text.indexOf(type) + 4; // start of the box body
+  return {
+    mvhd: Number(v.getBigUint64(at("mvhd") + 24)),
+    tkhd: Number(v.getBigUint64(at("tkhd") + 28)),
+    mdhd: Number(v.getBigUint64(at("mdhd") + 24)),
+    mehd: text.includes("mehd") ? Number(v.getBigUint64(at("mehd") + 4)) : null,
+    moovSize: v.getUint32(text.indexOf("moov") - 4),
+  };
+}
+
+test("recorded mp4 gets its full duration in the header", () => {
+  const original = chromeLikeMp4();
+  assert.equal(headerDurations(original).mvhd, 0);
+  const fixed = fixMp4Duration(original.buffer);
+  const d = headerDurations(fixed);
+  assert.equal(d.mvhd, 6000); // 6 s in a 1000 timescale
+  assert.equal(d.tkhd, 6000);
+  assert.equal(d.mdhd, 180000); // 6 s in a 30000 timescale
+  assert.equal(d.mehd, 6000);
+  assert.equal(fixed.length, original.length + 20);
+  assert.equal(d.moovSize, headerDurations(original).moovSize + 20);
+  // the media after the header is untouched
+  assert.deepEqual(fixed.subarray(fixed.length - 200), original.subarray(original.length - 200));
+});
+
+test("mp4 fix leaves other files alone", () => {
+  const junk = new Uint8Array([1, 2, 3, 4, 5]);
+  assert.deepEqual(fixMp4Duration(junk.buffer), junk);
+});
