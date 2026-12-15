@@ -19,6 +19,7 @@ import {
   muscleFatigue,
   personalRecords,
   previousSets,
+  setVolume,
   workoutSummary,
 } from "./calc.js";
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
@@ -52,6 +53,9 @@ const state = {
   pickedMuscle: null,
   st: { unit: "week", metric: "volume", group: "전체", periods: 6, radar: 7, fatigueAt: 0 },
   rest: null, // { end, total }
+  focus: null, // index of the exercise shown full-screen while working out (null = overview)
+  editId: null, // finished workout being edited (기록 수정)
+  resultId: null, // finished workout whose result page is shown
   persisted: false,
 };
 
@@ -65,6 +69,9 @@ const exList = () => exerciseList(state.data);
 const exName = (id) => findExercise(id, exList())?.name ?? "삭제된 운동";
 const exOf = (id) => findExercise(id, exList());
 const active = () => state.data.workouts.find((w) => w.end === null) || null;
+/** The workout the set rows belong to: the one being edited, else today's. */
+const cur = () => (state.editId ? state.data.workouts.find((w) => w.id === state.editId) : active()) || null;
+const restOf = (entry) => entry?.rest ?? state.data.settings.restSeconds;
 const PART_ICON = { 가슴: "🫁", 등: "🔙", 어깨: "🤷", 팔: "💪", 하체: "🦵", 복근: "🧱", 유산소: "🏃" };
 
 /** Picture of an exercise: the user's own photo/GIF, else the two built-in photos taking turns. */
@@ -123,6 +130,8 @@ function toast(message, ms = 2500) {
 
 // ---- tabs ---------------------------------------------------------------------
 function setTab(tab) {
+  if (state.editId) finishEdit(true);
+  state.resultId = null;
   state.tab = tab;
   for (const b of $("tabs").children) {
     if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
@@ -159,32 +168,227 @@ function targetMap(w) {
 }
 
 function renderWorkout() {
+  if (state.resultId) return renderResult();
   const w = active();
   if (!w) return renderHome();
+  if (!w.planned && state.focus !== null && w.exercises[state.focus]) return renderFocus(w, state.focus);
+  state.focus = null;
+  return renderOverview(w);
+}
+
+/** Today's list: picked exercises before starting, progress while working out. */
+function renderOverview(w) {
+  const rows = w.exercises
+    .map((entry, ei) => {
+      const e = exOf(entry.exId);
+      const done = entry.sets.filter((x) => x.done).length;
+      const muscles = e ? [...e.primary, ...e.secondary].slice(0, 3).map((m) => MUSCLES[m]?.name ?? m).join(", ") : "";
+      return `<div class="ov-row ${done && done === entry.sets.length ? "all" : ""}" data-ei="${ei}">
+        <button type="button" class="ov-main" data-action="${w.planned ? "info" : "focus"}">
+          <span class="ov-thumb">${thumb(e)}${done ? `<b class="badge">${done}</b>` : ""}</span>
+          <span class="ov-text"><b>${esc(exName(entry.exId))}</b><small>${esc(muscles)}</small></span>
+        </button>
+        <button type="button" class="more" data-action="ex-menu" aria-label="순서·빼기">⋯</button>
+      </div>`;
+    })
+    .join("");
+  return `
+  <div class="ov-top">
+    <h2>${workoutTitle(w)}</h2>
+    ${w.planned ? "" : `<b class="rest-time" id="elapsed">0:00</b>`}
+    <button class="btn small icon" type="button" data-action="workout-menu" aria-label="운동 메뉴">⋯</button>
+  </div>
+  <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
+  ${w.exercises.length
+    ? `<div class="ov-list">${rows}</div>
+       <p class="legend">${w.planned ? "순서를 정하고 '시작'을 누르세요. ⋯로 순서를 바꾸거나 뺄 수 있어요." : "운동을 누르면 세트를 기록하는 화면이 열려요."}</p>`
+    : `<section class="card empty">'운동 추가'로 오늘 할 운동을 골라 보세요.</section>`}
+  <div class="bottom-action two">
+    ${w.planned
+      ? `<button class="btn free" type="button" data-action="begin">▶ 시작</button>`
+      : `<button class="btn free" type="button" data-action="finish">⚑ 운동 완료</button>`}
+    <button class="btn add-routine" type="button" data-action="pick">＋ 운동 추가</button>
+  </div>`;
+}
+
+/** Sets of the last two finished workouts with this exercise, side by side. */
+function recentSessions(exId, beforeId) {
+  const list = state.data.workouts
+    .filter((w) => w.end && w.id !== beforeId && w.exercises.some((e) => e.exId === exId))
+    .sort((a, b) => b.start - a.start)
+    .slice(0, 2);
+  const kind = exOf(exId)?.kind ?? "weight";
+  return list
+    .map((w) => {
+      const sets = w.exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter((x) => x.done);
+      const d = new Date(w.start);
+      return `<div class="recent-col"><b><i></i>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.</b>
+        <ol>${sets.map((x) => `<li>${kind === "time" ? `${x.sec ?? 0}초` : `${kind === "weight" || x.kg ? `${kgText(x.kg ?? 0)}<small>kg</small> ` : ""}${x.reps ?? 0}<small>회</small>`}</li>`).join("")}</ol></div>`;
+    })
+    .join("");
+}
+
+/** One exercise full-screen: picture, sets, this session's numbers, recent sessions. */
+function renderFocus(w, i) {
+  const entry = w.exercises[i];
+  const e = exOf(entry.exId);
+  const kind = e?.kind ?? "weight";
+  const prs = personalRecords(state.data.workouts, w);
+  const work = entry.sets.filter(isWorkSet);
+  const volume = work.reduce((sum, x) => sum + setVolume(x), 0);
+  const last = exerciseHistory(state.data.workouts, entry.exId).filter((r) => r.workoutId !== w.id).pop();
+  const diff = last ? volume - last.volume : null;
+  const best1RM = Math.max(0, ...work.map((x) => estimate1RM(x.kg, x.reps, x.rir) ?? 0));
+  const maxKg = Math.max(0, ...work.map((x) => x.kg || 0));
+  const reps = work.reduce((sum, x) => sum + (x.reps || 0), 0);
+  const secs = work.reduce((sum, x) => sum + (x.sec || 0), 0);
+  const dashes = w.exercises
+    .map((x, j) => {
+      const n = x.sets.filter((y) => y.done).length;
+      const cls = [j === i ? "cur" : "", n && n === x.sets.length ? "full" : n ? "part" : ""].join(" ");
+      return `<button type="button" class="${cls}" data-action="focus" data-ei="${j}" aria-label="${esc(exName(x.exId))}"></button>`;
+    })
+    .join("");
+  const recent = recentSessions(entry.exId, w.id);
+  const camera = e?.camera
+    ? `<a class="btn small" href="camera.html?exercise=${encodeURIComponent(e.camera)}" title="카메라로 횟수 세기">📷</a>`
+    : "";
+  return `
+  <div class="focus-top">
+    <button class="btn small icon" type="button" data-action="overview" aria-label="운동 목록">‹</button>
+    <b class="rest-time" id="elapsed">0:00</b>
+    <div class="dashes">${dashes}</div>
+  </div>
+  <section class="focus" data-ei="${i}">
+    <button type="button" class="focus-pic" data-action="info">${thumb(e, "thumb focus-img")}</button>
+    <div class="focus-name">
+      <h2>${esc(exName(entry.exId))}</h2>${camera}
+      <button class="btn small icon" type="button" data-action="info" aria-label="운동 정보">ⓘ</button>
+    </div>
+    ${kind !== "time" ? `<div class="vol">볼륨 <b>${fmt(volume, 0)}</b>kg ${diff === null ? "" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▴" : "▾"}${fmt(Math.abs(diff), 0)}kg</span> <small class="muted">지난번 ${fmt(last.volume, 0)}kg 대비</small>`}</div>` : ""}
+    <details class="memo" ${entry.note ? "open" : ""}><summary>메모</summary>
+      <textarea data-note="${i}" rows="2" maxlength="300" placeholder="이 운동 메모 (예: 의자 높이 4, 그립 넓게)">${esc(entry.note ?? "")}</textarea></details>
+    ${renderExerciseCard(w, entry, i, prs, true)}
+    <div class="focus-btns">
+      <button type="button" class="link-btn red" data-action="add-set">＋ 세트추가</button>
+      <button type="button" class="link-btn yellow" data-action="remove-set" ${entry.sets.length ? "" : "disabled"}>− 세트삭제</button>
+      <button type="button" class="link-btn green" data-action="all-done">✓ 모든 세트완료</button>
+      <button type="button" class="link-btn" data-action="next">→ ${i < w.exercises.length - 1 ? "다음운동" : "목록으로"}</button>
+    </div>
+    <h3 class="sub">현재 기록</h3>
+    <div class="rec-grid">${kind === "weight"
+      ? `<div><b>${best1RM ? fmt(best1RM, 1) : "-"}<small>kg</small></b><span>1RM 추정</span></div>
+         <div><b>${maxKg ? fmt(maxKg) : "-"}<small>kg</small></b><span>최고 무게</span></div>
+         <div><b>${fmt(volume, 0)}<small>kg</small></b><span>총 볼륨</span></div>`
+      : kind === "time"
+        ? `<div><b>${work.length}</b><span>세트</span></div><div><b>${secs}<small>초</small></b><span>총 시간</span></div><div><b>${Math.max(0, ...work.map((x) => x.sec || 0))}<small>초</small></b><span>최고</span></div>`
+        : `<div><b>${work.length}</b><span>세트</span></div><div><b>${reps}<small>회</small></b><span>총 횟수</span></div><div><b>${Math.max(0, ...work.map((x) => x.reps || 0))}<small>회</small></b><span>최고</span></div>`}</div>
+    <h3 class="sub">최근 기록</h3>
+    ${recent ? `<div class="recent">${recent}</div>` : `<p class="muted small-text">이 운동은 처음이에요.</p>`}
+    <a class="btn small yt" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${exName(entry.exId)} 자세`)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾기</a>
+  </section>
+  <div class="bottom-action rest-ctl">
+    <span class="muted small-text">휴식 시간</span>
+    <b>${restOf(entry)}<small>초</small></b>
+    <button class="round" type="button" data-action="rest-minus" aria-label="10초 줄이기">−</button>
+    <button class="round" type="button" data-action="rest-plus" aria-label="10초 늘리기">＋</button>
+    <button class="round go" type="button" data-action="rest-go" aria-label="지금 휴식 시작">▶</button>
+  </div>`;
+}
+
+/** After 운동 완료: what was done, then a rating and a note. */
+function renderResult() {
+  const w = state.data.workouts.find((x) => x.id === state.resultId);
+  if (!w) {
+    state.resultId = null;
+    return renderWorkout();
+  }
+  const finished = state.data.workouts.filter((x) => x.end).sort((a, b) => a.start - b.start);
+  const nth = finished.indexOf(w) + 1;
   const sum = workoutSummary(w, exList());
   const prs = personalRecords(state.data.workouts, w);
-  const started = new Date(w.start).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+  const reps = w.exercises.flatMap((e) => e.sets.filter(isWorkSet)).reduce((a, x) => a + (x.reps || 0), 0);
+  const lines = w.exercises
+    .map((entry, ei) => {
+      const work = entry.sets.filter(isWorkSet);
+      if (!work.length) return "";
+      const kind = exOf(entry.exId)?.kind ?? "weight";
+      const top = Math.max(0, ...work.map((x) => x.kg || 0));
+      const rm = Math.max(0, ...work.map((x) => estimate1RM(x.kg, x.reps, x.rir) ?? 0));
+      const pr = entry.sets.some((_, si) => prs.has(`${ei}-${si}`));
+      return `<div class="res-ex">${thumb(exOf(entry.exId))}<div class="grow">
+        <b>${esc(exName(entry.exId))}${pr ? ' <span class="pr">🏆 PR</span>' : ""}</b>
+        ${kind === "weight" ? `<small class="muted">최고 무게 ${fmt(top)}kg · 1RM ${fmt(rm, 1)}kg</small>` : ""}
+        <div class="chips-sets">${work.map((x) => `<span><b>${kind === "time" ? x.sec ?? 0 : kind === "weight" ? kgText(x.kg) : x.reps ?? 0}</b><small>${kind === "time" ? "초" : kind === "weight" ? `${x.reps}회` : "회"}</small></span>`).join("")}</div>
+      </div></div>`;
+    })
+    .join("");
   return `
-  <section class="card workout-head">
-    <div class="row between">
-      <div><h2>${workoutTitle(w)}</h2><span class="muted small-text">시작 ${started}</span></div>
-      <b class="rest-time" id="elapsed">0:00</b>
-    </div>
-    <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
-    ${w.exercises.length ? `<div class="fatigue-legend"><span><i style="background:${fatigueColor(95)}"></i>주 근육</span><span><i style="background:${fatigueColor(45)}"></i>보조 근육</span></div>
-    <div class="stat-grid">
-      <div class="stat"><b>${sum.sets}</b><span>완료 세트</span></div>
-      <div class="stat"><b>${fmt(sum.volume, 0)}</b><span>볼륨 (kg)</span></div>
-      <div class="stat"><b>${w.exercises.length}</b><span>종목</span></div>
-    </div>` : `<p class="muted small-text" style="text-align:center">아래 '운동 추가'로 오늘 할 운동을 골라 보세요.</p>`}
+  <div class="ov-top"><h2>${workoutTitle(w)}</h2><span class="muted small-text">${dateText(w.start, true)}</span></div>
+  <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
+  <div class="res-grid">
+    <div><b>${nth}<small>번째</small></b><span>운동</span></div>
+    <div><b>${sum.minutes}<small>분</small></b><span>시간</span></div>
+    <div><b>${fmt(sum.volume, 0)}<small>kg</small></b><span>볼륨</span></div>
+    <div><b>${w.exercises.length}</b><span>종목</span></div>
+    <div><b>${sum.sets}<small>세트</small></b><span>세트</span></div>
+    <div><b>${reps}<small>회</small></b><span>횟수</span></div>
+  </div>
+  <section class="card">${lines || '<span class="muted">완료한 세트가 없어요</span>'}</section>
+  <section class="card rate-card">
+    <h3>축하합니다! 오늘 운동은 어땠나요?</h3>
+    <div class="stars">${[1, 2, 3, 4, 5].map((v) => `<button type="button" class="${(w.rating ?? 0) >= v ? "on" : ""}" data-action="rate" data-v="${v}" aria-label="${v}점">★</button>`).join("")}</div>
+    <textarea id="w-note" rows="3" maxlength="500" placeholder="운동을 마치며 느낀 점을 메모해 보세요.">${esc(w.note ?? "")}</textarea>
+  </section>
+  <div class="bottom-action two">
+    <button class="btn add-routine" type="button" data-goto="history">기록 보기</button>
+    <button class="btn free" type="button" data-action="result-home">→ 홈으로</button>
+  </div>`;
+}
+
+/** 기록 수정: a finished workout's sets, editable. */
+function renderEdit() {
+  const w = cur();
+  if (!w) {
+    state.editId = null;
+    return renderHistory();
+  }
+  const prs = personalRecords(state.data.workouts, w);
+  const d = new Date(w.start);
+  const hm = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `
+  <section class="card">
+    <div class="row between"><h2>${workoutTitle(w)}</h2><button class="btn small" type="button" data-action="rename-workout">이름 ✎</button></div>
+    <span class="muted small-text">${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${hm(w.start)}~${hm(w.end)}</span>
+    <div class="stars">${[1, 2, 3, 4, 5].map((v) => `<button type="button" class="${(w.rating ?? 0) >= v ? "on" : ""}" data-action="rate" data-v="${v}" aria-label="${v}점">★</button>`).join("")}</div>
+    <textarea id="w-note" rows="2" maxlength="500" placeholder="운동을 마치며 느낀 점을 메모해 보세요.">${esc(w.note ?? "")}</textarea>
   </section>
   ${w.exercises.map((entry, ei) => renderExerciseCard(w, entry, ei, prs)).join("")}
-  <div class="row">
-    <button class="btn grow danger" type="button" data-action="cancel-workout">운동 취소</button>
-    <button class="btn primary grow" type="button" data-action="finish">운동 완료</button>
-  </div>
-  ${w.exercises.length ? `<p class="legend">세트 번호를 누르면 종류가 바뀌어요: 일반 → <b style="color:var(--warn)">W</b> 워밍업 → <b style="color:#c49bff">D</b> 드롭 → <b style="color:var(--bad)">F</b> 실패. 워밍업은 통계와 피로도에서 빠져요. RIR은 "몇 개 더 할 수 있었나"예요.</p>` : ""}
-  <div class="bottom-action"><button class="btn add-ex" type="button" data-action="pick">＋ 운동 추가</button></div>`;
+  <p class="legend">✓를 끈 세트는 '수정 완료'를 누르면 빠져요.</p>
+  <div class="bottom-action two">
+    <button class="btn add-routine" type="button" data-action="pick">＋ 운동 추가</button>
+    <button class="btn free" type="button" data-action="edit-done">✓ 수정 완료</button>
+  </div>`;
+}
+
+/** Leave 기록 수정: drop unchecked sets and empty exercises. */
+function finishEdit(silent = false) {
+  const w = cur();
+  state.editId = null;
+  if (!w) return;
+  w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((x) => x.done) })).filter((e) => e.sets.length);
+  if (!w.exercises.length) {
+    if (silent || confirm("남은 세트가 없어요. 이 기록을 지울까요?")) state.data.workouts = state.data.workouts.filter((x) => x !== w);
+    else {
+      state.editId = w.id;
+      return;
+    }
+  }
+  persist(true);
+  if (!silent) {
+    toast("기록을 고쳤어요");
+    render();
+  }
 }
 
 function renderHome() {
@@ -265,13 +469,15 @@ function startRoutine(id) {
   const r = state.data.routines.find((x) => x.id === id);
   if (!r || active()) return;
   r.lastUsed = Date.now();
-  state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", title: r.name, exercises: [] });
+  state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", title: r.name, planned: true, exercises: [] });
   r.exIds.forEach((exId) => addExercise(exId, false));
+  state.focus = null;
   persist(true);
   render();
+  window.scrollTo(0, 0);
 }
 
-function renderExerciseCard(w, entry, ei, prs) {
+function renderExerciseCard(w, entry, ei, prs, bare = false) {
   const exercise = exOf(entry.exId);
   const kind = exercise?.kind ?? "weight";
   const prev = previousSets(state.data.workouts, entry.exId, w.id);
@@ -306,6 +512,7 @@ function renderExerciseCard(w, entry, ei, prs) {
       </div>`;
     })
     .join("");
+  if (bare) return `<div class="sets focus-sets" data-ei="${ei}">${header}${rows}</div>`;
   return `
   <section class="card" data-ei="${ei}">
     <div class="ex-head">
@@ -322,56 +529,112 @@ function renderExerciseCard(w, entry, ei, prs) {
   </section>`;
 }
 
+/** ⚡ 자유운동: an empty plan, then straight to the picker. Nothing is timed until 시작. */
 function startWorkout() {
-  if (active()) return;
-  state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", exercises: [] });
+  if (!active()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", planned: true, exercises: [] });
+  state.focus = null;
+  persist(true);
+  render();
+  window.scrollTo(0, 0);
+  openPicker();
+}
+
+function beginWorkout() {
+  const w = active();
+  if (!w) return;
+  if (!w.exercises.length) return toast("운동을 먼저 추가해 주세요");
+  if (!confirm("운동을 시작할까요?")) return;
+  delete w.planned;
+  w.start = Date.now();
+  state.focus = 0;
   persist(true);
   render();
   window.scrollTo(0, 0);
 }
 
-function addExercise(exId, finish = true) {
-  const w = active();
-  if (!w) return;
-  const prev = previousSets(state.data.workouts, exId, w.id);
-  const sets = prev.length
-    ? prev.map((s) => normalizeSet({ ...s, done: false, doneAt: undefined }))
+/** Sets for an exercise newly added to a workout: last time's, or three empty ones. */
+function freshSets(exId, beforeId) {
+  const prev = previousSets(state.data.workouts, exId, beforeId);
+  return prev.length
+    ? prev.map((x) => normalizeSet({ ...x, done: false, doneAt: undefined, cam: undefined }))
     : [normalizeSet({}), normalizeSet({}), normalizeSet({})];
-  w.exercises.push({ exId, sets });
+}
+
+function addExercise(exId, finish = true) {
+  const w = cur();
+  if (!w) return;
+  w.exercises.push({ exId, sets: freshSets(exId, w.id) });
   persist(true);
   if (!finish) return;
   closeSheet();
   render();
-  // scroll to the new card
-  requestAnimationFrame(() => view.querySelector(`.card[data-ei="${w.exercises.length - 1}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  requestAnimationFrame(() => view.querySelector(`[data-ei="${w.exercises.length - 1}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
 }
 
-function finishWorkout() {
+/** 운동 완료 pressed: ask, with the option to keep this workout as a routine. */
+function askFinish() {
   const w = active();
   if (!w) return;
-  const done = w.exercises.some((e) => e.sets.some((s) => s.done));
-  if (!done) {
+  if (!w.exercises.some((e) => e.sets.some((x) => x.done))) {
     if (!confirm("완료한 세트가 없어요. 이 운동을 지울까요?")) return;
     state.data.workouts = state.data.workouts.filter((x) => x !== w);
-  } else {
-    // keep only finished sets, and drop exercises with none
-    w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
-    w.end = Date.now();
-    const prs = personalRecords(state.data.workouts, w).size;
-    const sum = workoutSummary(w, exList());
-    toast(`수고했어요! ${sum.minutes}분 · ${sum.sets}세트 · ${fmt(sum.volume, 0)}kg${prs ? ` · 🏆 PR ${prs}개` : ""}`, 4000);
+    state.focus = null;
+    stopRest();
+    persist(true);
+    return render();
+  }
+  openSheet(`
+    <h2 style="text-align:center">⚑ 운동 완료</h2>
+    <p class="muted" style="text-align:center">기록이 저장되고 결과 화면으로 넘어가요.<br>✓를 누르지 않은 세트는 빠져요.</p>
+    <label class="row between toggle-line"><span>이 운동으로 루틴 만들기</span><input type="checkbox" id="make-routine"></label>
+    <div class="row"><button class="btn grow" type="button" data-sheet="close">취소</button>
+      <button class="btn primary grow" type="button" data-sheet="finish-ok">확인</button></div>`);
+}
+
+function finishWorkout(makeRoutine = false) {
+  const w = active();
+  if (!w) return;
+  w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((x) => x.done) })).filter((e) => e.sets.length);
+  w.end = Date.now();
+  if (makeRoutine) {
+    state.data.routines = state.data.routines || [];
+    state.data.routines.push({ id: newId(), name: w.title || `${dateText(w.start)} 루틴`, exIds: [...new Set(w.exercises.map((e) => e.exId))], lastUsed: Date.now() });
+    toast("루틴도 만들었어요");
   }
   stopRest();
+  state.focus = null;
+  state.resultId = w.id;
   persist(true);
   render();
+  window.scrollTo(0, 0);
+}
+
+/** Start a new (planned) workout from a past one, with its sets filled in. */
+function repeatWorkout(id) {
+  const old = state.data.workouts.find((x) => x.id === id);
+  if (!old) return;
+  if (active()) return toast("진행 중인 운동이 있어요. 먼저 마치거나 취소해 주세요");
+  state.data.workouts.push({
+    id: newId(), start: Date.now(), end: null, note: "", planned: true,
+    ...(old.title ? { title: old.title } : {}),
+    exercises: old.exercises.map((e) => ({
+      exId: e.exId,
+      ...(e.rest ? { rest: e.rest } : {}),
+      sets: e.sets.filter((x) => x.done).map((x) => normalizeSet({ ...x, done: false, doneAt: undefined, cam: undefined })),
+    })),
+  });
+  persist(true);
+  closeSheet();
+  setTab("workout");
 }
 
 function onWorkoutClick(target) {
   const action = target.dataset.action;
-  const w = active();
+  const w = cur();
   const row = target.closest("[data-si]");
-  const card = target.closest(".card[data-ei]");
-  const ei = Number((row || card)?.dataset.ei);
+  const card = target.closest("[data-ei]");
+  const found = Number((row || card)?.dataset.ei);
+  const ei = Number.isNaN(found) && state.focus !== null && !state.editId ? state.focus : found;
   const entry = w && !Number.isNaN(ei) ? w.exercises[ei] : null;
   const si = row ? Number(row.dataset.si) : null;
 
@@ -383,17 +646,86 @@ function onWorkoutClick(target) {
     case "pick":
       return openPicker();
     case "finish":
-      return finishWorkout();
-    case "cancel-workout":
-      if (w && confirm("이 운동 기록을 지울까요? 되돌릴 수 없어요.")) {
-        state.data.workouts = state.data.workouts.filter((x) => x !== w);
-        stopRest();
-        persist(true);
-        render();
+      return askFinish();
+    case "begin":
+      return beginWorkout();
+    case "focus":
+      if (w?.planned) return showExercise(entry.exId);
+      state.focus = ei;
+      render();
+      return window.scrollTo(0, 0);
+    case "overview":
+      state.focus = null;
+      render();
+      return window.scrollTo(0, 0);
+    case "info":
+      return entry && showExercise(entry.exId);
+    case "next":
+      if (ei < w.exercises.length - 1) state.focus = ei + 1;
+      else {
+        state.focus = null;
+        toast("마지막 운동이었어요. 다 했으면 '운동 완료'를 눌러 주세요");
       }
-      return;
+      render();
+      return window.scrollTo(0, 0);
+    case "all-done": {
+      const kind = exOf(entry.exId)?.kind ?? "weight";
+      let skipped = 0;
+      let changed = 0;
+      for (const x of entry.sets) {
+        if (x.done) continue;
+        const ok = kind === "time" ? x.sec > 0 : x.reps > 0 && (kind !== "weight" || x.kg > 0);
+        if (!ok) {
+          skipped += 1;
+          continue;
+        }
+        x.done = true;
+        x.doneAt = Date.now();
+        changed += 1;
+      }
+      if (changed && !state.editId) startRest(restOf(entry));
+      if (skipped) toast(`${skipped}세트는 무게·횟수가 비어 있어서 남겨 뒀어요`);
+      persist(true);
+      return render();
+    }
+    case "rest-minus":
+    case "rest-plus":
+      entry.rest = Math.max(0, Math.min(600, restOf(entry) + (action === "rest-plus" ? 10 : -10)));
+      persist();
+      return render();
+    case "rest-go":
+      return restOf(entry) ? startRest(restOf(entry)) : toast("휴식 시간을 먼저 정해 주세요");
+    case "ex-menu":
+      state.menuEi = ei;
+      return openSheet(`
+        <h2>${esc(exName(entry.exId))}</h2>
+        <button class="btn" type="button" data-sheet="ex-up" ${ei === 0 ? "disabled" : ""}>↑ 위로</button>
+        <button class="btn" type="button" data-sheet="ex-down" ${ei === w.exercises.length - 1 ? "disabled" : ""}>↓ 아래로</button>
+        <button class="btn" type="button" data-sheet="ex-info">운동 정보</button>
+        <button class="btn danger" type="button" data-sheet="ex-remove">오늘 운동에서 빼기</button>
+        <button class="btn small" type="button" data-sheet="close">닫기</button>`);
+    case "workout-menu":
+      return openSheet(`
+        <h2>${workoutTitle(w)}</h2>
+        <button class="btn" type="button" data-sheet="rename-workout">이름 바꾸기</button>
+        <button class="btn danger" type="button" data-sheet="cancel-workout">운동 취소 (기록 지우기)</button>
+        <button class="btn small" type="button" data-sheet="close">닫기</button>`);
+    case "rename-workout":
+      return renameWorkout();
+    case "rate": {
+      const rated = state.resultId ? state.data.workouts.find((x) => x.id === state.resultId) : w;
+      if (!rated) return;
+      rated.rating = rated.rating === Number(target.dataset.v) ? undefined : Number(target.dataset.v);
+      persist(true);
+      return render();
+    }
+    case "result-home":
+      state.resultId = null;
+      return render();
+    case "edit-done":
+      return finishEdit();
     case "remove-exercise":
-      if (entry && confirm(`${exName(entry.exId)}을(를) 오늘 운동에서 뺄까요?`)) {
+      if (entry && confirm(`${exName(entry.exId)}을(를) ${state.editId ? "이 기록" : "오늘 운동"}에서 뺄까요?`)) {
         w.exercises.splice(ei, 1);
         persist(true);
         render();
@@ -433,7 +765,7 @@ function onWorkoutClick(target) {
         }
         s.done = true;
         s.doneAt = Date.now();
-        if (s.type !== "warmup") startRest();
+        if (s.type !== "warmup" && !state.editId) startRest(restOf(entry));
         if (navigator.vibrate) navigator.vibrate(20);
       } else {
         s.done = false;
@@ -456,9 +788,21 @@ function readRow(row, s) {
   });
 }
 
+function renameWorkout() {
+  const w = cur();
+  if (!w) return;
+  const name = prompt("운동 이름 (비우면 '저녁 운동'처럼 시간대로)", w.title ?? "");
+  if (name === null) return;
+  if (name.trim()) w.title = name.trim().slice(0, 30);
+  else delete w.title;
+  persist(true);
+  closeSheet();
+  render();
+}
+
 function onWorkoutInput(target) {
   const row = target.closest("[data-si]");
-  const w = active();
+  const w = cur();
   if (!row || !w) return;
   const s = w.exercises[Number(row.dataset.ei)]?.sets[Number(row.dataset.si)];
   if (!s) return;
@@ -553,6 +897,25 @@ function closeSheet() {
 sheet.addEventListener("click", (event) => {
   if (event.target === sheet) closeSheet(); // tap outside
 });
+// closing the picker of a fresh 자유운동 with nothing picked: drop the empty plan
+sheet.addEventListener("close", () => {
+  const w = active();
+  if (w && w.planned && !w.exercises.length && state.pickTarget !== "routine") {
+    state.data.workouts = state.data.workouts.filter((x) => x !== w);
+    persist(true);
+    render();
+  }
+});
+
+function moveExercise(dir) {
+  const list = cur()?.exercises;
+  const i = state.menuEi;
+  if (!list || !list[i + dir]) return;
+  [list[i], list[i + dir]] = [list[i + dir], list[i]];
+  persist(true);
+  closeSheet();
+  render();
+}
 
 function openPicker(target = "workout", keep = []) {
   state.pickTarget = target;
@@ -571,7 +934,8 @@ function openPicker(target = "workout", keep = []) {
       <div class="pick-rows" id="pick-list"></div>
       <button class="to-top" type="button" id="pick-top" aria-label="맨 위로" hidden>↑</button>
     </div>
-    <button class="btn primary pick-add" type="button" data-sheet="add-selected" id="pick-add" hidden></button>`, "tall");
+    <div class="pick-bottom"><button class="btn primary pick-add" type="button" data-sheet="add-selected" id="pick-add" hidden></button>
+      <button class="btn pick-undo" type="button" data-sheet="pick-undo" id="pick-undo" hidden aria-label="선택 모두 취소">↺</button></div>`, "tall");
   renderPickFilters();
   renderPickList();
   $("pick-scroll").addEventListener("scroll", (e) => ($("pick-top").hidden = e.target.scrollTop < 400));
@@ -650,7 +1014,8 @@ function renderPickAdd() {
   if (!btn) return;
   const n = state.pickSelected.length;
   btn.hidden = n === 0;
-  btn.textContent = state.pickTarget === "routine" ? `루틴에 ${n}개 담기` : active() ? `${n}개 운동 추가` : `${n}개로 운동 시작`;
+  $("pick-undo").hidden = n === 0;
+  btn.textContent = state.pickTarget === "routine" ? `루틴에 ${n}개 담기` : `＋ ${n} 운동 추가`;
 }
 
 function togglePick(id) {
@@ -666,7 +1031,7 @@ function addSelected() {
     state.pickSelected = [];
     return openRoutineEditor();
   }
-  if (!active()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", exercises: [] });
+  if (!cur()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", planned: true, exercises: [] });
   const ids = [...state.pickSelected];
   state.pickSelected = [];
   ids.forEach((id, i) => addExercise(id, i === ids.length - 1));
@@ -1172,6 +1537,60 @@ sheetBody.addEventListener("click", (event) => {
     restore: restoreDefault,
     "delete-exercise": deleteExercise,
     "add-selected": addSelected,
+    "pick-undo": () => {
+      state.pickSelected = [];
+      renderPickList();
+    },
+    "finish-ok": () => {
+      const make = $("make-routine")?.checked;
+      closeSheet();
+      finishWorkout(make);
+    },
+    "ex-up": () => moveExercise(-1),
+    "ex-down": () => moveExercise(1),
+    "ex-info": () => showExercise(cur().exercises[state.menuEi].exId),
+    "ex-remove": () => {
+      const w = cur();
+      const entry = w?.exercises[state.menuEi];
+      if (!entry) return;
+      if (entry.sets.some((x) => x.done) && !confirm("완료한 세트가 있어요. 그래도 뺄까요?")) return;
+      w.exercises.splice(state.menuEi, 1);
+      persist(true);
+      closeSheet();
+      render();
+    },
+    "rename-workout": renameWorkout,
+    "cancel-workout": () => {
+      const w = active();
+      if (!w || !confirm("이 운동 기록을 지울까요? 되돌릴 수 없어요.")) return;
+      state.data.workouts = state.data.workouts.filter((x) => x !== w);
+      state.focus = null;
+      stopRest();
+      persist(true);
+      closeSheet();
+      render();
+    },
+    "w-repeat": () => repeatWorkout(state.menuWid),
+    "w-edit": () => {
+      closeSheet();
+      state.editId = state.menuWid;
+      render();
+      window.scrollTo(0, 0);
+    },
+    "w-result": () => {
+      closeSheet();
+      state.tab = "workout";
+      setTab("workout");
+      state.resultId = state.menuWid;
+      render();
+    },
+    "w-delete": () => {
+      if (!confirm("이 운동 기록을 지울까요? 되돌릴 수 없어요.")) return;
+      state.data.workouts = state.data.workouts.filter((w) => w.id !== state.menuWid);
+      persist(true);
+      closeSheet();
+      render();
+    },
     "routine-pick": () => {
       state.routineDraft.name = $("routine-name").value;
       openPicker("routine");
@@ -1272,11 +1691,14 @@ function workoutCardBody(w) {
     .join("");
   return `
     <div class="row between"><b>${dateText(w.start)}</b><span class="muted small-text">${sum.minutes}분 · ${sum.sets}세트 · ${fmt(sum.volume, 0)}kg</span></div>
+    ${w.title || w.rating ? `<div class="muted small-text">${w.title ? esc(w.title) : ""}${w.rating ? ` <span class="star-mini">${"★".repeat(w.rating)}</span>` : ""}</div>` : ""}
     <div class="chips-line">${sum.muscles.map((m) => `<span class="chip">${MUSCLES[m].name}</span>`).join("")}</div>
-    <ul class="w-lines">${lines}</ul>`;
+    <ul class="w-lines">${lines}</ul>
+    ${w.note ? `<p class="w-note">${esc(w.note)}</p>` : ""}`;
 }
 
 function renderHistory() {
+  if (state.editId) return renderEdit();
   const finished = state.data.workouts.filter((w) => w.end).sort((a, b) => b.start - a.start);
   const byDay = new Map();
   for (const w of finished) {
@@ -1316,8 +1738,7 @@ function renderHistory() {
   </section>
   <h3 class="muted small-text">${state.calDay ? `${dateText(new Date(state.calDay + "T00:00").getTime())} 기록 <button class="btn small" type="button" data-day="">전체 보기</button>` : "최근 기록"}</h3>
   ${shown.length
-    ? shown.map((w) => `<section class="card">${workoutCardBody(w)}
-        <div class="row"><button class="btn small danger" type="button" data-delete="${esc(w.id)}">삭제</button></div></section>`).join("")
+    ? shown.map((w) => `<section class="card w-card"><button class="more w-more" type="button" data-wmenu="${esc(w.id)}" aria-label="기록 메뉴">⋯</button>${workoutCardBody(w)}</section>`).join("")
     : `<section class="card empty">${state.calDay ? "이날은 기록이 없어요" : "아직 기록이 없어요"}</section>`}`;
 }
 
@@ -1826,6 +2247,18 @@ view.addEventListener("click", (event) => {
     state.calDay = day.dataset.day && day.dataset.day !== state.calDay ? day.dataset.day : null;
     return render();
   }
+  const wm = t.closest("[data-wmenu]");
+  if (wm) {
+    state.menuWid = wm.dataset.wmenu;
+    const w = state.data.workouts.find((x) => x.id === state.menuWid);
+    return openSheet(`
+      <h2>${w ? workoutTitle(w) : "기록"}</h2>
+      <button class="btn" type="button" data-sheet="w-repeat">▶ 이 기록으로 운동 시작</button>
+      <button class="btn" type="button" data-sheet="w-edit">✎ 기록 수정</button>
+      <button class="btn" type="button" data-sheet="w-result">결과 보기</button>
+      <button class="btn danger" type="button" data-sheet="w-delete">🗑 기록 삭제</button>
+      <button class="btn small" type="button" data-sheet="close">닫기</button>`);
+  }
   const del = t.closest("[data-delete]");
   if (del && confirm("이 운동 기록을 지울까요? 되돌릴 수 없어요.")) {
     state.data.workouts = state.data.workouts.filter((w) => w.id !== del.dataset.delete);
@@ -1853,6 +2286,20 @@ view.addEventListener("click", (event) => {
 });
 view.addEventListener("input", (event) => {
   if (event.target.closest("[data-si]")) onWorkoutInput(event.target);
+  if (event.target.dataset.note !== undefined) {
+    const entry = cur()?.exercises[Number(event.target.dataset.note)];
+    if (entry) {
+      entry.note = event.target.value;
+      persist();
+    }
+  }
+  if (event.target.id === "w-note") {
+    const w = state.data.workouts.find((x) => x.id === (state.resultId || state.editId));
+    if (w) {
+      w.note = event.target.value;
+      persist();
+    }
+  }
   if (event.target.id === "fatigue-time") onFatigueTime(Number(event.target.value));
 });
 view.addEventListener("change", (event) => {
@@ -1866,6 +2313,25 @@ view.addEventListener("change", (event) => {
     onWorkoutInput(event.target);
   }
 });
+// swipe left/right on the focus screen to move between exercises
+let touch = null;
+view.addEventListener("touchstart", (event) => {
+  touch = state.focus !== null && !event.target.closest("input, select, textarea, .dashes") ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+}, { passive: true });
+view.addEventListener("touchend", (event) => {
+  if (!touch || state.focus === null || state.tab !== "workout") return;
+  const dx = event.changedTouches[0].clientX - touch.x;
+  const dy = event.changedTouches[0].clientY - touch.y;
+  touch = null;
+  const w = active();
+  if (!w || Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+  const next = state.focus + (dx < 0 ? 1 : -1);
+  if (next < 0 || next >= w.exercises.length) return;
+  state.focus = next;
+  render();
+  window.scrollTo(0, 0);
+}, { passive: true });
+
 // save right away when leaving the page
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") persist(true);

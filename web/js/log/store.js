@@ -36,8 +36,12 @@ export function normalize(raw) {
       end: typeof w.end === "number" ? w.end : null,
       note: typeof w.note === "string" ? w.note : "",
       ...(typeof w.title === "string" && w.title ? { title: w.title } : {}),
+      ...(w.planned === true && w.end == null ? { planned: true } : {}),
+      ...(Number.isInteger(w.rating) && w.rating >= 1 && w.rating <= 5 ? { rating: w.rating } : {}),
       exercises: (Array.isArray(w.exercises) ? w.exercises : []).map((e) => ({
         exId: String(e.exId),
+        ...(typeof e.note === "string" && e.note ? { note: e.note } : {}),
+        ...(Number.isFinite(e.rest) && e.rest >= 0 && e.rest <= 600 ? { rest: e.rest } : {}),
         sets: (Array.isArray(e.sets) ? e.sets : []).map(normalizeSet),
       })),
     }));
@@ -99,6 +103,10 @@ export function addCameraSet(data, { exId, kg = null, reps, startedAt, cam = {},
   if (!w) {
     w = { id: newId(), start: Math.min(startedAt ?? now, now), end: null, note: "", exercises: [] };
     data.workouts.push(w);
+  } else if (w.planned) {
+    // a set done with the camera starts a workout that was only planned
+    delete w.planned;
+    w.start = Math.min(startedAt ?? now, now);
   }
   let entry = w.exercises.find((e) => e.exId === exId);
   if (!entry) {
