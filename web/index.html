@@ -8,6 +8,11 @@
   <title>AI 운동 카운터</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ccircle cx='32' cy='14' r='7' fill='%234f9dff'/%3E%3Cpath d='M32 22v18M32 28l-12 8M32 28l12 8M32 40l-10 16M32 40l10 16' stroke='%234f9dff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
+  <style>
+    .rec { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #ff5b5b; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+    .rec[hidden] { display: none; }
+    .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
+  </style>
 </head>
 <body>
   <header class="app-header">
@@ -33,6 +38,7 @@
         </div>
         <div class="countdown" id="countdown" aria-live="assertive"></div>
         <div class="feedback" id="feedback" aria-live="polite">시작을 누르세요</div>
+        <div class="rec" id="rec" hidden>● 녹화</div>
       </div>
 
       <div class="splash" id="splash">
@@ -51,6 +57,7 @@
         <button class="btn" id="btn-reset" type="button" disabled>초기화</button>
         <button class="btn" id="btn-flip" type="button" disabled>카메라 전환</button>
         <button class="btn" id="btn-sound" type="button" aria-pressed="true">소리 켜짐</button>
+        <button class="btn" id="btn-rec" type="button" disabled>● 녹화</button>
       </div>
 
       <dl class="chips">
@@ -65,6 +72,8 @@
         <ul>
           <li><strong>스쿼트:</strong> 옆이나 45&deg; 정도 비스듬히 서서 엉덩이·무릎·발목이 보이게 해요. 정면도 인식되지만 옆이 더 정확해요.</li>
           <li><strong>팔굽혀펴기:</strong> 폰을 바닥에 세워 2~3m 떨어진 곳에 두고, 몸 옆면이 보이게 엎드려요.</li>
+          <li><strong>벤치프레스:</strong> 폰을 벤치 옆 1.5~2m에 벤치 높이로 세워서 어깨·팔꿈치·손목·엉덩이가 옆에서 보이게 해요. 무거운 무게는 보조자와 함께 하세요.</li>
+          <li><strong>녹화:</strong> 뼈대와 횟수가 그려진 화면이 영상으로 저장돼요. 중지하면 다운로드 폴더에 저장되고, 어디에도 올라가지 않아요.</li>
           <li>머리부터 발끝까지 화면에 들어오게 하고, 뒤에 밝은 창문이 없는 곳이 좋아요.</li>
           <li>운동 중에 폰이 움직이지 않게 단단히 세워 두세요.</li>
         </ul>

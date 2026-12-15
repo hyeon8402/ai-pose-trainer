@@ -331,8 +331,61 @@ export class PushUpCounter extends Exercise {
   }
 }
 
+/**
+ * Counts bench press reps from the elbow angle (shoulder-elbow-wrist), seen from the side
+ * while lying on a bench. Like push-ups, it only counts while the body is roughly
+ * horizontal, so sitting up or walking around never adds reps.
+ * (Added for the Korean fork: not part of the original project.)
+ */
+export class BenchPressCounter extends Exercise {
+  label = "Bench press";
+  UP_ANGLE = 150; // arms (almost) locked out
+  START_ANGLE = 140;
+  DOWN_ANGLE = 100; // bar near the chest
+  MAX_TILT = 40; // max degrees from horizontal (shoulder->hip line)
+  SIDES = [
+    [11, 13, 15, 23], // left: shoulder, elbow, wrist, hip
+    [12, 14, 16, 24], // right
+  ];
+  VISIBLE = [0, 1, 2, 3];
+
+  update(lm, t) {
+    this._beginFrame(t);
+    if (!lm) return this._state(null, "No person detected", false);
+    const side = this._pickSide(lm);
+    if (!side) return this._state(null, "Show your arm and hip from the side", false);
+
+    const [shoulder, elbow, wrist, hip] = side.map((i) => lm[i]);
+    const tilt =
+      (Math.atan2(Math.abs(hip[1] - shoulder[1]), Math.abs(hip[0] - shoulder[0]) + 1e-6) * 180) /
+      Math.PI;
+    if (tilt > this.MAX_TILT) {
+      this.restartMotion();
+      return this._state(null, "Lie down on the bench", false);
+    }
+
+    const angle = this._smooth(calculateAngle(shoulder, elbow, wrist));
+    this._trackReps(angle);
+
+    const sticky = this._stickyFeedback();
+    let message;
+    let ok;
+    if (sticky) {
+      ({ message, ok } = sticky);
+    } else if (this.stage === "down") {
+      [message, ok] = ["Good depth - press up", true];
+    } else if (this._descending) {
+      [message, ok] = ["Lower the bar to your chest", true];
+    } else {
+      [message, ok] = ["Ready - lower the bar", true];
+    }
+    return this._state(angle, message, ok);
+  }
+}
+
 /** Exercises available in the UI, in display order. */
 export const EXERCISES = {
   Squat: SquatCounter,
   "Push-up": PushUpCounter,
+  "Bench press": BenchPressCounter,
 };

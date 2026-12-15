@@ -11,7 +11,7 @@ const COUNTDOWN_SECONDS = 3;
 
 // ---- 한글 표시 --------------------------------------------------------------------
 // exercises.js의 영어 메시지는 테스트와 맞추기 위해 그대로 두고, 화면에 보일 때만 바꿔요.
-const EXERCISE_KO = { Squat: "스쿼트", "Push-up": "팔굽혀펴기" };
+const EXERCISE_KO = { Squat: "스쿼트", "Push-up": "팔굽혀펴기", "Bench press": "벤치프레스" };
 const FEEDBACK_KO = {
   "No person detected": "사람이 보이지 않아요",
   "Step back: show hips, knees and ankles": "뒤로 물러나서 엉덩이·무릎·발목이 보이게 해 주세요",
@@ -28,6 +28,11 @@ const FEEDBACK_KO = {
   "Good posture": "자세 좋아요",
   "Get ready...": "준비하세요...",
   "Press Start": "시작을 누르세요",
+  "Show your arm and hip from the side": "팔과 엉덩이가 옆에서 보이게 해 주세요",
+  "Lie down on the bench": "벤치에 누워 주세요",
+  "Good depth - press up": "충분해요, 이제 밀어 올려요",
+  "Lower the bar to your chest": "바를 가슴까지 내려요",
+  "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
 };
 const ko = (text) => FEEDBACK_KO[text] ?? text;
 const readyText = () => `준비 완료 (${app.detector.delegate === "GPU" ? "GPU" : "CPU"})`;
@@ -52,6 +57,8 @@ const el = {
   btnReset: $("btn-reset"),
   btnFlip: $("btn-flip"),
   btnSound: $("btn-sound"),
+  btnRec: $("btn-rec"),
+  rec: $("rec"),
   halfReps: $("half-reps"),
   formWarnings: $("form-warnings"),
   angle: $("angle"),
@@ -77,6 +84,7 @@ const app = {
   fps: 0,
   flashTimer: null,
   statusTimer: null,
+  rec: null, // { recorder, chunks, canvas, ctx, start, type }
 };
 app.counter = new EXERCISES[app.exerciseName]();
 
@@ -218,7 +226,7 @@ async function enableCamera() {
 
   el.splash.hidden = true;
   el.hud.hidden = false;
-  for (const button of [el.btnStart, el.btnReset, el.btnFlip]) button.disabled = false;
+  for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec]) button.disabled = false;
   setStatus(readyText());
   requestAnimationFrame(loop);
 }
@@ -232,6 +240,7 @@ function notify(message, ms = 3500) {
 
 async function flipCamera() {
   if (app.running) return;
+  if (app.rec) stopRecording(); // the video size can change with the camera
   const previous = app.facing;
   const target = previous === "user" ? "environment" : "user";
   el.btnFlip.disabled = true;
@@ -328,6 +337,135 @@ function celebrateRep() {
   app.flashTimer = setTimeout(() => el.stage.classList.remove("flash"), 350);
 }
 
+// ---- 녹화 (뼈대·횟수가 그려진 화면을 영상으로 저장) ------------------------------------
+// 영상은 폰에만 저장되고 어디에도 올라가지 않아요.
+const REC_TYPES = [
+  "video/mp4;codecs=avc1",
+  "video/mp4",
+  "video/webm;codecs=vp9",
+  "video/webm;codecs=vp8",
+  "video/webm",
+];
+
+function startRecording() {
+  const canRecord =
+    window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && el.video.videoWidth;
+  if (!canRecord) {
+    notify("이 브라우저는 녹화를 지원하지 않아요");
+    return;
+  }
+  const scale = Math.min(1, 1280 / el.video.videoWidth);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(el.video.videoWidth * scale);
+  canvas.height = Math.round(el.video.videoHeight * scale);
+  const type = REC_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  let recorder;
+  try {
+    recorder = new MediaRecorder(canvas.captureStream(30), {
+      ...(type ? { mimeType: type } : {}),
+      videoBitsPerSecond: 4_000_000,
+    });
+  } catch (_error) {
+    notify("녹화를 시작하지 못했어요");
+    return;
+  }
+  const rec = { recorder, chunks: [], canvas, ctx: canvas.getContext("2d"), start: nowSeconds(), type };
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data && event.data.size) rec.chunks.push(event.data);
+  });
+  recorder.addEventListener("stop", () => saveRecording(rec));
+  recorder.start(1000);
+  app.rec = rec;
+  drawRecordingFrame({ count: app.counter.count, feedback: "" }, nowSeconds());
+  renderRecording();
+}
+
+function stopRecording() {
+  const rec = app.rec;
+  if (!rec) return;
+  app.rec = null;
+  try {
+    rec.recorder.stop();
+  } catch (_error) {
+    /* already stopped */
+  }
+  renderRecording();
+}
+
+function saveRecording(rec) {
+  if (!rec.chunks.length) {
+    notify("저장할 영상이 없어요");
+    return;
+  }
+  const type = rec.type.split(";")[0] || rec.chunks[0].type || "video/webm";
+  const blob = new Blob(rec.chunks, { type });
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const name = `workout-${app.exerciseName.toLowerCase().replace(/\s+/g, "-")}-${stamp}.${type.includes("mp4") ? "mp4" : "webm"}`;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  notify("영상을 저장했어요 (다운로드 폴더)", 5000);
+}
+
+function drawRecordingFrame(state, now) {
+  const { canvas, ctx: r } = app.rec;
+  const w = canvas.width;
+  const h = canvas.height;
+  r.save();
+  if (el.stage.classList.contains("mirrored")) {
+    r.translate(w, 0);
+    r.scale(-1, 1);
+  }
+  r.drawImage(el.video, 0, 0, w, h);
+  r.drawImage(el.canvas, 0, 0, w, h);
+  r.restore();
+
+  const u = h / 100; // 1% of the height
+  const font = (size, weight = 700) =>
+    `${weight} ${Math.round(size * u)}px system-ui, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif`;
+  r.fillStyle = "rgba(0, 0, 0, 0.55)";
+  r.fillRect(0, 0, w, 19 * u);
+  r.textBaseline = "top";
+  r.fillStyle = "#ffffff";
+  r.font = font(5);
+  r.fillText(EXERCISE_KO[app.exerciseName] ?? app.exerciseName, 3 * u, 2.5 * u);
+  r.fillStyle = "#5be37d";
+  r.font = font(10, 800);
+  r.fillText(`${state.count}회`, 3 * u, 8 * u);
+  r.textAlign = "right";
+  r.fillStyle = "#ffffff";
+  r.font = font(5);
+  const counting = app.running && now >= app.runStart;
+  r.fillText(fmtTime(counting ? now - app.runStart : app.lastElapsed), w - 3 * u, 2.5 * u);
+  r.fillStyle = "#ff5b5b";
+  r.fillText(`● ${fmtTime(now - app.rec.start)}`, w - 3 * u, 9.5 * u);
+  r.textAlign = "left";
+  const message = ko(state.feedback || "");
+  if (message) {
+    r.font = font(4.5);
+    const tw = r.measureText(message).width;
+    r.fillStyle = "rgba(0, 0, 0, 0.55)";
+    r.fillRect((w - tw) / 2 - 2 * u, h - 11 * u, tw + 4 * u, 8 * u);
+    r.fillStyle = "#ffffff";
+    r.fillText(message, (w - tw) / 2, h - 9.5 * u);
+  }
+  setText(el.rec, `● 녹화 ${fmtTime(now - app.rec.start)}`);
+}
+
+function renderRecording() {
+  const on = Boolean(app.rec);
+  el.btnRec.textContent = on ? "■ 녹화 중지" : "● 녹화";
+  el.btnRec.classList.toggle("rec-on", on);
+  el.rec.hidden = !on;
+}
+
 // ---- main loop ---------------------------------------------------------------
 function loop() {
   requestAnimationFrame(loop);
@@ -358,6 +496,7 @@ function loop() {
     };
   }
   render(state, now);
+  if (app.rec) drawRecordingFrame(state, now);
 }
 
 function render(state, now) {
@@ -383,6 +522,11 @@ el.btnCamera.addEventListener("click", enableCamera);
 el.btnStart.addEventListener("click", () => (app.running ? stopSession() : startSession()));
 el.btnReset.addEventListener("click", resetSession);
 el.btnFlip.addEventListener("click", flipCamera);
+el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startRecording()));
+// 탭을 닫거나 다른 앱으로 갈 때 녹화 중이면 거기까지 저장해요.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && app.rec) stopRecording();
+});
 el.btnSound.addEventListener("click", () => {
   app.muted = !app.muted;
   el.btnSound.textContent = app.muted ? "소리 꺼짐" : "소리 켜짐";
