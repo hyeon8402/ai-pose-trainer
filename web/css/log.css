@@ -74,6 +74,7 @@ select.field {
 .set-row.done .check { background: var(--good); color: #06180c; }
 .set-row.done input, .set-row.done select { background: rgba(91, 227, 125, 0.12); }
 .pr { color: #ffd166; font-size: 0.75rem; font-weight: 700; }
+.cam { color: #2fd4b5; font-size: 0.75rem; font-weight: 700; }
 .legend { font-size: 0.75rem; color: var(--muted); }
 
 /* ---- rest timer ---- */

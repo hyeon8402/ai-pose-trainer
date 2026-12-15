@@ -18,7 +18,7 @@ import {
   workoutSummary,
 } from "../js/log/calc.js";
 import { EXERCISES, MUSCLES, exerciseList, findExercise } from "../js/log/catalog.js";
-import { backupMedia, emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
+import { addCameraSet, backupMedia, emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
 
 const H = 3600 * 1000;
 const set = (kg, reps, extra = {}) => ({ kg, reps, sec: null, type: "normal", rir: null, done: true, ...extra });
@@ -207,4 +207,21 @@ test("period statistics: weeks start on Monday, groups, running totals, averages
   const weeks = periodTotals(workouts, [], wed, "week", 3);
   assert.deepEqual(weeks.map((w) => w.value), [0, 1000, 1100]);
   assert.equal(periodTotals(workouts, [], wed, "month", 2)[1].value, 2100);
+});
+
+test("a camera set lands in today's workout and keeps its score", () => {
+  const data = emptyData();
+  addCameraSet(data, { exId: "squat", kg: 80, reps: 8, startedAt: 1000, now: 5000, cam: { score: 86, velocityLoss: 22.5, junk: "x" } });
+  assert.equal(data.workouts.length, 1);
+  const w = data.workouts[0];
+  assert.equal(w.end, null); // left running for the next sets
+  assert.deepEqual(w.exercises[0].sets[0].cam, { score: 86, velocityLoss: 22.5 });
+  // the next set joins the same workout and fills a pre-filled empty set first
+  w.exercises[0].sets.push(normalize({}).workouts.length ? null : { kg: 80, reps: 8, sec: null, type: "warmup", rir: null, done: false });
+  addCameraSet(data, { exId: "squat", kg: 80, reps: 6, now: 9000 });
+  assert.equal(data.workouts.length, 1);
+  assert.deepEqual(w.exercises[0].sets.map((x) => [x.reps, x.done, x.type]), [[8, true, "normal"], [6, true, "warmup"]]);
+  // survives saving and loading
+  const back = normalize(JSON.parse(JSON.stringify(data)));
+  assert.equal(back.workouts[0].exercises[0].sets[0].cam.score, 86);
 });

@@ -6,6 +6,8 @@
 import { drawSkeleton } from "./draw.js";
 import { EXERCISES, depthLabel } from "./exercises.js";
 import { LandmarkFilter } from "./filter.js";
+import { findExercise } from "./log/catalog.js";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
 
@@ -136,7 +138,15 @@ function saveSetting(key, value) {
 // 운동 기록 화면의 📷 버튼에서 오면 그 운동을 미리 골라 둬요 (?exercise=Bench%20press)
 const askedExercise = new URLSearchParams(location.search).get("exercise");
 if (askedExercise && EXERCISES[askedExercise]) app.exerciseName = askedExercise;
-app.counter = new EXERCISES[app.exerciseName]();
+app.counter = newCounter(app.exerciseName);
+
+/** A counter for the exercise, set to the user's height from the workout log settings. */
+function newCounter(name) {
+  const c = new EXERCISES[name]();
+  const height = loadLog().settings.heightCm;
+  if (height) c.setBodyHeight(height);
+  return c;
+}
 
 // ---- small helpers -----------------------------------------------------------
 /** Update text only when it changed (avoids needless layout work every frame). */
@@ -173,7 +183,7 @@ function buildPicker() {
 function selectExercise(name) {
   if (app.running || name === app.exerciseName) return;
   app.exerciseName = name;
-  app.counter = new EXERCISES[name]();
+  app.counter = newCounter(name);
   app.seenCount = 0;
   app.lastElapsed = 0;
   for (const button of el.picker.children) {
@@ -422,6 +432,7 @@ async function keepScreenAwake(on) {
 
 function startSession() {
   app.counter.reset();
+  app.sessionStartedAt = Date.now();
   app.seenCount = 0;
   app.lastElapsed = 0;
   app.runStart = nowSeconds() + COUNTDOWN_SECONDS;
@@ -437,6 +448,7 @@ function stopSession() {
   app.counter.finish(now);
   keepScreenAwake(false);
   renderControls();
+  if (app.counter.attempts.length) showResult();
 }
 
 function resetSession() {
@@ -700,7 +712,8 @@ function loop() {
 
 function render(state, now) {
   setText(el.reps, state.count);
-  setText(el.feedback, ko(state.feedback));
+  const lastScore = app.counter.lastRep?.score;
+  setText(el.feedback, state.feedback === "Good rep!" && lastScore != null ? `좋아요! ${lastScore}점` : ko(state.feedback));
   el.feedback.classList.toggle("warn", !state.feedbackOk);
 
   const counting = app.running && now >= app.runStart;
@@ -752,8 +765,124 @@ function lastRepLine() {
   if (last.torso !== null) parts.push(`몸통 ${Math.round(last.torso)}\u00b0`);
   if (last.torsoSway !== null) parts.push(`흔들림 ${Math.round(last.torsoSway)}\u00b0`);
   if (last.depth !== null && last.depth !== undefined) parts.unshift(`깊이 ${depthText(last.depth)}`);
+  if (last.meanVelocity) parts.push(`${last.meanVelocity.toFixed(2)}m/s`);
+  if (last.score != null) parts.unshift(`${last.score}점`);
   return `${last.full ? "" : "(덜 내려감) "}${parts.join(" · ")}`;
 }
+
+// ---- 세트 결과 화면 --------------------------------------------------------------
+const PART_KO = { depth: "깊이", form: "자세", tempo: "템포", balance: "좌우 균형" };
+const statusClass = (st) => (st ? `r-${st}` : "");
+const scoreClass = (v) => (v == null ? "" : v >= 85 ? "r-good" : v >= 70 ? "r-borderline" : "r-error");
+const n1 = (v, d = 1) => (v == null ? "-" : (Math.round(v * 10 ** d) / 10 ** d).toString());
+
+/** "지금 → 목표" advice for one weak part, per exercise. */
+function fixText(key, value) {
+  const ex = app.exerciseName;
+  const deg = (v) => `${Math.round(v)}\u00b0`;
+  if (key === "depth") {
+    if (ex === "Squat") return ["더 깊이 앉기", `평균 ${depthText(value)} → 목표: 허벅지가 바닥과 평행 (0° 이하)`];
+    if (ex === "Push-up") return ["더 깊이 내려가기", `팔꿈치 평균 ${deg(value)} → 목표 90° 이하 (가슴이 바닥 가까이)`];
+    return ["더 깊이 내리기", `팔꿈치 평균 ${deg(value)} → 목표 ${ex === "Chest press" ? 95 : 90}° 이하`];
+  }
+  if (key === "form") {
+    if (ex === "Squat") return ["상체 세우기", `상체 최대 기울기 평균 ${deg(value)} → 목표 45° 이하`];
+    if (ex === "Push-up") return ["몸 일직선 유지", `어깨-엉덩이-발목 평균 ${deg(value)} → 목표 165° 이상 (엉덩이 처지거나 들리지 않게)`];
+    return ["몸통 고정", `반복 중 몸통 흔들림 평균 ${deg(value)} → 목표 5° 이하`];
+  }
+  if (key === "tempo") return ["천천히 내려가기", `내려가는 시간 평균 ${n1(value)}초 → 목표 1초 이상 (툭 떨어지지 않게)`];
+  return ["좌우 고르게", `좌우 관절 각도 차이 평균 ${deg(value)} → 목표 5° 이하`];
+}
+
+function showResult() {
+  const c = app.counter;
+  const s = c.summary();
+  const full = c.attempts.filter((a) => a.full);
+  const logEx = findExercise(CAMERA_TO_LOG[app.exerciseName]);
+  const weighted = logEx && logEx.kind === "weight";
+  const lastKg = (() => {
+    const data = loadLog();
+    const sets = data.workouts.flatMap((w) => w.exercises.filter((e) => e.exId === logEx?.id).flatMap((e) => e.sets)).filter((x) => x.done && x.kg);
+    return sets.length ? sets[sets.length - 1].kg : "";
+  })();
+  const vAvg = full.map((a) => a.meanVelocity).filter(Boolean);
+  const ecc = full.map((a) => a.eccentric).filter((v) => v != null);
+  const asym = full.map((a) => a.asym).filter((v) => v != null);
+  const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
+  const depthCell = (a) =>
+    app.exerciseName === "Squat" && a.depth != null ? depthText(a.depth).split(" (")[0] : `${Math.round(a.minAngle)}\u00b0`;
+  const rows = c.attempts
+    .map((a, i) => a.full
+      ? `<tr><td>${i + 1}</td><td class="${scoreClass(a.score)}">${a.score ?? "-"}</td>
+          <td class="${statusClass(a.parts?.depth.status)}">${depthCell(a)}</td>
+          <td class="${statusClass(a.parts?.tempo.status)}">${a.eccentric != null ? `${n1(a.eccentric)}s` : "-"}</td>
+          <td>${a.meanVelocity ? n1(a.meanVelocity, 2) : "-"}</td>
+          <td class="${statusClass(a.parts?.balance.status)}">${a.asym != null ? `${Math.round(a.asym)}\u00b0` : "-"}</td></tr>`
+      : `<tr><td>${i + 1}</td><td colspan="5" class="r-error">덜 내려감 (안 셈)</td></tr>`)
+    .join("");
+  const fixes = s.fixes.length
+    ? s.fixes.map((f) => {
+        const [title, detail] = fixText(f.key, f.value);
+        return `<div class="fix"><b>${title}</b><span>${detail}</span></div>`;
+      }).join("")
+    : `<div class="fix"><b>모든 항목이 목표 안이에요 👍</b><span>이 자세 그대로 무게나 횟수를 늘려 봐도 좋아요.</span></div>`;
+  $("result-body").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
+      <div><h2 id="result-title" tabindex="-1" autofocus>${EXERCISE_KO[app.exerciseName] ?? app.exerciseName} 세트 결과</h2>
+        <span style="color:#9aa3b2;font-size:.85rem">${s.reps}회${s.halfReps ? ` · 덜 내려간 ${s.halfReps}회` : ""} · ${fmtTime(app.lastElapsed)}</span></div>
+      <div style="text-align:right"><div class="score-big ${scoreClass(s.avgScore)}">${s.avgScore != null ? Math.round(s.avgScore) : "-"}</div>
+        <span style="color:#9aa3b2;font-size:.75rem">평균 점수</span></div>
+    </div>
+    <div class="r-grid">
+      <div><b>${s.velocityLoss != null ? `${Math.round(s.velocityLoss)}%` : "-"}</b><span>속도 저하 (피로)</span></div>
+      <div><b>${vAvg.length ? `${n1(avg(vAvg), 2)} m/s` : "-"}</b><span>평균 올라오는 속도</span></div>
+      <div><b>${ecc.length ? `${n1(avg(ecc))}초` : "-"}</b><span>평균 내려가는 시간</span></div>
+      <div><b>${full.length ? `${Math.round(avg(full.map((a) => a.travelCm).filter(Boolean)) || 0)}cm` : "-"}</b><span>평균 이동 거리</span></div>
+      <div><b>${asym.length ? `${Math.round(avg(asym))}\u00b0` : "-"}</b><span>좌우 차이</span></div>
+      <div><b>${s.bestDepth != null ? `${Math.round(s.bestDepth)}\u00b0` : "-"}</b><span>가장 깊은 관절 각도</span></div>
+    </div>
+    <h3>다음 세트에 고칠 점</h3>
+    ${fixes}
+    <h3>반복별</h3>
+    <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
+    ${logEx && s.reps ? `<div class="save-row">
+      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${weighted ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
+      <button class="btn primary" style="flex:1" type="button" id="save-log">운동 기록에 ${s.reps}회 저장</button></div>` : ""}
+    <button class="btn" type="button" id="close-result">닫기</button>`;
+  const dialog = $("result");
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0; // start at the score, not at the save button
+}
+
+$("result-body").addEventListener("click", (event) => {
+  if (event.target.id === "close-result") $("result").close();
+  if (event.target.id === "save-log") {
+    const s = app.counter.summary();
+    const kgValue = $("save-kg").value;
+    const data = loadLog();
+    addCameraSet(data, {
+      exId: CAMERA_TO_LOG[app.exerciseName],
+      kg: kgValue === "" ? null : Number(kgValue),
+      reps: s.reps,
+      startedAt: app.sessionStartedAt,
+      cam: {
+        score: s.avgScore != null ? Math.round(s.avgScore) : undefined,
+        velocityLoss: s.velocityLoss != null ? Math.round(s.velocityLoss) : undefined,
+        meanVelocity: (() => {
+          const v = app.counter.attempts.filter((a) => a.full && a.meanVelocity).map((a) => a.meanVelocity);
+          return v.length ? Math.round((v.reduce((x, y) => x + y, 0) / v.length) * 100) / 100 : undefined;
+        })(),
+      },
+    });
+    if (saveLog(data)) {
+      event.target.textContent = "저장했어요 ✓ (기록 앱의 오늘 운동)";
+      event.target.disabled = true;
+    } else {
+      notify("저장하지 못했어요");
+    }
+  }
+});
 
 // ---- wiring ------------------------------------------------------------------
 buildPicker();

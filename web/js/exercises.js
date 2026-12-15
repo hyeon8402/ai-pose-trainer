@@ -89,8 +89,39 @@ export function depthLabel(deg) {
   return "quarter";
 }
 
+/** 1 at `full`, 0 at `zero`, straight line between (works in either direction). */
+export function linScore(value, full, zero) {
+  if (value === null || value === undefined || Number.isNaN(value)) return null;
+  const t = (value - zero) / (full - zero);
+  return Math.max(0, Math.min(1, t));
+}
+/** "good" (on target), "borderline" or "error" for a 0..1 part score. */
+export const partStatus = (s) => (s === null ? null : s >= 0.8 ? "good" : s >= 0.5 ? "borderline" : "error");
+export const SCORE_WEIGHTS = { depth: 40, form: 25, tempo: 20, balance: 15 };
+const TORSO_SHARE = 0.29; // shoulder-to-hip length is about 29 % of body height
+
 const mean = (values) =>
   values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+
+/** How much slower the last rep came up than the fastest of the first two, in % (fatigue). */
+function velocityLoss(reps) {
+  const v = reps.map((a) => a.meanVelocity).filter((x) => x > 0);
+  if (v.length < 3) return null;
+  const best = Math.max(v[0], v[1]);
+  return Math.max(0, ((best - v[v.length - 1]) / best) * 100);
+}
+
+/** The parts that scored worst over the set (average under 0.8), worst first, at most 3. */
+function fixes(reps) {
+  const out = [];
+  for (const key of Object.keys(SCORE_WEIGHTS)) {
+    const parts = reps.map((a) => a.parts && a.parts[key]).filter((p) => p && p.score !== null);
+    if (!parts.length) continue;
+    const score = mean(parts.map((p) => p.score));
+    if (score < 0.8) out.push({ key, score, value: mean(parts.map((p) => p.value)) });
+  }
+  return out.sort((a, b) => a.score - b.score).slice(0, 3);
+}
 
 /**
  * Shared rep-counting machinery.
@@ -127,7 +158,14 @@ export class Exercise {
     this.up = [0, -1, 0]; // true up in camera coordinates (see torsoAngle)
     this.torso = null; // live torso angle from vertical (smoothed), or null
     this._lockout = null; // learned top angle of this person (see thresholds)
+    this.bodyHeight = 1.75; // metres, used to turn the picture into centimetres
+    this._torsoLen = null; // shoulder-hip length in picture units (smoothed)
     this.restartMotion();
+  }
+
+  /** The user's height in centimetres (for distances and speeds). */
+  setBodyHeight(cm) {
+    if (cm > 100 && cm < 250) this.bodyHeight = cm / 100;
   }
 
   /** Set the true up direction from the phone's tilt sensor (null: assume upright). */
@@ -181,6 +219,16 @@ export class Exercise {
     this._torsoN = 0;
     this._depthMin = null; // deepest knee -> hip elevation of this rep (squats)
     this.depth = null; // live value
+    // movement of the tracked point (hips, shoulders or hands), in metres
+    this._p = null;
+    this._pt = null;
+    this._speed = 0;
+    this._bottomT = null;
+    this._bottomP = null;
+    this._peakV = 0;
+    this._asymSum = 0;
+    this._asymN = 0;
+    this._formWorst = null;
   }
 
   update(_landmarks, _t) {
@@ -220,6 +268,9 @@ export class Exercise {
       avgDepth: mean(depths), // smaller angle = deeper
       bestDepth: depths.length ? Math.min(...depths) : null,
       avgRange: mean(full.map((a) => a.range).filter((v) => v !== null)),
+      avgScore: mean(full.map((a) => a.score).filter((v) => v !== null && v !== undefined)),
+      velocityLoss: velocityLoss(full),
+      fixes: fixes(full),
       deepestSquat: full.some((a) => a.depth !== null && a.depth !== undefined)
         ? Math.min(...full.map((a) => a.depth ?? Infinity))
         : null,
@@ -315,6 +366,83 @@ export class Exercise {
     return this.torso;
   }
 
+  /**
+   * Per-frame measurements for speed, balance and form. Call before _trackReps.
+   *   point: the joint that moves the weight (hips, shoulders, hands)
+   *   shoulder, hip: to calibrate picture units to metres from the body's proportions
+   *   asym: left-right difference of the main joint angle (degrees), or null
+   *   form: the exercise's form value this frame (worst one per rep is kept), or null
+   */
+  _observe({ point, shoulder, hip, asym = null, form = null }) {
+    const use3d = point && shoulder && hip && point.length >= 6 && shoulder.length >= 6 && hip.length >= 6;
+    const coords = (q) => (use3d ? [q[3], q[4], q[5]] : [q[0], q[1], 0]);
+    if (point && shoulder && hip) {
+      const [a, b] = [coords(shoulder), coords(hip)];
+      const len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (len > 1e-6) this._torsoLen = this._torsoLen === null ? len : 0.9 * this._torsoLen + 0.1 * len;
+      if (this._torsoLen) {
+        const scale = (TORSO_SHARE * this.bodyHeight) / this._torsoLen; // metres per unit
+        const p = coords(point).map((v) => v * scale);
+        if (this._p && this._pt !== null && this._t > this._pt) {
+          const v = Math.hypot(p[0] - this._p[0], p[1] - this._p[1], p[2] - this._p[2]) / (this._t - this._pt);
+          this._speed = 0.5 * v + 0.5 * this._speed;
+        }
+        this._p = p;
+        this._pt = this._t;
+      }
+    }
+    const inRep = this._descending || this.stage === "down";
+    if (inRep && asym !== null) {
+      this._asymSum += asym;
+      this._asymN += 1;
+    }
+    if (inRep && form !== null) {
+      this._formWorst =
+        this._formWorst === null ? form : this.FORM_WORST === "min" ? Math.min(this._formWorst, form) : Math.max(this._formWorst, form);
+    }
+  }
+
+  /** Left-right difference of a measurement, when both sides are clearly visible. */
+  _asymmetry(lm, sides, measure) {
+    if (sides.length < 2 || sides[1].vis < 0.6) return null;
+    const [a, b] = sides.map(({ side }) => measure(side.map((i) => lm[i])));
+    if (a === null || b === null) return null;
+    const d = Math.abs(a - b);
+    return d > SIDE_AGREEMENT ? null : d; // a big gap means one side is misread, not uneven
+  }
+
+  // ---- scoring (0..100 per rep) ------------------------------------------------
+  FORM_WORST = "max"; // whether a larger ("max") or smaller ("min") form value is worse
+
+  /** How deep the rep went, 0..1 (override per exercise). */
+  depthPart(a) {
+    return { value: a.minAngle, score: linScore(a.minAngle, 90, 120) };
+  }
+
+  /** Posture during the rep, 0..1 (override per exercise). */
+  formPart(a) {
+    return { value: a.torsoSway, score: linScore(a.torsoSway, 5, 20) };
+  }
+
+  /** Score one finished rep: depth 40, form 25, tempo 20, balance 15 (missing parts are left out). */
+  scoreRep(a) {
+    const parts = {
+      depth: this.depthPart(a),
+      form: this.formPart(a),
+      tempo: { value: a.eccentric, score: linScore(a.eccentric, 1.0, 0.3) }, // controlled lowering
+      balance: { value: a.asym, score: linScore(a.asym, 5, 20) },
+    };
+    let sum = 0;
+    let weight = 0;
+    for (const [key, part] of Object.entries(parts)) {
+      part.status = partStatus(part.score);
+      if (part.score === null) continue;
+      sum += SCORE_WEIGHTS[key] * part.score;
+      weight += SCORE_WEIGHTS[key];
+    }
+    return { score: weight ? Math.round((100 * sum) / weight) : null, parts };
+  }
+
   /** Squat depth for this frame (smoothed a little); remembers the deepest point of a rep. */
   _trackDepth(deg) {
     if (deg === null) return this.depth;
@@ -333,6 +461,21 @@ export class Exercise {
   _record(full) {
     const top = this._repTop;
     const torsoAvg = this._torsoN ? this._torsoSum / this._torsoN : null;
+    const bottomT = this._bottomT;
+    let eccentric = bottomT !== null && this._ecStart != null ? bottomT - this._ecStart : null;
+    // under 0.1 s means the lowering was not seen (e.g. counting began mid-rep): not measured
+    if (eccentric !== null && eccentric < 0.1) eccentric = null;
+    const concentric = bottomT !== null ? this._t - bottomT : null;
+    const travel = this._bottomP && this._p ? Math.hypot(...this._p.map((v, i) => v - this._bottomP[i])) : null;
+    const motion = {
+      eccentric, // seconds going down
+      concentric, // seconds coming up
+      travelCm: travel === null ? null : travel * 100,
+      meanVelocity: travel !== null && concentric > 0 ? travel / concentric : null, // m/s
+      peakVelocity: this._peakV || null,
+      asym: this._asymN ? this._asymSum / this._asymN : null, // left-right difference, degrees
+      formValue: this._formWorst,
+    };
     this.attempts.push({
       start: this._repStart,
       end: this._t,
@@ -343,17 +486,36 @@ export class Exercise {
       torso: this.displayTorso(torsoAvg), // average during the rep, as displayed
       torsoSway: this._torsoN ? this._torsoMax - this._torsoMin : null, // how much it moved
       depth: this._depthMin, // squats: knee -> hip elevation at the bottom (negative = below parallel)
+      ...motion,
       full,
       formIssue: this._issue,
     });
+    const last = this.attempts[this.attempts.length - 1];
+    if (full) Object.assign(last, this.scoreRep(last));
     this._torsoMin = this._torsoMax = null;
     this._torsoSum = this._torsoN = 0;
     this._depthMin = null;
+    this._bottomT = this._bottomP = null;
+    this._peakV = 0;
+    this._asymSum = this._asymN = 0;
+    this._formWorst = null;
+  }
+
+  /** Remember when and where the lowest point of the rep was reached. */
+  _noteBottom(angle) {
+    // a new low by more than a degree (smoothing keeps creeping down while someone pauses)
+    if (this._minAngle === null || angle < this._minAngle - 1 || this._bottomT === null) {
+      this._bottomT = this._t;
+      this._bottomP = this._p ? [...this._p] : null;
+      this._peakV = 0;
+    }
   }
 
   _trackReps(angle) {
     if (this.stage === "up" && !this._descending) {
       this._peak = this._peak === null ? angle : Math.max(this._peak, angle);
+      // the last moment still at the top: the lowering is timed from here
+      if (angle >= this._peak - 3) this._topT = this._t;
     }
     const { up, start } = this.thresholds();
     if (this.stage === "up") {
@@ -365,13 +527,19 @@ export class Exercise {
           }
           this._descending = true;
           this._repStart = this._t;
+          this._ecStart = this._topT ?? this._t;
           this._minAngle = angle;
           this._issue = false;
           this._repTop = this._peak;
           this._torsoMin = this._torsoMax = null;
           this._torsoSum = this._torsoN = 0;
           this._depthMin = null;
+          this._bottomT = this._bottomP = null;
+          this._peakV = 0;
+          this._asymSum = this._asymN = 0;
+          this._formWorst = null;
         }
+        this._noteBottom(angle);
         this._minAngle = Math.min(this._minAngle, angle);
       }
       if (angle < this.DOWN_ANGLE) {
@@ -386,7 +554,9 @@ export class Exercise {
       }
     } else {
       // stage === "down"
+      this._noteBottom(angle);
       this._minAngle = Math.min(this._minAngle, angle);
+      if (this._bottomT !== null && this._t > this._bottomT) this._peakV = Math.max(this._peakV, this._speed);
       if (angle > up) {
         this.stage = "up";
         this._descending = false;
@@ -419,6 +589,17 @@ export class SquatCounter extends Exercise {
   START_ANGLE = 145;
   DOWN_ANGLE = 110;
   MAX_TORSO_LEAN = 70; // degrees from vertical
+
+  depthPart(a) {
+    // hip height against the knee: 0 = parallel (full marks), 35 degrees above = none
+    if (a.depth !== null && a.depth !== undefined) return { value: a.depth, score: linScore(a.depth, 0, 35) };
+    return { value: a.minAngle, score: linScore(a.minAngle, 90, 115) };
+  }
+
+  formPart(a) {
+    // most forward lean of the torso during the rep
+    return { value: a.formValue, score: linScore(a.formValue, 45, 70) };
+  }
   SIDES = [
     [11, 23, 25, 27], // left: shoulder, hip, knee, ankle
     [12, 24, 26, 28], // right
@@ -433,7 +614,15 @@ export class SquatCounter extends Exercise {
 
     const shoulder = this._middle(lm, sides, 0);
     const hip = this._middle(lm, sides, 1);
-    const angle = this._smooth(this._bothSides(lm, sides, ([, h, k, a]) => calculateAngle(h, k, a)));
+    const kneeAngle = ([, h, k, a]) => calculateAngle(h, k, a);
+    this._observe({
+      point: hip,
+      shoulder,
+      hip,
+      asym: this._asymmetry(lm, sides, kneeAngle),
+      form: this.torso,
+    });
+    const angle = this._smooth(this._bothSides(lm, sides, kneeAngle));
     this._trackReps(angle);
     // How low the hips went: knee -> hip height angle (0 = parallel), both legs when visible
     this._trackDepth(this._bothSides(lm, sides, ([, h, k]) => elevation(k, h, this.up)));
@@ -474,6 +663,12 @@ export class PushUpCounter extends Exercise {
   DOWN_ANGLE = 105;
   MAX_TILT = 40; // max degrees from horizontal (shoulder->hip line)
   MIN_BODY_ANGLE = 150; // below this the body is bent at the hips
+  FORM_WORST = "min";
+
+  formPart(a) {
+    // straightest line shoulder-hip-ankle should stay near 180: 165+ full marks, 145 none
+    return { value: a.formValue, score: linScore(a.formValue, 165, 145) };
+  }
   SIDES = [
     [11, 13, 15, 23, 25, 27], // left: shoulder, elbow, wrist, hip, knee, ankle
     [12, 14, 16, 24, 26, 28], // right
@@ -501,7 +696,16 @@ export class PushUpCounter extends Exercise {
       return this._state(null, "Get into push-up position", false);
     }
 
-    const angle = this._smooth(this._bothSides(lm, sides, ([s, e, w]) => calculateAngle(s, e, w)));
+    const elbowAngle = ([s, e, w]) => calculateAngle(s, e, w);
+    const lowerPt = ankle[2] >= MIN_VISIBILITY ? ankle : knee[2] >= MIN_VISIBILITY ? knee : null;
+    this._observe({
+      point: shoulder,
+      shoulder,
+      hip,
+      asym: this._asymmetry(lm, sides, elbowAngle),
+      form: lowerPt ? calculateAngle(sShoulder, sHip, lowerPt) : null,
+    });
+    const angle = this._smooth(this._bothSides(lm, sides, elbowAngle));
     this._trackReps(angle);
     this._trackTorso(shoulder, hip);
 
@@ -584,6 +788,13 @@ export class PressCounter extends Exercise {
       return this._state(null, this.MESSAGES.position, false);
     }
 
+    const wristMid = this._middle(lm, sides, 2);
+    this._observe({
+      point: wristMid,
+      shoulder,
+      hip,
+      asym: this._asymmetry(lm, sides, ([s, e, w]) => calculateAngle(s, e, w)),
+    });
     const angle = this._smooth(raw);
     this._trackReps(angle);
     this._trackTorso(shoulder, hip);
@@ -620,6 +831,10 @@ export class BenchPressCounter extends PressCounter {
 /** Seated chest-press machine (or standing cable press), side view. */
 export class ChestPressCounter extends PressCounter {
   label = "Chest press";
+
+  depthPart(a) {
+    return { value: a.minAngle, score: linScore(a.minAngle, 95, 120) };
+  }
   UP_ANGLE = 145; // machines often stop just short of a full lockout
   START_ANGLE = 135;
   MESSAGES = {

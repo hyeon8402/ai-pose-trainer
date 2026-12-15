@@ -12,6 +12,26 @@
     .rec { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #ff5b5b; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-variant-numeric: tabular-nums; }
     .rec[hidden] { display: none; }
     .back-link { color: inherit; text-decoration: none; margin-right: 4px; }
+    .result { border: 0; padding: 0; width: min(560px, 100%); max-height: 92vh; margin: auto auto 0; border-radius: 20px 20px 0 0; background: #181b22; color: #eef0f4; }
+    .result::backdrop { background: rgba(0,0,0,.65); }
+    .result-inner { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+    .result h2 { margin: 0; font-size: 1.15rem; }
+    .result h3 { margin: 4px 0 0; font-size: .9rem; color: #9aa3b2; }
+    .score-big { font-size: 3rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .r-good { color: #2fd4b5; } .r-borderline { color: #ffc53d; } .r-error { color: #ff4fa3; }
+    .r-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .r-grid div { background: #222733; border-radius: 12px; padding: 8px 10px; }
+    .r-grid b { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .r-grid span { font-size: .72rem; color: #9aa3b2; }
+    .fix { background: #222733; border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+    .fix b { font-size: .95rem; } .fix span { font-size: .85rem; color: #c3c9d5; }
+    .rep-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+    .rep-table th { color: #9aa3b2; font-weight: 600; font-size: .72rem; padding: 4px 2px; text-align: center; }
+    .rep-table td { text-align: center; padding: 6px 2px; border-top: 1px solid #262b36; }
+    .rep-table td.r-good, .rep-table td.r-borderline, .rep-table td.r-error { font-weight: 700; }
+    .save-row { display: flex; gap: 8px; align-items: center; }
+    .save-row input { width: 90px; background: #222733; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
+    .legend-line { font-size: .75rem; color: #9aa3b2; margin: 0; }
     .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
   </style>
 </head>
@@ -89,6 +109,7 @@
           <li><strong>체스트 프레스:</strong> 머신 옆에서 어깨·팔꿈치·손목·엉덩이가 보이게 찍어요. 팔이 몸통과 거의 직각으로 앞으로 나갈 때만 세서, 팔을 내리고 쉬는 동안에는 세지 않아요.</li>
           <li><strong>녹화:</strong> 뼈대와 횟수가 그려진 화면이 영상으로 저장돼요. 중지하면 다운로드 폴더에 저장되고, 어디에도 올라가지 않아요.</li>
           <li><strong>정확도 우선:</strong> 더 큰 AI 모델(heavy)을 써요. 관절을 조금 더 정확히 잡지만 처리 속도(FPS)가 크게 떨어질 수 있어요. FPS가 10 아래로 내려가면 빠른 동작을 놓칠 수 있으니 꺼 두는 게 나아요. 처음 켤 때는 모델을 내려받느라 시간이 걸려요.</li>
+          <li><strong>점수와 결과:</strong> 반복마다 깊이(가동 범위) 40 · 자세 25 · 템포(천천히 내려가기) 20 · 좌우 균형 15로 100점 만점 점수를 매겨요. 정지를 누르면 세트 결과와 고칠 점이 나오고, 무게를 적어 운동 기록에 바로 저장할 수 있어요. 속도·거리는 설정한 키로 환산한 추정치예요.</li>
           <li><strong>앉은 깊이 (스쿼트):</strong> 엉덩이가 무릎보다 얼마나 높거나 낮은지예요. 0°면 허벅지가 바닥과 평행(패럴렐), 음수면 패럴렐 아래까지 앉은 거예요. 쿼터 · 하프 · 패럴렐 · 패럴렐 아래로 알려 줘요.</li>
           <li><strong>각도 정보:</strong> 가동 범위는 팔(무릎)이 가장 펴졌을 때와 가장 접혔을 때의 차이예요. 몸통 각도는 폰 기울기 센서로 보정해서 재요. 센서가 없으면 이름 옆에 *가 붙고, 폰을 똑바로 세웠다고 보고 재요. 옆에서 찍을수록 정확해요.</li>
           <li>머리부터 발끝까지 화면에 들어오게 하고, 뒤에 밝은 창문이 없는 곳이 좋아요.</li>
@@ -98,6 +119,10 @@
       </details>
     </section>
   </main>
+
+  <dialog class="result" id="result" aria-labelledby="result-title">
+    <div class="result-inner" id="result-body"></div>
+  </dialog>
 
   <footer class="app-footer">
     교육용 데모예요. 자세 피드백은 관절 각도로 판단하는 단순한 규칙이라 의학적 평가나 부상 진단이 아니에요.<br>원작: <a href="https://github.com/AmirmasoudCS/ai-pose-trainer">AmirmasoudCS/ai-pose-trainer</a> (MIT)

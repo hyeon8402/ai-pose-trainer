@@ -213,7 +213,7 @@ function renderExerciseCard(w, entry, ei, prs) {
            <input data-field="reps" type="number" inputmode="numeric" min="0" placeholder="${p?.reps ?? "회"}" value="${s.reps ?? ""}">`;
       return `<div class="set-row${timeRow ? " time" : ""}${s.done ? " done" : ""}" data-ei="${ei}" data-si="${si}">
         <button class="set-type ${s.type}" type="button" data-action="cycle-type" aria-label="세트 종류: ${TYPE_NAME[s.type]}">${label}</button>
-        <span class="prev">${isPr ? '<span class="pr">🏆 PR</span>' : esc(prevText)}</span>
+        <span class="prev">${isPr ? '<span class="pr">🏆 PR</span>' : s.cam?.score != null ? `<span class="cam">📷 ${s.cam.score}점</span>` : esc(prevText)}</span>
         ${inputs}${rir}
         <button class="check" type="button" data-action="toggle-done" aria-label="세트 완료" aria-pressed="${s.done}">✓</button>
       </div>`;
@@ -877,6 +877,11 @@ sheetBody.addEventListener("input", (event) => {
     event.target.checked ? set.add(event.target.dataset.fx) : set.delete(event.target.dataset.fx);
     $("folder-count").textContent = `${set.size}개 담음`;
   }
+  if (event.target.id === "set-height") {
+    const v = Number(event.target.value);
+    state.data.settings.heightCm = v >= 120 && v <= 230 ? v : undefined;
+    persist(true);
+  }
   if (event.target.id === "set-body") {
     state.data.settings.bodyStyle = event.target.value;
     persist(true);
@@ -903,7 +908,9 @@ function workoutCardBody(w) {
       if (!work.length) return "";
       const top = [...work].sort((a, b) => (estimate1RM(b.kg, b.reps, b.rir) ?? b.reps ?? b.sec ?? 0) - (estimate1RM(a.kg, a.reps, a.rir) ?? a.reps ?? a.sec ?? 0))[0];
       const pr = entry.sets.some((_, si) => prs.has(`${ei}-${si}`)) ? " 🏆" : "";
-      return `<li><span>${esc(exName(entry.exId))}${pr}</span><span>${setText(top, kind)} · ${work.length}세트</span></li>`;
+      const camScores = work.map((x) => x.cam?.score).filter((v) => v != null);
+      const cam = camScores.length ? ` · 📷 ${Math.round(camScores.reduce((a, b) => a + b, 0) / camScores.length)}점` : "";
+      return `<li><span>${esc(exName(entry.exId))}${pr}</span><span>${setText(top, kind)} · ${work.length}세트${cam}</span></li>`;
     })
     .join("");
   return `
@@ -1366,6 +1373,8 @@ function openSettings() {
     <div class="row between"><b>기본 휴식 시간</b><span class="muted" id="rest-value">${restText(state.data.settings.restSeconds)}</span></div>
     ${durationWheels(state.data.settings.restSeconds)}
     <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요. 운동 중에는 아래 타이머 숫자를 눌러 이번 휴식만 바꿀 수 있어요.</p>
+    <label class="row between">키 (cm) <input type="number" id="set-height" inputmode="numeric" min="120" max="230" placeholder="175" value="${state.data.settings.heightCm ?? ""}" style="width:90px;text-align:center"></label>
+    <p class="legend">카메라 카운터가 이동 거리(cm)와 속도(m/s)를 계산할 때 써요.</p>
     <label class="row between">피로도 지도 그림 <select id="set-body" style="width:auto">
       <option value="photo" ${state.data.settings.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
       <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>

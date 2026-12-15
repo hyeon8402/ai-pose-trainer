@@ -11,6 +11,7 @@ import {
   calculateAngle,
   depthLabel,
   elevation,
+  linScore,
   torsoAngle,
 } from "../js/exercises.js";
 
@@ -486,4 +487,87 @@ test("squat depth: hip height against the knee, labelled", () => {
   const r = (10 * Math.PI) / 180;
   const p = squatLandmarks(90);
   assert.equal(Math.round(elevation(p[25], p[23], [Math.sin(r), -Math.cos(r), 0])), 10);
+});
+
+// ---- per-rep measurements and scores -----------------------------------------------
+/** A rep with separate speeds: `down` and `up` frames per 5 degrees step. */
+function timedRep(clock, top, bottom, { downStep = 5, upStep = 5, options } = {}) {
+  for (const a of ramp(top, bottom, downStep)) clock.frame(a, options);
+  for (const a of ramp(bottom, top, upStep)) clock.frame(a, options);
+}
+
+test("linScore and statuses", () => {
+  assert.equal(linScore(0, 0, 35), 1);
+  assert.equal(linScore(35, 0, 35), 0);
+  assert.equal(linScore(17.5, 0, 35), 0.5);
+  assert.equal(linScore(170, 165, 145), 1);
+  assert.equal(linScore(null, 0, 1), null);
+});
+
+test("each squat rep gets tempo, travel, speed and a score", () => {
+  const c = new SquatCounter();
+  c.setBodyHeight(175);
+  const clock = new Clock(c, squatLandmarks);
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3, upStep: 6 }); // slow down, faster up
+  const a = c.lastRep;
+  assert.equal(a.full, true);
+  assert.ok(a.eccentric > a.concentric, `${a.eccentric} vs ${a.concentric}`);
+  assert.ok(a.travelCm > 30 && a.travelCm < 100, `travel ${a.travelCm}`);
+  assert.ok(a.meanVelocity > 0.2 && a.meanVelocity < 3, `v ${a.meanVelocity}`);
+  assert.ok(a.peakVelocity >= a.meanVelocity * 0.8, `peak ${a.peakVelocity}`);
+  assert.ok(a.score >= 0 && a.score <= 100);
+  assert.equal(a.parts.depth.status, "good"); // below parallel
+  assert.equal(a.parts.balance.score, null); // only one side visible: left out
+});
+
+test("a deep controlled squat beats a shallow dropped one", () => {
+  const c = new SquatCounter();
+  const clock = new Clock(c, squatLandmarks);
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3 });
+  const good = c.lastRep.score;
+  clock.idle(175);
+  // only to a 100 degree knee (hips well above the knees), dropped fast
+  for (const a of [155, 130, 105, 100, 100, 100]) clock.frame(a);
+  for (const a of ramp(100, 175, 5)) clock.frame(a);
+  const poor = c.lastRep;
+  assert.equal(poor.full, true);
+  assert.ok(good - poor.score >= 25, `${good} vs ${poor.score}`);
+  assert.notEqual(poor.parts.depth.status, "good");
+  assert.notEqual(poor.parts.tempo.status, "good");
+  // over the set, depth averages out above the line (one deep, one shallow); tempo does not
+  const fixes = c.summary().fixes.map((f) => f.key);
+  assert.deepEqual(fixes, ["tempo"]);
+});
+
+test("slowing down over a set shows as velocity loss", () => {
+  const c = new SquatCounter();
+  const clock = new Clock(c, squatLandmarks);
+  clock.idle(175);
+  for (const up of [10, 10, 8, 6, 4, 3]) {
+    timedRep(clock, 175, 70, { upStep: up });
+    clock.idle(175, 3);
+  }
+  const s = c.summary();
+  assert.equal(s.reps, 6);
+  assert.ok(s.velocityLoss > 40, `loss ${s.velocityLoss}`);
+  assert.ok(s.avgScore > 0);
+});
+
+test("left-right difference lowers the balance part", () => {
+  // two legs: the right knee bends 20 degrees less than the left
+  const both = (k) => {
+    const lm = squatLandmarks(k);
+    const r = squatLandmarks(Math.min(180, k + 20));
+    [[11, 12], [23, 24], [25, 26], [27, 28]].forEach(([l, rr]) => (lm[rr] = [...r[l]]));
+    return lm;
+  };
+  const c = new SquatCounter();
+  const clock = new Clock(c, both);
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3 });
+  const a = c.lastRep;
+  assert.ok(a.asym > 12, `asym ${a.asym}`);
+  assert.notEqual(a.parts.balance.status, "good");
 });

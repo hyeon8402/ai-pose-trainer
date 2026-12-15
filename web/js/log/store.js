@@ -62,7 +62,43 @@ export function normalizeSet(s = {}) {
     rir: num(s.rir),
     done: Boolean(s.done),
     ...(typeof s.doneAt === "number" ? { doneAt: s.doneAt } : {}),
+    ...(s.cam && typeof s.cam === "object" ? { cam: normalizeCam(s.cam) } : {}),
   };
+}
+
+/** Camera-counter results kept with a set: { score, velocityLoss, meanVelocity, depth }. */
+function normalizeCam(cam) {
+  const out = {};
+  for (const key of ["score", "velocityLoss", "meanVelocity", "depth", "reps"]) {
+    if (typeof cam[key] === "number" && Number.isFinite(cam[key])) out[key] = cam[key];
+  }
+  return out;
+}
+
+/** Which log exercise a camera exercise is. */
+export const CAMERA_TO_LOG = { Squat: "squat", "Push-up": "pushup", "Bench press": "bench", "Chest press": "chest-press" };
+
+/**
+ * Add a finished camera set to the log: to today's running workout (one is started if
+ * there is none, so the next sets join it). Returns the workout.
+ */
+export function addCameraSet(data, { exId, kg = null, reps, startedAt, cam = {}, now = Date.now() }) {
+  let w = data.workouts.find((x) => x.end === null);
+  if (!w) {
+    w = { id: newId(), start: Math.min(startedAt ?? now, now), end: null, note: "", exercises: [] };
+    data.workouts.push(w);
+  }
+  let entry = w.exercises.find((e) => e.exId === exId);
+  if (!entry) {
+    entry = { exId, sets: [] };
+    w.exercises.push(entry);
+  }
+  // fill the first empty, unfinished set if there is one (pre-filled from last time), else add one
+  const set = normalizeSet({ kg, reps, done: true, doneAt: now, cam });
+  const empty = entry.sets.findIndex((x) => !x.done);
+  if (empty >= 0) entry.sets[empty] = { ...set, type: entry.sets[empty].type };
+  else entry.sets.push(set);
+  return w;
 }
 
 let counter = 0;
