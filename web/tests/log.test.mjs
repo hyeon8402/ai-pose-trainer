@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  FATIGUE,
+  effort,
+  estimate1RM,
+  exerciseHistory,
+  muscleFatigue,
+  personalRecords,
+  previousSets,
+  workoutSummary,
+} from "../js/log/calc.js";
+import { EXERCISES, MUSCLES, findExercise } from "../js/log/catalog.js";
+import { emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
+
+const H = 3600 * 1000;
+const set = (kg, reps, extra = {}) => ({ kg, reps, sec: null, type: "normal", rir: null, done: true, ...extra });
+const workout = (id, start, exercises, end = start + H) => ({ id, start, end, note: "", exercises });
+
+test("catalog: every muscle and camera link is valid", () => {
+  const ids = new Set();
+  for (const e of EXERCISES) {
+    assert.ok(!ids.has(e.id), `duplicate ${e.id}`);
+    ids.add(e.id);
+    for (const m of [...e.primary, ...e.secondary]) assert.ok(m in MUSCLES, `${e.id}: ${m}`);
+    if (e.camera) assert.ok(["Squat", "Push-up", "Bench press", "Chest press"].includes(e.camera));
+  }
+  assert.equal(findExercise("bench").name, "벤치프레스");
+  assert.equal(findExercise("mine", [{ id: "mine", name: "내 운동" }]).name, "내 운동");
+});
+
+test("estimated 1RM", () => {
+  assert.equal(estimate1RM(100, 1), 100);
+  const e = estimate1RM(100, 5);
+  assert.ok(e > 111 && e < 115, `${e}`); // Epley 116.7, Brzycki 112.5
+  // 2 reps in reserve counts like 2 more reps
+  assert.equal(estimate1RM(100, 8, 2), estimate1RM(100, 10));
+  assert.equal(estimate1RM(0, 10), null);
+  assert.equal(estimate1RM(60, 0), null);
+  assert.ok(estimate1RM(40, 20) > 60); // high reps: Epley only
+});
+
+test("history, previous sets and summary skip warm-ups and unfinished sets", () => {
+  const w1 = workout("a", 1000 * H, [{ exId: "bench", sets: [set(40, 10, { type: "warmup" }), set(80, 8), set(80, 6)] }]);
+  const w2 = workout("b", 1100 * H, [{ exId: "bench", sets: [set(85, 5), set(90, 3, { done: false })] }]);
+  const hist = exerciseHistory([w2, w1], "bench");
+  assert.deepEqual(hist.map((r) => r.workoutId), ["a", "b"]); // oldest first
+  assert.equal(hist[0].volume, 80 * 8 + 80 * 6);
+  assert.equal(hist[0].maxKg, 80);
+  assert.equal(hist[1].sets, 1);
+  assert.deepEqual(previousSets([w1, w2], "bench").map((s) => s.kg), [85]);
+  assert.deepEqual(previousSets([w1, w2], "bench", "b").map((s) => s.kg), [40, 80, 80]);
+  const sum = workoutSummary(w1);
+  assert.equal(sum.sets, 2);
+  assert.equal(sum.minutes, 60);
+  assert.deepEqual(sum.muscles, ["chest"]);
+});
+
+test("personal records: only the best set that beats every earlier one", () => {
+  const w1 = workout("a", 1000 * H, [{ exId: "bench", sets: [set(80, 8)] }]);
+  const w2 = workout("b", 1100 * H, [{ exId: "bench", sets: [set(80, 8), set(85, 8), set(90, 6)] }]);
+  const prs = personalRecords([w1, w2], w2);
+  // 85x8 (about 106.6) edges out 90x6 (about 106.3); both beat 80x8 (about 100.3)
+  assert.deepEqual([...prs], ["0-1"]);
+  assert.equal(personalRecords([w1, w2], w1).size, 0); // first time: no record
+  const w3 = workout("c", 1200 * H, [{ exId: "bench", sets: [set(70, 5)] }]);
+  assert.equal(personalRecords([w1, w2, w3], w3).size, 0);
+});
+
+test("effort follows reps in reserve", () => {
+  assert.equal(effort({ type: "failure", rir: 3 }), 1);
+  assert.equal(effort({ type: "normal", rir: 0 }), 1);
+  assert.ok(effort({ type: "normal", rir: 4 }) < effort({ type: "normal", rir: 1 }));
+  assert.equal(effort({ type: "normal", rir: null }), 0.85);
+});
+
+test("muscle fatigue: builds up, spreads to helpers, then recovers", () => {
+  const now = 2000 * H;
+  const hard = Array.from({ length: 8 }, () => set(80, 8, { rir: 0 }));
+  const w = workout("a", now - H, [{ exId: "bench", sets: hard }], now);
+  const right = muscleFatigue([w], now);
+  assert.ok(Math.abs(right.chest.percent - 100) < 1, `chest ${right.chest.percent}`);
+  // triceps help (0.5 each): 8 x 0.5 = 4 of a capacity of 6
+  assert.ok(Math.abs(right.triceps.percent - (4 / FATIGUE.capacity.small) * 100) < 1);
+  assert.equal(right.quads.percent, 0);
+  assert.ok(right.chest.hoursToRecover > 40 && right.chest.hoursToRecover < 60, `${right.chest.hoursToRecover}`);
+
+  const later = muscleFatigue([w], now + 30 * H); // one half-life for a large muscle
+  assert.ok(Math.abs(later.chest.percent - 50) < 1);
+  assert.ok(muscleFatigue([w], now + 8 * 24 * H).chest.percent === 0); // older than a week
+  // warm-ups and unfinished sets do not tire you
+  const easy = workout("b", now - H, [{ exId: "squat", sets: [set(60, 10, { type: "warmup" }), set(100, 5, { done: false })] }], now);
+  assert.equal(muscleFatigue([easy], now).quads.percent, 0);
+});
+
+test("storage: load, save, normalize and backups", () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(load(storage), emptyData());
+  const data = emptyData();
+  data.workouts.push(workout("a", 5, [{ exId: "bench", sets: [set("80", "5", { rir: "" })] }]));
+  assert.ok(save(normalize(data), storage));
+  const back = load(storage);
+  assert.equal(back.workouts[0].exercises[0].sets[0].kg, 80); // strings become numbers
+  assert.equal(back.workouts[0].exercises[0].sets[0].rir, null);
+  assert.equal(load({ getItem: () => "{broken" }).workouts.length, 0);
+
+  const text = backupText(back);
+  const other = emptyData();
+  other.workouts.push(workout("z", 9, []));
+  const merged = restoreBackup(text, other);
+  assert.deepEqual(merged.workouts.map((w) => w.id).sort(), ["a", "z"]);
+  assert.equal(restoreBackup(text, merged).workouts.length, 2); // no duplicates
+  assert.deepEqual(restoreBackup(text, other, { merge: false }).workouts.map((w) => w.id), ["a"]);
+  assert.throws(() => restoreBackup("nope", other), /읽을 수 없어요/);
+  assert.throws(() => restoreBackup("{}", other), /백업 파일이 아니에요/);
+});

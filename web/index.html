@@ -4,103 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f1115">
-  <meta name="description" content="카메라로 스쿼트와 팔굽혀펴기 횟수를 세는 앱. 모든 처리는 브라우저 안에서만 해요.">
-  <title>AI 운동 카운터</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ccircle cx='32' cy='14' r='7' fill='%234f9dff'/%3E%3Cpath d='M32 22v18M32 28l-12 8M32 28l12 8M32 40l-10 16M32 40l10 16' stroke='%234f9dff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+  <meta name="description" content="운동 기록, 근육 피로도, 추정 1RM. 기록은 폰 안에만 저장돼요.">
+  <title>운동 기록</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Crect x='8' y='26' width='8' height='12' rx='2' fill='%234f9dff'/%3E%3Crect x='48' y='26' width='8' height='12' rx='2' fill='%234f9dff'/%3E%3Crect x='16' y='20' width='6' height='24' rx='2' fill='%234f9dff'/%3E%3Crect x='42' y='20' width='6' height='24' rx='2' fill='%234f9dff'/%3E%3Crect x='22' y='30' width='20' height='4' fill='%234f9dff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
-  <style>
-    .rec { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #ff5b5b; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-    .rec[hidden] { display: none; }
-    .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
-  </style>
+  <link rel="stylesheet" href="css/log.css">
 </head>
-<body>
+<body class="log-app">
   <header class="app-header">
-    <h1>AI 운동 카운터</h1>
-    <span class="badge" id="status">카메라 꺼짐</span>
+    <h1 id="title">운동</h1>
+    <div class="header-actions">
+      <a class="btn small" href="camera.html" id="camera-link">📷 카메라</a>
+      <button class="btn small icon" id="btn-settings" type="button" aria-label="설정">⚙</button>
+    </div>
   </header>
 
-  <main class="app">
-    <section class="stage" id="stage" aria-label="카메라 화면">
-      <video id="video" playsinline muted autoplay></video>
-      <canvas id="overlay"></canvas>
+  <main class="log-main" id="view" aria-live="polite"></main>
 
-      <div class="hud" id="hud" hidden>
-        <div class="hud-top">
-          <div class="hud-block">
-            <span class="hud-value" id="reps">0</span>
-            <span class="hud-label">횟수</span>
-          </div>
-          <div class="hud-block right">
-            <span class="hud-value small" id="clock">00:00</span>
-            <span class="hud-label" id="clock-label">시간</span>
-          </div>
-        </div>
-        <div class="countdown" id="countdown" aria-live="assertive"></div>
-        <div class="feedback" id="feedback" aria-live="polite">시작을 누르세요</div>
-        <div class="rec" id="rec" hidden>● 녹화</div>
-      </div>
+  <div class="rest-bar" id="rest-bar" hidden>
+    <span class="rest-time" id="rest-time">1:30</span>
+    <div class="rest-progress"><div id="rest-progress"></div></div>
+    <button class="btn small" type="button" data-rest="-15">-15</button>
+    <button class="btn small" type="button" data-rest="15">+15</button>
+    <button class="btn small" type="button" data-rest="skip">넘기기</button>
+  </div>
 
-      <div class="splash" id="splash">
-        <p class="splash-title">카메라로 운동 횟수를 세어 드려요</p>
-        <p class="splash-text">모든 처리는 폰 안에서만 해요. 영상은 어디에도 올라가지 않아요.</p>
-        <button class="btn primary big" id="btn-camera" type="button">카메라 켜기</button>
-        <p class="splash-error" id="splash-error" role="alert"></p>
-      </div>
-    </section>
+  <nav class="tab-bar" id="tabs" aria-label="화면">
+    <button type="button" data-tab="workout" aria-current="page"><span>🏋️</span>운동</button>
+    <button type="button" data-tab="history"><span>📅</span>기록</button>
+    <button type="button" data-tab="stats"><span>📈</span>통계</button>
+    <button type="button" data-tab="fatigue"><span>🔥</span>피로도</button>
+  </nav>
 
-    <section class="panel">
-      <div class="segmented" id="exercise-picker" role="radiogroup" aria-label="운동 선택"></div>
+  <dialog class="sheet" id="sheet">
+    <div class="sheet-inner" id="sheet-body"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
 
-      <div class="actions">
-        <button class="btn primary" id="btn-start" type="button" disabled>시작</button>
-        <button class="btn" id="btn-reset" type="button" disabled>초기화</button>
-        <button class="btn" id="btn-flip" type="button" disabled>카메라 전환</button>
-        <button class="btn" id="btn-sound" type="button" aria-pressed="true">소리 켜짐</button>
-        <button class="btn" id="btn-rec" type="button" disabled>● 녹화</button>
-        <button class="btn" id="btn-model" type="button" aria-pressed="false" disabled>정확도 우선: 꺼짐</button>
-        <button class="btn" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
-      </div>
-
-      <dl class="chips">
-        <div><dt>관절 각도</dt><dd id="angle">-</dd></div>
-        <div><dt id="torso-label">몸통(수직 기준)</dt><dd id="torso">-</dd></div>
-        <div><dt>덜 내려간 횟수</dt><dd id="half-reps">0</dd></div>
-        <div><dt>자세 경고</dt><dd id="form-warnings">0</dd></div>
-      </dl>
-      <h2 class="chips-title">마지막 반복</h2>
-      <dl class="chips">
-        <div><dt>가동 범위</dt><dd id="range">-</dd></div>
-        <div><dt>가장 접힌 각도</dt><dd id="bottom">-</dd></div>
-        <div><dt>몸통 흔들림</dt><dd id="sway">-</dd></div>
-        <div><dt>FPS</dt><dd id="fps">-</dd></div>
-      </dl>
-      <dl class="chips one">
-        <div><dt>폰 기울기 (몸통 각도 보정에 써요)</dt><dd id="tilt">-</dd></div>
-      </dl>
-
-      <details class="tips">
-        <summary>카메라 놓는 법</summary>
-        <ul>
-          <li><strong>스쿼트:</strong> 옆이나 45&deg; 정도 비스듬히 서서 엉덩이·무릎·발목이 보이게 해요. 정면도 인식되지만 옆이 더 정확해요.</li>
-          <li><strong>팔굽혀펴기:</strong> 폰을 바닥에 세워 2~3m 떨어진 곳에 두고, 몸 옆면이 보이게 엎드려요.</li>
-          <li><strong>벤치프레스:</strong> 폰을 벤치 옆 1.5~2m에 벤치 높이로 세워서 어깨·팔꿈치·손목·엉덩이가 옆에서 보이게 해요. 인클라인 벤치도 세어요. 무거운 무게는 보조자와 함께 하세요.</li>
-          <li><strong>체스트 프레스:</strong> 머신 옆에서 어깨·팔꿈치·손목·엉덩이가 보이게 찍어요. 팔이 몸통과 거의 직각으로 앞으로 나갈 때만 세서, 팔을 내리고 쉬는 동안에는 세지 않아요.</li>
-          <li><strong>녹화:</strong> 뼈대와 횟수가 그려진 화면이 영상으로 저장돼요. 중지하면 다운로드 폴더에 저장되고, 어디에도 올라가지 않아요.</li>
-          <li><strong>정확도 우선:</strong> 더 큰 AI 모델(heavy)을 써요. 관절을 조금 더 정확히 잡지만 처리 속도(FPS)가 크게 떨어질 수 있어요. FPS가 10 아래로 내려가면 빠른 동작을 놓칠 수 있으니 꺼 두는 게 나아요. 처음 켤 때는 모델을 내려받느라 시간이 걸려요.</li>
-          <li><strong>각도 정보:</strong> 가동 범위는 팔(무릎)이 가장 펴졌을 때와 가장 접혔을 때의 차이예요. 몸통 각도는 폰 기울기 센서로 보정해서 재요. 센서가 없으면 이름 옆에 *가 붙고, 폰을 똑바로 세웠다고 보고 재요. 옆에서 찍을수록 정확해요.</li>
-          <li>머리부터 발끝까지 화면에 들어오게 하고, 뒤에 밝은 창문이 없는 곳이 좋아요.</li>
-          <li><strong>카메라 끄기:</strong> 버튼으로 끌 수 있고, 다른 앱으로 가거나 화면이 꺼지면 자동으로 꺼져요. 운동이나 녹화 중이 아닐 때 3분 동안 아무도 안 보여도 꺼져요. 녹화 중이었다면 그때까지 저장돼요.</li>
-          <li>운동 중에 폰이 움직이지 않게 단단히 세워 두세요.</li>
-        </ul>
-      </details>
-    </section>
-  </main>
-
-  <footer class="app-footer">
-    교육용 데모예요. 자세 피드백은 관절 각도로 판단하는 단순한 규칙이라 의학적 평가나 부상 진단이 아니에요.<br>원작: <a href="https://github.com/AmirmasoudCS/ai-pose-trainer">AmirmasoudCS/ai-pose-trainer</a> (MIT)
-  </footer>
-
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/log/app.js"></script>
 </body>
 </html>

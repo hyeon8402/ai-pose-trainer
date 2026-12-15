@@ -1,0 +1,168 @@
+/**
+ * Pure calculations for the workout log: estimated 1RM, volume, personal records and the
+ * muscle fatigue model. No DOM here, so it runs in the Node tests too.
+ *
+ * Data shapes
+ *   workout: { id, start (ms), end (ms|null), exercises: [{ exId, sets: [set] }] }
+ *   set:     { kg, reps, sec, type: "normal"|"warmup"|"drop"|"failure", rir: number|null, done }
+ * (Written for the Korean fork; not part of the original project.)
+ */
+
+import { MUSCLES, findExercise } from "./catalog.js";
+
+const HOUR = 3600 * 1000;
+
+/** A set that counts for statistics: finished and not a warm-up. */
+export const isWorkSet = (set) => Boolean(set && set.done && set.type !== "warmup");
+
+/**
+ * Estimated one-rep max. Reps left in the tank (RIR) are added to the reps, because
+ * 100 kg x 8 with 2 more possible is really a 10-rep effort. Averages the Epley and
+ * Brzycki formulas up to 12 reps; above that only Epley (both get unreliable).
+ */
+export function estimate1RM(kg, reps, rir = 0) {
+  if (!(kg > 0) || !(reps > 0)) return null;
+  const r = reps + Math.max(0, Math.min(5, rir ?? 0));
+  if (r === 1) return kg;
+  const epley = kg * (1 + r / 30);
+  if (r > 12) return epley;
+  const brzycki = (kg * 36) / (37 - r);
+  return (epley + brzycki) / 2;
+}
+
+export const setVolume = (set) => (set.kg > 0 && set.reps > 0 ? set.kg * set.reps : 0);
+
+/** Per workout numbers for one exercise, oldest first (for charts). */
+export function exerciseHistory(workouts, exId) {
+  const rows = [];
+  for (const w of [...workouts].filter((w) => w.end).sort((a, b) => a.start - b.start)) {
+    const sets = w.exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter(isWorkSet);
+    if (!sets.length) continue;
+    const e1rms = sets.map((s) => estimate1RM(s.kg, s.reps, s.rir)).filter((v) => v !== null);
+    rows.push({
+      workoutId: w.id,
+      date: w.start,
+      best1RM: e1rms.length ? Math.max(...e1rms) : null,
+      maxKg: Math.max(0, ...sets.map((s) => s.kg || 0)),
+      maxReps: Math.max(0, ...sets.map((s) => s.reps || 0)),
+      maxSec: Math.max(0, ...sets.map((s) => s.sec || 0)),
+      volume: sets.reduce((sum, s) => sum + setVolume(s), 0),
+      sets: sets.length,
+    });
+  }
+  return rows;
+}
+
+/** Sets of the most recent finished workout that had this exercise (to pre-fill). */
+export function previousSets(workouts, exId, beforeId = null) {
+  const done = workouts
+    .filter((w) => w.end && w.id !== beforeId && w.exercises.some((e) => e.exId === exId))
+    .sort((a, b) => b.start - a.start);
+  if (!done.length) return [];
+  return done[0].exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter((s) => s.done);
+}
+
+/**
+ * Which sets of `workout` beat every earlier estimated 1RM of their exercise.
+ * Returns a Set of "exerciseIndex-setIndex" keys. Only the best set per exercise counts.
+ */
+export function personalRecords(workouts, workout) {
+  const keys = new Set();
+  workout.exercises.forEach((entry, ei) => {
+    let before = 0;
+    for (const w of workouts) {
+      if (w.id === workout.id || !w.end || w.start >= workout.start) continue;
+      for (const e of w.exercises) {
+        if (e.exId !== entry.exId) continue;
+        for (const s of e.sets.filter(isWorkSet)) before = Math.max(before, estimate1RM(s.kg, s.reps, s.rir) ?? 0);
+      }
+    }
+    let best = { value: before, key: null };
+    entry.sets.forEach((s, si) => {
+      if (!isWorkSet(s)) return;
+      const v = estimate1RM(s.kg, s.reps, s.rir) ?? 0;
+      if (v > best.value + 1e-9) best = { value: v, key: `${ei}-${si}` };
+    });
+    // the first time an exercise is done is not a "record"
+    if (best.key && before > 0) keys.add(best.key);
+  });
+  return keys;
+}
+
+/** How hard a set was, 0..1: sets to failure count fully, easy sets less. */
+export function effort(set) {
+  if (set.type === "failure") return 1;
+  if (set.rir === null || set.rir === undefined || set.rir === "") return 0.85;
+  const table = [1, 0.95, 0.85, 0.75, 0.65, 0.6];
+  return table[Math.max(0, Math.min(5, Number(set.rir)))];
+}
+
+export const FATIGUE = {
+  halfLifeHours: { large: 30, small: 22 }, // big muscles take longer to recover
+  capacity: { large: 8, small: 6 }, // this many hard sets at once = 100 %
+  recoveredBelow: 30, // percent: under this a muscle counts as recovered
+  lookbackHours: 7 * 24,
+};
+
+/**
+ * Fatigue per muscle at time `now`, 0..100 (can exceed 100 after a very big session).
+ * Each work set adds effort x (1 for primary, 0.5 for secondary muscles), which then
+ * halves every half-life. Also returns the hours until each muscle drops below
+ * FATIGUE.recoveredBelow.
+ */
+export function muscleFatigue(workouts, now, custom = []) {
+  const load = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
+  for (const w of workouts) {
+    for (const entry of w.exercises) {
+      const exercise = findExercise(entry.exId, custom);
+      if (!exercise) continue;
+      for (const s of entry.sets) {
+        if (!isWorkSet(s)) continue;
+        const at = s.doneAt || w.end || w.start;
+        const age = (now - at) / HOUR;
+        if (age < 0 || age > FATIGUE.lookbackHours) continue;
+        const hit = (muscle, share) => {
+          if (!(muscle in load)) return;
+          const size = MUSCLES[muscle].large ? "large" : "small";
+          load[muscle] += effort(s) * share * 0.5 ** (age / FATIGUE.halfLifeHours[size]);
+        };
+        exercise.primary.forEach((m) => hit(m, 1));
+        exercise.secondary.forEach((m) => hit(m, 0.5));
+      }
+    }
+  }
+  const result = {};
+  for (const [m, value] of Object.entries(load)) {
+    const size = MUSCLES[m].large ? "large" : "small";
+    const percent = (value / FATIGUE.capacity[size]) * 100;
+    const hoursToRecover =
+      percent > FATIGUE.recoveredBelow
+        ? FATIGUE.halfLifeHours[size] * Math.log2(percent / FATIGUE.recoveredBelow)
+        : 0;
+    result[m] = { percent, hoursToRecover };
+  }
+  return result;
+}
+
+/** Local calendar day "YYYY-MM-DD" of a timestamp. */
+export function dayKey(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Totals for a finished (or running) workout. */
+export function workoutSummary(workout, custom = []) {
+  let sets = 0;
+  let volume = 0;
+  const muscles = new Set();
+  for (const entry of workout.exercises) {
+    const exercise = findExercise(entry.exId, custom);
+    const work = entry.sets.filter(isWorkSet);
+    sets += work.length;
+    volume += work.reduce((sum, s) => sum + setVolume(s), 0);
+    if (work.length && exercise) exercise.primary.forEach((m) => muscles.add(m));
+  }
+  const end = workout.end || Date.now();
+  return { sets, volume, minutes: Math.max(0, Math.round((end - workout.start) / 60000)), muscles: [...muscles] };
+}

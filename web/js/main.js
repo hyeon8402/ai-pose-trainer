@@ -126,6 +126,9 @@ function saveSetting(key, value) {
     /* private mode etc.: the setting just isn't remembered */
   }
 }
+// 운동 기록 화면의 📷 버튼에서 오면 그 운동을 미리 골라 둬요 (?exercise=Bench%20press)
+const askedExercise = new URLSearchParams(location.search).get("exercise");
+if (askedExercise && EXERCISES[askedExercise]) app.exerciseName = askedExercise;
 app.counter = new EXERCISES[app.exerciseName]();
 
 // ---- small helpers -----------------------------------------------------------

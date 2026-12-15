@@ -1,5 +1,9 @@
 # AI Pose Trainer - web app
 
+> **한국어 Fork:** 첫 화면(`index.html`)은 운동 기록 앱이에요 — 세트 기록(워밍업·드롭·실패, RIR),
+> 휴식 타이머, 근육 피로도 지도, 추정 1RM 그래프, 달력, 백업. 기록은 폰 브라우저에만 저장돼요.
+> 카메라 횟수 세기는 `camera.html`로 옮겼고, 기록 화면의 📷 버튼으로 열 수 있어요.
+
 The same idea as the desktop app, running in the browser on your laptop **and your phone**.
 Pose detection (MediaPipe) and rep counting run on your own device: there is no backend,
 and your video is never uploaded.

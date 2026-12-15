@@ -1,0 +1,106 @@
+/**
+ * Muscles and the built-in exercise list for the workout log.
+ *
+ * Each exercise names its primary muscles (they do most of the work) and secondary
+ * muscles (they help). The fatigue map counts a set fully for primary muscles and half
+ * for secondary ones. `kind` decides what a set records:
+ *   weight: kg x reps    reps: reps (optional added kg)    time: seconds
+ * `camera` links an exercise to the camera counter (camera.html).
+ * (Written for the Korean fork; not part of the original project.)
+ */
+
+export const MUSCLES = {
+  chest: { name: "가슴", large: true },
+  frontDelt: { name: "어깨 앞", large: false },
+  sideDelt: { name: "어깨 옆", large: false },
+  rearDelt: { name: "어깨 뒤", large: false },
+  biceps: { name: "이두", large: false },
+  triceps: { name: "삼두", large: false },
+  forearms: { name: "전완", large: false },
+  abs: { name: "복근", large: false },
+  obliques: { name: "옆구리", large: false },
+  traps: { name: "승모", large: false },
+  upperBack: { name: "등 위쪽", large: true },
+  lats: { name: "광배", large: true },
+  lowerBack: { name: "허리", large: true },
+  glutes: { name: "둔근", large: true },
+  quads: { name: "대퇴사두", large: true },
+  hamstrings: { name: "햄스트링", large: true },
+  adductors: { name: "내전근", large: false },
+  abductors: { name: "외전근", large: false },
+  calves: { name: "종아리", large: false },
+};
+
+/** Body parts used to group the exercise picker. */
+export const PARTS = ["가슴", "등", "어깨", "팔", "하체", "복근", "유산소"];
+
+const ex = (id, name, part, primary, secondary = [], kind = "weight", extra = {}) => ({
+  id, name, part, primary, secondary, kind, ...extra,
+});
+
+export const EXERCISES = [
+  // 가슴
+  ex("bench", "벤치프레스", "가슴", ["chest"], ["frontDelt", "triceps"], "weight", { camera: "Bench press" }),
+  ex("incline-bench", "인클라인 벤치프레스", "가슴", ["chest", "frontDelt"], ["triceps"], "weight", { camera: "Bench press" }),
+  ex("db-bench", "덤벨 벤치프레스", "가슴", ["chest"], ["frontDelt", "triceps"], "weight", { camera: "Bench press" }),
+  ex("incline-db", "인클라인 덤벨프레스", "가슴", ["chest", "frontDelt"], ["triceps"], "weight", { camera: "Bench press" }),
+  ex("chest-press", "체스트 프레스 머신", "가슴", ["chest"], ["frontDelt", "triceps"], "weight", { camera: "Chest press" }),
+  ex("pec-deck", "펙덱 플라이", "가슴", ["chest"], ["frontDelt"]),
+  ex("cable-fly", "케이블 크로스오버", "가슴", ["chest"], ["frontDelt"]),
+  ex("dips", "딥스", "가슴", ["chest", "triceps"], ["frontDelt"], "reps"),
+  ex("pushup", "푸시업", "가슴", ["chest"], ["frontDelt", "triceps", "abs"], "reps", { camera: "Push-up" }),
+  // 등
+  ex("pullup", "풀업", "등", ["lats"], ["biceps", "upperBack", "forearms"], "reps"),
+  ex("lat-pulldown", "랫풀다운", "등", ["lats"], ["biceps", "upperBack"]),
+  ex("barbell-row", "바벨 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt", "lowerBack"]),
+  ex("db-row", "원암 덤벨 로우", "등", ["lats", "upperBack"], ["biceps", "rearDelt"]),
+  ex("cable-row", "시티드 케이블 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt"]),
+  ex("machine-row", "머신 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt"]),
+  ex("deadlift", "데드리프트", "등", ["lowerBack", "glutes", "hamstrings"], ["quads", "traps", "forearms", "upperBack"]),
+  ex("rdl", "루마니안 데드리프트", "하체", ["hamstrings", "glutes"], ["lowerBack", "forearms"]),
+  ex("back-ext", "백 익스텐션", "등", ["lowerBack"], ["glutes", "hamstrings"], "reps"),
+  ex("shrug", "슈러그", "등", ["traps"], ["forearms"]),
+  // 어깨
+  ex("ohp", "오버헤드 프레스", "어깨", ["frontDelt"], ["sideDelt", "triceps", "traps"]),
+  ex("db-shoulder", "덤벨 숄더프레스", "어깨", ["frontDelt"], ["sideDelt", "triceps"]),
+  ex("shoulder-machine", "숄더 프레스 머신", "어깨", ["frontDelt"], ["sideDelt", "triceps"]),
+  ex("lateral-raise", "사이드 레터럴 레이즈", "어깨", ["sideDelt"], ["traps"]),
+  ex("rear-fly", "리어 델트 플라이", "어깨", ["rearDelt"], ["upperBack"]),
+  ex("face-pull", "페이스풀", "어깨", ["rearDelt"], ["upperBack", "traps"]),
+  // 팔
+  ex("barbell-curl", "바벨 컬", "팔", ["biceps"], ["forearms"]),
+  ex("db-curl", "덤벨 컬", "팔", ["biceps"], ["forearms"]),
+  ex("hammer-curl", "해머 컬", "팔", ["biceps", "forearms"]),
+  ex("pushdown", "케이블 푸시다운", "팔", ["triceps"]),
+  ex("overhead-ext", "오버헤드 익스텐션", "팔", ["triceps"]),
+  ex("skull-crusher", "라잉 트라이셉스 익스텐션", "팔", ["triceps"]),
+  // 하체
+  ex("squat", "스쿼트", "하체", ["quads", "glutes"], ["adductors", "lowerBack", "hamstrings"], "weight", { camera: "Squat" }),
+  ex("front-squat", "프론트 스쿼트", "하체", ["quads"], ["glutes", "abs", "upperBack"], "weight", { camera: "Squat" }),
+  ex("leg-press", "레그 프레스", "하체", ["quads", "glutes"], ["adductors"]),
+  ex("hack-squat", "핵 스쿼트", "하체", ["quads"], ["glutes"]),
+  ex("lunge", "런지", "하체", ["quads", "glutes"], ["adductors", "hamstrings"]),
+  ex("split-squat", "불가리안 스플릿 스쿼트", "하체", ["quads", "glutes"], ["adductors"]),
+  ex("leg-ext", "레그 익스텐션", "하체", ["quads"]),
+  ex("leg-curl", "레그 컬", "하체", ["hamstrings"], ["calves"]),
+  ex("hip-thrust", "힙 쓰러스트", "하체", ["glutes"], ["hamstrings"]),
+  ex("adduction", "힙 어덕션", "하체", ["adductors"]),
+  ex("abduction", "힙 어브덕션", "하체", ["abductors"], ["glutes"]),
+  ex("calf-raise", "카프 레이즈", "하체", ["calves"]),
+  ex("bw-squat", "맨몸 스쿼트", "하체", ["quads", "glutes"], [], "reps", { camera: "Squat" }),
+  // 복근
+  ex("crunch", "크런치", "복근", ["abs"], [], "reps"),
+  ex("cable-crunch", "케이블 크런치", "복근", ["abs"], ["obliques"]),
+  ex("leg-raise", "행잉 레그 레이즈", "복근", ["abs"], ["obliques", "forearms"], "reps"),
+  ex("plank", "플랭크", "복근", ["abs"], ["obliques"], "time"),
+  ex("side-plank", "사이드 플랭크", "복근", ["obliques"], ["abs"], "time"),
+  // 유산소 (피로도에는 넣지 않아요)
+  ex("treadmill", "러닝머신", "유산소", [], [], "time"),
+  ex("bike", "실내 자전거", "유산소", [], [], "time"),
+  ex("stairs", "천국의 계단", "유산소", [], ["calves", "glutes"], "time"),
+];
+
+/** Look up an exercise by id, including the user's own exercises. */
+export function findExercise(id, custom = []) {
+  return EXERCISES.find((e) => e.id === id) || custom.find((e) => e.id === id) || null;
+}

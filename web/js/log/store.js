@@ -1,0 +1,122 @@
+/**
+ * Saving the workout log in the phone's browser (localStorage), plus backup files.
+ *
+ * Nothing leaves the phone. Because clearing the browser's data would also clear the log,
+ * the app asks the browser to keep it ("persistent storage") and offers a backup file.
+ * (Written for the Korean fork; not part of the original project.)
+ */
+
+export const STORAGE_KEY = "workout-log-v1";
+export const BACKUP_KIND = "ai-pose-trainer-workout-log";
+
+export function emptyData() {
+  return {
+    version: 1,
+    workouts: [], // finished and running workouts (a running one has end: null)
+    customExercises: [],
+    settings: { restSeconds: 90, sound: true },
+  };
+}
+
+/** Fill in anything missing, so older or hand-edited data still loads. */
+export function normalize(raw) {
+  const base = emptyData();
+  if (!raw || typeof raw !== "object") return base;
+  const data = { ...base, ...raw, settings: { ...base.settings, ...(raw.settings || {}) } };
+  data.workouts = (Array.isArray(raw.workouts) ? raw.workouts : [])
+    .filter((w) => w && typeof w.start === "number")
+    .map((w) => ({
+      id: String(w.id ?? newId()),
+      start: w.start,
+      end: typeof w.end === "number" ? w.end : null,
+      note: typeof w.note === "string" ? w.note : "",
+      exercises: (Array.isArray(w.exercises) ? w.exercises : []).map((e) => ({
+        exId: String(e.exId),
+        sets: (Array.isArray(e.sets) ? e.sets : []).map(normalizeSet),
+      })),
+    }));
+  data.customExercises = (Array.isArray(raw.customExercises) ? raw.customExercises : []).filter(
+    (e) => e && e.id && e.name,
+  );
+  return data;
+}
+
+export function normalizeSet(s = {}) {
+  const num = (v) => (v === "" || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+  return {
+    kg: num(s.kg),
+    reps: num(s.reps),
+    sec: num(s.sec),
+    type: ["normal", "warmup", "drop", "failure"].includes(s.type) ? s.type : "normal",
+    rir: num(s.rir),
+    done: Boolean(s.done),
+    ...(typeof s.doneAt === "number" ? { doneAt: s.doneAt } : {}),
+  };
+}
+
+let counter = 0;
+export function newId() {
+  counter += 1;
+  return `${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function load(storage = globalThis.localStorage) {
+  try {
+    const text = storage && storage.getItem(STORAGE_KEY);
+    return normalize(text ? JSON.parse(text) : null);
+  } catch (_error) {
+    return emptyData();
+  }
+}
+
+/** @returns true when saved */
+export function save(data, storage = globalThis.localStorage) {
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+/** Ask the browser not to clear this site's data when space runs low. */
+export async function askToKeep() {
+  try {
+    if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist();
+  } catch (_error) {
+    /* not supported */
+  }
+  return false;
+}
+
+export function backupText(data) {
+  return JSON.stringify({ kind: BACKUP_KIND, exportedAt: new Date().toISOString(), data }, null, 1);
+}
+
+/**
+ * Read a backup file's text. With merge, workouts already in `current` (same id) are
+ * kept and only new ones are added. Throws a Korean message on a wrong file.
+ */
+export function restoreBackup(text, current, { merge = true } = {}) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (_error) {
+    throw new Error("백업 파일을 읽을 수 없어요 (JSON이 아니에요)");
+  }
+  if (!parsed || parsed.kind !== BACKUP_KIND || !parsed.data) {
+    throw new Error("이 앱의 백업 파일이 아니에요");
+  }
+  const incoming = normalize(parsed.data);
+  if (!merge) return incoming;
+  const ids = new Set(current.workouts.map((w) => w.id));
+  const customIds = new Set(current.customExercises.map((e) => e.id));
+  return {
+    ...current,
+    workouts: [...current.workouts, ...incoming.workouts.filter((w) => !ids.has(w.id))],
+    customExercises: [
+      ...current.customExercises,
+      ...incoming.customExercises.filter((e) => !customIds.has(e.id)),
+    ],
+  };
+}
