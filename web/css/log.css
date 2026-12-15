@@ -795,3 +795,81 @@ body.log-app {
 /* the pill made the fatigue tile too narrow (text wrapped one letter per line) — it shows in the recovery card instead */
 .sub-tile .status-pill { display: none; }
 .sub-txt b { white-space: nowrap; }
+
+/* ==========================================================================
+   DARK GLASS — the rest of the app (기록 · 통계 · 종목 · 운동 · 시트)
+   ========================================================================== */
+.card { border-radius: 20px; }
+.section-title, .sub { letter-spacing: -0.02em; }
+
+/* calendar */
+.calendar button.has { background: rgba(255, 90, 60, 0.14); color: #ffb3a4; }
+.calendar button.has::after { background: #ff5a3c; }
+.calendar button.today { outline: 1.5px solid #ff5a3c; }
+.calendar button.selected { background: linear-gradient(135deg, #ff5a3c, #d9381e); color: #fff; box-shadow: 0 4px 12px rgba(255, 90, 60, 0.35); }
+.calendar button.other { color: #3a4150; }
+.w-card { transition: border-color 0.15s; }
+.chip { background: #1b202c; border: 1px solid rgba(255, 255, 255, 0.06); color: #cbd5e1; }
+.chip.on { background: rgba(255, 90, 60, 0.16); border-color: rgba(255, 90, 60, 0.45); color: #ff7b63; }
+
+/* charts */
+.chart .grid { stroke: rgba(255, 255, 255, 0.06); }
+.chart .line { stroke: #ff5a3c; }
+.chart .dot { fill: #ff5a3c; }
+.bar-row .bar { background: rgba(255, 255, 255, 0.05); border-radius: 999px; overflow: hidden; }
+.bar-row .bar div { background: linear-gradient(90deg, #d9381e, #ff7b63); }
+.chart.radar .r-cur { fill: rgba(255, 90, 60, 0.18); stroke: #ff5a3c; }
+.chart-legend .c-radar { background: #ff5a3c; }
+select.pill.blue { color: #ff7b63; }
+select.pill.green { color: #34d399; }
+.field, select.field, .stat-grid > div, .rec-grid > div, .res-grid > div {
+  border-radius: 14px;
+}
+select.field, .sheet input[type="search"], .sheet input[type="text"], .sheet select, .sheet textarea, .card textarea, input[type="number"] {
+  background: #1b202c; border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text); border-radius: 12px;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(255, 90, 60, 0.6) !important; }
+
+/* sheets */
+.sheet { background: #12161f; border: 1px solid rgba(255, 255, 255, 0.07); border-bottom: 0; box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.45); }
+.sheet::backdrop { background: rgba(5, 7, 10, 0.7); backdrop-filter: blur(3px); }
+.sheet .btn { border-radius: 14px; }
+.sheet .btn.primary, .btn.primary, .pick-add {
+  background: linear-gradient(135deg, #ff5a3c 0%, #d9381e 100%); border: 0; color: #fff; box-shadow: 0 6px 18px rgba(255, 90, 60, 0.3);
+}
+.btn { background: #1b202c; border-color: rgba(255, 255, 255, 0.08); }
+.btn.danger { color: #f87171; }
+.filter-row button.on { color: #ff7b63; }
+.filter-row.r2 button.on { color: #fbbf24; }
+.filter-row.r3 button.on { color: #34d399; }
+.pick-row { border-color: rgba(255, 255, 255, 0.05); }
+.pick-row .fav.on { color: #ff5a3c; }
+.pick-row.picked { background: rgba(255, 90, 60, 0.08); }
+.wheel .sel, .wheel-band { background: rgba(255, 90, 60, 0.1); }
+
+/* workout */
+.set-row input, .set-row select { background: #1b202c; border-color: rgba(255, 255, 255, 0.07); border-radius: 10px; }
+.set-row.done .check { background: #34d399; color: #062016; }
+.set-row.done input, .set-row.done select { background: rgba(52, 211, 153, 0.1); }
+.rest-progress div { background: linear-gradient(90deg, #d9381e, #ff7b63); }
+.rest-bar { background: rgba(18, 22, 31, 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.08); }
+.bottom-action.rest-ctl { background: rgba(15, 18, 26, 0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.rest-ctl .round { background: rgba(255, 90, 60, 0.16); color: #ff7b63; }
+.rest-ctl .round.go { background: linear-gradient(135deg, #ff5a3c, #d9381e); color: #fff; }
+.focus-top { background: rgba(11, 13, 18, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.thumb.focus-img { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+.dashes button { background: rgba(255, 255, 255, 0.1); }
+.dashes button.full { background: #34d399; }
+.dashes button.part { background: #fbbf24; }
+.dashes button.cur { outline-color: #ff5a3c; }
+.ov-thumb .badge { background: #34d399; color: #062016; }
+.chips-sets b { background: rgba(255, 90, 60, 0.18); color: #ffb3a4; }
+.stars button.on { color: #fbbf24; }
+.star-mini { color: #fbbf24; }
+.toast { background: rgba(27, 32, 44, 0.95); border: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); }
+/* comparison bars: this period coral, previous muted */
+.chart .b-cur { fill: #ff5a3c; }
+.chart .b-prev { fill: #4b5466; }
+.chart-legend .c-cur { background: #ff5a3c; }
+.chart-legend .c-prev { background: #4b5466; }
+.chart-legend .c-prev.line { background: #8b95a5; }

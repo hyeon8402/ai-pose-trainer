@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#0b0d12">
   <meta name="description" content="카메라로 스쿼트와 팔굽혀펴기 횟수를 세는 앱. 모든 처리는 브라우저 안에서만 해요.">
   <title>AI 운동 카운터</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ccircle cx='32' cy='14' r='7' fill='%234f9dff'/%3E%3Cpath d='M32 22v18M32 28l-12 8M32 28l12 8M32 40l-10 16M32 40l10 16' stroke='%234f9dff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
@@ -12,36 +12,36 @@
     .rec { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #ff5b5b; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-variant-numeric: tabular-nums; }
     .rec[hidden] { display: none; }
     .back-link { color: inherit; text-decoration: none; margin-right: 4px; }
-    .result { border: 0; padding: 0; width: min(560px, 100%); max-height: 92vh; margin: auto auto 0; border-radius: 20px 20px 0 0; background: #181b22; color: #eef0f4; }
+    .result { border: 0; padding: 0; width: min(560px, 100%); max-height: 92vh; margin: auto auto 0; border-radius: 20px 20px 0 0; background: #12161f; color: #f3f5f9; border-top: 1px solid rgba(255,255,255,.07); }
     .result::backdrop { background: rgba(0,0,0,.65); }
     .result-inner { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
     .result h2 { margin: 0; font-size: 1.15rem; }
     .result h3 { margin: 4px 0 0; font-size: .9rem; color: #9aa3b2; }
     .score-big { font-size: 3rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-    .r-good { color: #2fd4b5; } .r-borderline { color: #ffc53d; } .r-error { color: #ff4fa3; }
+    .r-good { color: #34d399; } .r-borderline { color: #fbbf24; } .r-error { color: #f87171; }
     .r-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .r-grid div { background: #222733; border-radius: 12px; padding: 8px 10px; }
+    .r-grid div { background: #1b202c; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 8px 10px; }
     .r-grid b { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
     .r-grid span { font-size: .72rem; color: #9aa3b2; }
-    .fix { background: #222733; border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+    .fix { background: #1b202c; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
     .fix b { font-size: .95rem; } .fix span { font-size: .85rem; color: #c3c9d5; }
     .rep-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
     .rep-table th { color: #9aa3b2; font-weight: 600; font-size: .72rem; padding: 4px 2px; text-align: center; }
     .rep-table td { text-align: center; padding: 6px 2px; border-top: 1px solid #262b36; }
     .rep-table td.r-good, .rep-table td.r-borderline, .rep-table td.r-error { font-weight: 700; }
     .save-row { display: flex; gap: 8px; align-items: center; }
-    .save-row input { width: 90px; background: #222733; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
+    .save-row input { width: 90px; background: #1b202c; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
     .legend-line { font-size: .75rem; color: #9aa3b2; margin: 0; }
     .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
     .guide-box { width: min(420px, 100%); text-align: left; background: rgba(255,255,255,.04); border: 1px solid #2d3342; border-radius: 14px; padding: 10px 12px; }
     .guide-box h3 { margin: 0 0 6px; font-size: .95rem; }
     .guide-box ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .85rem; }
     .guide-box li { display: flex; gap: 8px; align-items: flex-start; }
-    .guide-box li b { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #4f9dff; color: #0f1115; font-size: .75rem; display: grid; place-items: center; }
+    .guide-box li b { flex: none; width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg,#ff5a3c,#d9381e); color: #fff; font-size: .75rem; display: grid; place-items: center; }
     .splash-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .rep-table tr.jump { cursor: pointer; }
     .rep-table tr.jump:active { background: #262b36; }
-    .result textarea { width: 100%; box-sizing: border-box; background: #222733; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; }
+    .result textarea { width: 100%; box-sizing: border-box; background: #1b202c; color: #f3f5f9; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; font: inherit; }
     .stage.file video { pointer-events: auto; }
   </style>
 </head>

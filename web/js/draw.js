@@ -18,7 +18,7 @@ export function drawSkeleton(ctx, landmarks, width, height) {
   const lineWidth = Math.max(3, width / 220);
   ctx.lineCap = "round";
   ctx.lineWidth = lineWidth;
-  ctx.strokeStyle = "#00c8ff";
+  ctx.strokeStyle = "#ff7b63";
   for (const [a, b] of POSE_CONNECTIONS) {
     if (landmarks[a][2] > VISIBLE && landmarks[b][2] > VISIBLE) {
       ctx.beginPath();
@@ -27,7 +27,7 @@ export function drawSkeleton(ctx, landmarks, width, height) {
       ctx.stroke();
     }
   }
-  ctx.fillStyle = "#78ff8c";
+  ctx.fillStyle = "#34d399";
   for (const i of BODY_POINTS) {
     if (landmarks[i][2] > VISIBLE) {
       ctx.beginPath();
