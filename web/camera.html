@@ -33,6 +33,16 @@
     .save-row input { width: 90px; background: #222733; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
     .legend-line { font-size: .75rem; color: #9aa3b2; margin: 0; }
     .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
+    .guide-box { width: min(420px, 100%); text-align: left; background: rgba(255,255,255,.04); border: 1px solid #2d3342; border-radius: 14px; padding: 10px 12px; }
+    .guide-box h3 { margin: 0 0 6px; font-size: .95rem; }
+    .guide-box ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .85rem; }
+    .guide-box li { display: flex; gap: 8px; align-items: flex-start; }
+    .guide-box li b { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #4f9dff; color: #0f1115; font-size: .75rem; display: grid; place-items: center; }
+    .splash-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .rep-table tr.jump { cursor: pointer; }
+    .rep-table tr.jump:active { background: #262b36; }
+    .result textarea { width: 100%; box-sizing: border-box; background: #222733; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; }
+    .stage.file video { pointer-events: auto; }
   </style>
 </head>
 <body>
@@ -65,7 +75,11 @@
       <div class="splash" id="splash">
         <p class="splash-title">카메라로 운동 횟수를 세어 드려요</p>
         <p class="splash-text">모든 처리는 폰 안에서만 해요. 영상은 어디에도 올라가지 않아요.</p>
-        <button class="btn primary big" id="btn-camera" type="button">카메라 켜기</button>
+        <div class="guide-box"><h3 id="guide-title">찍는 법</h3><ol id="guide"></ol></div>
+        <div class="splash-buttons">
+          <button class="btn primary big" id="btn-camera" type="button">카메라 켜기</button>
+          <button class="btn big" id="btn-file-splash" type="button">📂 찍어 둔 영상 분석</button>
+        </div>
         <p class="splash-error" id="splash-error" role="alert"></p>
       </div>
     </section>
@@ -81,7 +95,9 @@
         <button class="btn" id="btn-rec" type="button" disabled>● 녹화</button>
         <button class="btn" id="btn-model" type="button" aria-pressed="false" disabled>정확도 우선: 꺼짐</button>
         <button class="btn" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
+        <button class="btn" id="btn-file" type="button">📂 영상 분석</button>
       </div>
+      <input type="file" id="file-input" accept="video/*" hidden>
 
       <dl class="chips">
         <div><dt>관절 각도</dt><dd id="angle">-</dd></div>
@@ -107,6 +123,8 @@
           <li><strong>팔굽혀펴기:</strong> 폰을 바닥에 세워 2~3m 떨어진 곳에 두고, 몸 옆면이 보이게 엎드려요.</li>
           <li><strong>벤치프레스:</strong> 폰을 벤치 옆 1.5~2m에 벤치 높이로 세워서 어깨·팔꿈치·손목·엉덩이가 옆에서 보이게 해요. 인클라인 벤치도 세어요. 무거운 무게는 보조자와 함께 하세요.</li>
           <li><strong>체스트 프레스:</strong> 머신 옆에서 어깨·팔꿈치·손목·엉덩이가 보이게 찍어요. 팔이 몸통과 거의 직각으로 앞으로 나갈 때만 세서, 팔을 내리고 쉬는 동안에는 세지 않아요.</li>
+          <li><strong>찍어 둔 영상 분석:</strong> 갤러리의 운동 영상을 고르면 한 번 끝까지 재생하면서 세고(속도를 제대로 재려고 실제 속도로 재생해요), 끝나면 세트 결과가 나와요. 결과에서 회차를 누르면 영상이 그 장면으로 가요. 저장된 영상은 찍을 때 폰 기울기를 몰라서 몸통 각도는 폰을 똑바로 세웠다고 보고 재요.</li>
+          <li><strong>AI에게 묻기:</strong> 결과 화면 아래에 상황·목표를 적고 Claude나 ChatGPT로 묻기를 누르면, 측정값이 담긴 질문을 복사하고 대화를 열어요.</li>
           <li><strong>녹화:</strong> 뼈대와 횟수가 그려진 화면이 영상으로 저장돼요. 중지하면 다운로드 폴더에 저장되고, 어디에도 올라가지 않아요.</li>
           <li><strong>정확도 우선:</strong> 더 큰 AI 모델(heavy)을 써요. 관절을 조금 더 정확히 잡지만 처리 속도(FPS)가 크게 떨어질 수 있어요. FPS가 10 아래로 내려가면 빠른 동작을 놓칠 수 있으니 꺼 두는 게 나아요. 처음 켤 때는 모델을 내려받느라 시간이 걸려요.</li>
           <li><strong>점수와 결과:</strong> 반복마다 깊이(가동 범위) 40 · 자세 25 · 템포(천천히 내려가기) 20 · 좌우 균형 15로 100점 만점 점수를 매겨요. 정지를 누르면 세트 결과와 고칠 점이 나오고, 무게를 적어 운동 기록에 바로 저장할 수 있어요. 속도·거리는 설정한 키로 환산한 추정치예요.</li>

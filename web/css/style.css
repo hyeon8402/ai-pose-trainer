@@ -206,4 +206,5 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .segmented button { transition: background-color 0.15s, border-color 0.15s; }
-}
+}.stage.file canvas { pointer-events: none; }
+.splash { overflow-y: auto; justify-content: safe center; }

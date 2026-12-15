@@ -45,6 +45,7 @@ const FEEDBACK_KO = {
   "Bring the handles to your chest": "손잡이를 가슴 쪽으로 당겨요",
   "Lower the bar to your chest": "바를 가슴까지 내려요",
   "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
+  Review: "다시 보기 · 결과에서 회차를 누르면 그 장면으로 가요",
 };
 const ko = (text) => FEEDBACK_KO[text] ?? text;
 const DEPTH_KO = { "below parallel": "패럴렐 아래", parallel: "패럴렐", half: "하프", quarter: "쿼터" };
@@ -80,6 +81,11 @@ const el = {
   btnRec: $("btn-rec"),
   btnModel: $("btn-model"),
   btnCameraOff: $("btn-camera-off"),
+  btnFile: $("btn-file"),
+  btnFileSplash: $("btn-file-splash"),
+  fileInput: $("file-input"),
+  guide: $("guide"),
+  guideTitle: $("guide-title"),
   rec: $("rec"),
   halfReps: $("half-reps"),
   formWarnings: $("form-warnings"),
@@ -119,6 +125,9 @@ const app = {
   heavy: loadSetting("heavy-model") === "on", // 정확도 우선 모델을 쓸지
   loopId: null, // requestAnimationFrame id while the camera is on
   lastActive: 0, // seconds: last time someone was seen, or a session/recording ran
+  file: null, // { url, name } while a video from the gallery is on screen
+  reviewing: false, // the file has been analysed: playing it back only draws the skeleton
+  repTimes: [], // video time (s) at the end of each attempt, for jumping to a rep
 };
 
 function loadSetting(key) {
@@ -165,6 +174,19 @@ function setStatus(message) {
   setText(el.status, message);
 }
 
+// ---- 찍는 법 (종목마다) ----------------------------------------------------------
+const GUIDE = {
+  Squat: ["폰을 허리 높이에 고정해요 (거치대·물병에 기대기)", "몸 옆에서, 또는 45° 비스듬히 찍어요", "머리부터 발끝까지 다 나오게 (바벨까지)", "한 세트 2~10회, 20초 안쪽이 좋아요"],
+  "Push-up": ["폰을 바닥에 세워서 2~3m 떨어뜨려요 (눕히지 말고 세워서)", "몸 옆면이 보이게 엎드려요", "머리부터 발끝까지 다 나오게", "한 세트 2~10회"],
+  "Bench press": ["폰을 벤치 옆 1.5~2m, 벤치 높이에 세워요", "어깨·팔꿈치·손목·엉덩이가 옆에서 보이게", "바가 화면 밖으로 나가지 않게", "무거운 무게는 보조자와 함께"],
+  "Chest press": ["폰을 머신 옆에 가슴 높이로 세워요", "어깨·팔꿈치·손목·엉덩이가 옆에서 보이게", "손잡이까지 화면에 들어오게", "한 세트 2~12회"],
+};
+function renderGuide() {
+  if (!el.guide) return;
+  setText(el.guideTitle, `${EXERCISE_KO[app.exerciseName] ?? app.exerciseName} 찍는 법`);
+  el.guide.innerHTML = (GUIDE[app.exerciseName] || []).map((t, i) => `<li><b>${i + 1}</b>${t}</li>`).join("");
+}
+
 // ---- exercise picker ---------------------------------------------------------
 function buildPicker() {
   el.picker.replaceChildren();
@@ -189,6 +211,7 @@ function selectExercise(name) {
   for (const button of el.picker.children) {
     button.setAttribute("aria-checked", String(button.dataset.exercise === name));
   }
+  renderGuide();
 }
 
 // ---- camera ------------------------------------------------------------------
@@ -332,6 +355,125 @@ function stopCamera(message = "") {
   el.splashError.textContent = message;
   el.splashError.classList.toggle("info", Boolean(message));
   setStatus("카메라 꺼짐");
+}
+
+// ---- 찍어 둔 영상 분석 --------------------------------------------------------------
+/**
+ * Analyse a video from the gallery: it plays once at normal speed (so speeds and tempo
+ * stay true) while the counter runs, then the set result opens. Afterwards the video can
+ * be played back with the skeleton, and tapping a rep in the result jumps to it.
+ */
+async function analyseFile(file) {
+  if (!file) return;
+  if (app.stream) stopCamera();
+  if (app.file) closeFile(false);
+  el.splashError.textContent = "";
+  try {
+    if (!app.detector) {
+      setStatus("AI 모델 불러오는 중...");
+      app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full");
+    }
+  } catch (_error) {
+    el.splashError.textContent = "AI 모델을 불러오지 못했어요. 인터넷 연결을 확인해 주세요 (처음 한 번은 필요해요).";
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  app.file = { url, name: file.name };
+  const video = el.video;
+  video.srcObject = null;
+  video.loop = false;
+  video.muted = true;
+  video.controls = false;
+  video.src = url;
+  try {
+    await new Promise((resolve, reject) => {
+      video.addEventListener("loadeddata", resolve, { once: true });
+      video.addEventListener("error", () => reject(video.error), { once: true });
+    });
+  } catch (_error) {
+    closeFile(false);
+    el.splashError.textContent = "이 영상을 열지 못했어요. 폰으로 찍은 MP4 영상으로 다시 골라 주세요.";
+    return;
+  }
+  const { videoWidth: w, videoHeight: h } = video;
+  el.canvas.width = w;
+  el.canvas.height = h;
+  el.stage.style.setProperty("--ratio", `${w} / ${h}`);
+  el.stage.style.setProperty("--ratio-num", String(w / h));
+  el.stage.classList.remove("mirrored");
+  el.stage.classList.add("file");
+  el.splash.hidden = true;
+  el.hud.hidden = false;
+  app.filter.reset();
+  app.lastVideoTime = -1;
+  app.reviewing = false;
+  app.repTimes = [];
+  for (const button of [el.btnFlip, el.btnRec, el.btnCameraOff]) button.disabled = true;
+  el.btnReset.disabled = false;
+  el.btnStart.disabled = false;
+  // count from the first frame: no countdown
+  app.counter.reset();
+  app.sessionStartedAt = file.lastModified && Date.now() - file.lastModified < 6 * 3600e3 ? file.lastModified : Date.now();
+  app.seenCount = 0;
+  app.lastElapsed = 0;
+  app.runStart = nowSeconds();
+  app.running = true;
+  renderControls();
+  setStatus(`영상 분석 중 (${Math.round(video.duration || 0)}초)`);
+  video.addEventListener("ended", onFileEnded, { once: true });
+  video.currentTime = 0;
+  await video.play().catch(() => {});
+  if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
+}
+
+function onFileEnded() {
+  if (!app.file || app.reviewing) return;
+  if (app.running) stopSession();
+  app.reviewing = true;
+  el.video.controls = true;
+  setStatus(app.counter.attempts.length ? "분석 끝" : "반복을 못 찾았어요");
+  if (!app.counter.attempts.length) notify("반복을 찾지 못했어요. 옆에서, 머리부터 발끝까지 찍었는지 확인해 주세요", 6000);
+  renderControls();
+}
+
+/** Back to the start screen (camera off, no file). */
+function closeFile(showSplash = true) {
+  if (!app.file) return;
+  if (app.running) {
+    app.running = false;
+    app.counter.finish(nowSeconds());
+  }
+  el.video.pause();
+  el.video.removeEventListener("ended", onFileEnded);
+  el.video.removeAttribute("src");
+  el.video.controls = false;
+  el.video.load();
+  URL.revokeObjectURL(app.file.url);
+  app.file = null;
+  app.reviewing = false;
+  el.stage.classList.remove("file");
+  if (app.loopId !== null) cancelAnimationFrame(app.loopId);
+  app.loopId = null;
+  ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+  if (showSplash) {
+    el.hud.hidden = true;
+    el.splash.hidden = false;
+    for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel, el.btnCameraOff]) button.disabled = true;
+    setStatus("카메라 꺼짐");
+    renderControls();
+  }
+}
+
+/** Jump the analysed video to rep i (a moment before it starts) and play it. */
+function jumpToRep(i) {
+  const end = app.repTimes[i];
+  const a = app.counter.attempts[i];
+  if (end == null || !app.file) return;
+  const length = (a?.eccentric ?? 0) + (a?.concentric ?? 0) || 2.5;
+  $("result").close();
+  el.video.currentTime = Math.max(0, end - length - 0.5);
+  el.video.play().catch(() => {});
+  el.stage.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /** Show a short message in the status badge, then go back to the normal status. */
@@ -489,9 +631,10 @@ async function toggleModel() {
 }
 
 function renderControls() {
-  el.btnStart.textContent = app.running ? "정지" : "시작";
+  el.btnStart.textContent = app.file ? (app.running ? "분석 멈추기" : "결과 보기") : app.running ? "정지" : "시작";
+  el.btnReset.textContent = app.file ? "영상 닫기" : "초기화";
   el.btnStart.classList.toggle("stop", app.running);
-  el.btnFlip.disabled = app.running;
+  el.btnFlip.disabled = app.running || Boolean(app.file);
   el.btnModel.disabled = app.running || !app.detector;
   for (const button of el.picker.children) button.disabled = app.running;
 }
@@ -665,7 +808,7 @@ function renderRecording() {
 
 // ---- main loop ---------------------------------------------------------------
 function loop() {
-  if (!app.stream) {
+  if (!app.stream && !app.file) {
     app.loopId = null;
     return;
   }
@@ -682,14 +825,14 @@ function loop() {
   const landmarks = app.filter.apply(app.detector.detect(video, nowMs), nowMs / 1000);
   const nowS = nowMs / 1000;
   if (landmarks || app.running || app.rec) app.lastActive = nowS;
-  if (nowS - app.lastActive > IDLE_OFF_SECONDS) {
+  if (!app.file && nowS - app.lastActive > IDLE_OFF_SECONDS) {
     stopCamera("한동안 아무도 안 보여서 카메라를 껐어요.");
     return;
   }
   drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
 
   const now = nowMs / 1000;
-  const up = upInCamera();
+  const up = app.file ? null : upInCamera(); // the phone's tilt now says nothing about a saved video
   app.counter.setUp(up);
   app.up = up;
   let state;
@@ -697,11 +840,12 @@ function loop() {
     state = app.counter.update(landmarks, now);
     if (state.count > app.seenCount) celebrateRep();
     app.seenCount = state.count;
+    while (app.file && app.repTimes.length < app.counter.attempts.length) app.repTimes.push(video.currentTime);
   } else {
     state = {
       count: app.counter.count,
       angle: null,
-      feedback: app.running ? "Get ready..." : "Press Start",
+      feedback: app.reviewing ? "Review" : app.running ? "Get ready..." : "Press Start",
       feedbackOk: true,
       torso: null,
     };
@@ -813,12 +957,12 @@ function showResult() {
     app.exerciseName === "Squat" && a.depth != null ? depthText(a.depth).split(" (")[0] : `${Math.round(a.minAngle)}\u00b0`;
   const rows = c.attempts
     .map((a, i) => a.full
-      ? `<tr><td>${i + 1}</td><td class="${scoreClass(a.score)}">${a.score ?? "-"}</td>
+      ? `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td class="${scoreClass(a.score)}">${a.score ?? "-"}</td>
           <td class="${statusClass(a.parts?.depth.status)}">${depthCell(a)}</td>
           <td class="${statusClass(a.parts?.tempo.status)}">${a.eccentric != null ? `${n1(a.eccentric)}s` : "-"}</td>
           <td>${a.meanVelocity ? n1(a.meanVelocity, 2) : "-"}</td>
           <td class="${statusClass(a.parts?.balance.status)}">${a.asym != null ? `${Math.round(a.asym)}\u00b0` : "-"}</td></tr>`
-      : `<tr><td>${i + 1}</td><td colspan="5" class="r-error">덜 내려감 (안 셈)</td></tr>`)
+      : `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td colspan="5" class="r-error">덜 내려감 (안 셈)</td></tr>`)
     .join("");
   const fixes = s.fixes.length
     ? s.fixes.map((f) => {
@@ -845,18 +989,63 @@ function showResult() {
     ${fixes}
     <h3>반복별</h3>
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
+    ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
     <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
     ${logEx && s.reps ? `<div class="save-row">
       <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${weighted ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
       <button class="btn primary" style="flex:1" type="button" id="save-log">운동 기록에 ${s.reps}회 저장</button></div>` : ""}
+    <h3>AI에게 더 물어보기</h3>
+    <textarea id="ask-situation" rows="2" maxlength="300" placeholder="내 상황·목표 (예: 무릎이 가끔 시큰해요, 3달 안에 100kg 목표)"></textarea>
+    <div class="save-row">
+      <button class="btn" style="flex:1" type="button" data-ask="claude">Claude로 묻기</button>
+      <button class="btn" style="flex:1" type="button" data-ask="chatgpt">ChatGPT로 묻기</button>
+    </div>
+    <p class="legend-line">측정값이 담긴 질문을 복사하고 대화를 열어요. 질문이 안 채워져 있으면 붙여 넣기 하세요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
     <button class="btn" type="button" id="close-result">닫기</button>`;
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0; // start at the score, not at the save button
 }
 
-$("result-body").addEventListener("click", (event) => {
+/** A question for an AI coach with this set's numbers in it (no video, no personal data). */
+function askPrompt(situation) {
+  const c = app.counter;
+  const s = c.summary();
+  const ex = EXERCISE_KO[app.exerciseName] ?? app.exerciseName;
+  const r = (v, d = 0) => (v == null ? "-" : String(Math.round(v * 10 ** d) / 10 ** d));
+  const lines = c.attempts.map((a, i) => a.full
+    ? `${i + 1}회: 점수 ${a.score ?? "-"}, 가장 접힌 각도 ${r(a.minAngle)}°, 가동범위 ${r(a.range)}°${a.depth != null ? `, 앉은 깊이 ${r(a.depth)}°(0=패럴렐, 음수=더 깊음)` : ""}, 몸통 ${r(a.torso)}°, 몸통 흔들림 ${r(a.torsoSway)}°, 내려가는 시간 ${r(a.eccentric, 1)}초, 올라오는 속도 ${r(a.meanVelocity, 2)}m/s, 좌우 차이 ${r(a.asym)}°`
+    : `${i + 1}회: 덜 내려가서 세지 않음 (가장 접힌 각도 ${r(a.minAngle)}°)`);
+  const fixes = s.fixes.map((f) => fixText(f.key, f.value).join(": ")).join(" / ");
+  return [
+    `아래는 내 ${ex} 한 세트를 폰 카메라(MediaPipe 자세 인식)로 잰 값이야. 관절 각도로 추정한 참고값이라 오차가 있을 수 있어.`,
+    `- ${s.reps}회 완료${s.halfReps ? `, 덜 내려간 ${s.halfReps}회` : ""}, 평균 점수 ${r(s.avgScore)}/100 (깊이40·자세25·템포20·좌우균형15)`,
+    `- 속도 저하 ${r(s.velocityLoss)}%`,
+    ...lines.map((l) => `- ${l}`),
+    fixes ? `- 앱이 고르라고 한 점: ${fixes}` : "",
+    situation ? `내 상황·목표: ${situation}` : "",
+    "이 값으로 내 자세에서 가장 먼저 고칠 점 2~3가지와, 다음 세트에서 해 볼 구체적인 방법을 알려 줘. 통증이 있으면 멈추고 전문가에게 확인하라는 점도 알려 줘.",
+  ].filter(Boolean).join("\n");
+}
+
+$("result-body").addEventListener("click", async (event) => {
   if (event.target.id === "close-result") $("result").close();
+  const row = event.target.closest("[data-rep]");
+  if (row) return jumpToRep(Number(row.dataset.rep));
+  const ask = event.target.closest("[data-ask]");
+  if (ask) {
+    const text = askPrompt($("ask-situation").value.trim());
+    // open the tab first (still inside the tap), then copy
+    const url = ask.dataset.ask === "claude" ? `https://claude.ai/new?q=${encodeURIComponent(text)}` : `https://chatgpt.com/?q=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener");
+    try {
+      await navigator.clipboard.writeText(text);
+      ask.textContent = "질문 복사됨 ✓";
+    } catch (_error) {
+      ask.textContent = "열었어요";
+    }
+    return;
+  }
   if (event.target.id === "save-log") {
     const s = app.counter.summary();
     const kgValue = $("save-kg").value;
@@ -887,8 +1076,26 @@ $("result-body").addEventListener("click", (event) => {
 // ---- wiring ------------------------------------------------------------------
 buildPicker();
 el.btnCamera.addEventListener("click", enableCamera);
-el.btnStart.addEventListener("click", () => (app.running ? stopSession() : startSession()));
-el.btnReset.addEventListener("click", resetSession);
+el.btnStart.addEventListener("click", () => {
+  if (app.file) {
+    if (app.running) {
+      el.video.pause();
+      return onFileEnded();
+    }
+    if (app.counter.attempts.length) return showResult();
+    return;
+  }
+  app.running ? stopSession() : startSession();
+});
+el.btnReset.addEventListener("click", () => (app.file ? closeFile() : resetSession()));
+el.btnFile.addEventListener("click", () => el.fileInput.click());
+el.btnFileSplash.addEventListener("click", () => el.fileInput.click());
+el.fileInput.addEventListener("change", () => {
+  const f = el.fileInput.files[0];
+  el.fileInput.value = "";
+  analyseFile(f);
+});
+renderGuide();
 el.btnFlip.addEventListener("click", flipCamera);
 el.btnModel.addEventListener("click", toggleModel);
 renderModel();
@@ -896,7 +1103,14 @@ el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startReco
 el.btnCameraOff.addEventListener("click", () => stopCamera());
 // 탭을 닫거나 다른 앱으로 가면 카메라를 꺼요 (녹화 중이면 거기까지 저장해요).
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") stopCamera("다른 화면으로 가서 카메라를 껐어요.");
+  if (app.file && document.visibilityState === "visible" && app.running) el.video.play().catch(() => {});
+  if (document.visibilityState !== "hidden") return;
+  if (app.file) {
+    el.video.pause();
+    if (app.running) notify("다른 화면으로 가서 잠깐 멈췄어요. 돌아오면 이어서 분석해요", 6000);
+    return;
+  }
+  stopCamera("다른 화면으로 가서 카메라를 껐어요.");
 });
 el.btnSound.addEventListener("click", () => {
   app.muted = !app.muted;
