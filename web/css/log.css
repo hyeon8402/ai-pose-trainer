@@ -1434,3 +1434,25 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 /* custom exercise form in the tall sheet: don't stretch the 추가 button over the empty space */
 .sheet.tall .sheet-inner:has(.form-top) { grid-template-rows: none; align-content: start; }
 .sheet-inner:has(.form-top) .big-start { min-height: 52px; height: auto; }
+
+/* ---- set rows without the 이전 column (last time's numbers are the grey placeholders) ---- */
+.set-row { grid-template-columns: 38px 1fr 1fr 56px 42px; }
+.set-row.time { grid-template-columns: 38px 2fr 56px 42px; }
+.set-row input::placeholder { color: #5d6676; }
+.set-type { position: relative; }
+.set-type.is-pr { box-shadow: 0 0 0 2px #fbbf24 inset; }
+.set-type.is-pr::after { content: "🏆"; position: absolute; top: -8px; right: -8px; font-size: 0.7rem; }
+.set-type .cam-dot { position: absolute; bottom: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
+
+/* ---- swipe a set: → add, ← delete ---- */
+.swipe-wrap { position: relative; border-radius: 12px; overflow: hidden; }
+.swipe-wrap > .set-row { position: relative; z-index: 1; background: #131720; transition: transform 0.18s ease; touch-action: pan-y; }
+.swipe-wrap > .set-row.swiping { transition: none; }
+.swipe-hint { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 14px; font-size: 0.85rem; font-weight: 800; opacity: 0; border-radius: 12px; }
+.swipe-hint.add { justify-content: flex-start; background: rgba(52, 211, 153, 0.14); color: #34d399; }
+.swipe-hint.del { justify-content: flex-end; background: rgba(248, 113, 113, 0.14); color: #f87171; }
+.swipe-wrap.dir-add .swipe-hint.add, .swipe-wrap.dir-del .swipe-hint.del { opacity: 1; }
+.swipe-wrap.go-add .swipe-hint.add { background: #34d399; color: #062016; }
+.swipe-wrap.go-del .swipe-hint.del { background: #f87171; color: #2a0909; }
+.swipe-tip { margin: 2px 0 0; font-size: 0.72rem; color: #5d6676; text-align: center; }
+.toast { cursor: pointer; }

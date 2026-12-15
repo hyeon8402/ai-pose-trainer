@@ -122,6 +122,7 @@ function persist(now = false) {
 let toastTimer = null;
 function toast(message, ms = 2500) {
   const el = $("toast");
+  state.undoSet = null; // only the toast right after a deleted set can undo it
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toastTimer);
@@ -588,15 +589,14 @@ function renderExerciseCard(w, entry, ei, prs, bare = false) {
     : "";
   const timeRow = kind === "time";
   const header = timeRow
-    ? `<div class="set-row time header"><span>세트</span><span>이전</span><span>초</span><span>RIR</span><span>✓</span></div>`
-    : `<div class="set-row header"><span>세트</span><span>이전</span><span>${kind === "reps" ? "+kg" : "kg"}</span><span>회</span><span>RIR</span><span>✓</span></div>`;
+    ? `<div class="set-row time header"><span>세트</span><span>초</span><span>RIR</span><span>✓</span></div>`
+    : `<div class="set-row header"><span>세트</span><span>${kind === "reps" ? "+kg" : "kg"}</span><span>회</span><span>RIR</span><span>✓</span></div>`;
   let number = 0;
   const rows = entry.sets
     .map((s, si) => {
       if (s.type !== "warmup") number += 1;
       const label = TYPE_LABEL[s.type] ?? number;
       const p = prev[si];
-      const prevText = p ? setText(p, kind).replace(" × ", "×") : "";
       const rir = `<select data-field="rir" aria-label="남은 횟수(RIR)">${["", 0, 1, 2, 3, 4, 5]
         .map((v) => `<option value="${v}" ${String(s.rir ?? "") === String(v) ? "selected" : ""}>${v === "" ? "-" : v === 5 ? "5+" : v}</option>`)
         .join("")}</select>`;
@@ -605,15 +605,16 @@ function renderExerciseCard(w, entry, ei, prs, bare = false) {
         ? `<input data-field="sec" type="number" inputmode="numeric" min="0" placeholder="${p?.sec ?? "초"}" value="${s.sec ?? ""}">`
         : `<input data-field="kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${p?.kg ?? (kind === "reps" ? "0" : "kg")}" value="${kgText(s.kg)}">
            <input data-field="reps" type="number" inputmode="numeric" min="0" placeholder="${p?.reps ?? "회"}" value="${s.reps ?? ""}">`;
-      return `<div class="set-row${timeRow ? " time" : ""}${s.done ? " done" : ""}" data-ei="${ei}" data-si="${si}">
-        <button class="set-type ${s.type}" type="button" data-action="cycle-type" aria-label="세트 종류: ${TYPE_NAME[s.type]}">${label}</button>
-        <span class="prev">${isPr ? '<span class="pr">🏆 PR</span>' : s.cam?.score != null ? `<span class="cam">📷 ${s.cam.score}점</span>` : esc(prevText)}</span>
+      return `<div class="swipe-wrap"><span class="swipe-hint add">＋ 세트 추가</span><span class="swipe-hint del">세트 삭제 −</span><div class="set-row${timeRow ? " time" : ""}${s.done ? " done" : ""}" data-ei="${ei}" data-si="${si}">
+        <button class="set-type ${s.type}${isPr ? " is-pr" : ""}" type="button" data-action="cycle-type" aria-label="세트 종류: ${TYPE_NAME[s.type]}${isPr ? " · 개인 기록" : ""}"
+          ${s.cam?.score != null ? `title="카메라 점수 ${s.cam.score}점"` : ""}>${label}${s.cam?.score != null ? '<i class="cam-dot"></i>' : ""}</button>
         ${inputs}${rir}
         <button class="check" type="button" data-action="toggle-done" aria-label="세트 완료" aria-pressed="${s.done}">✓</button>
-      </div>`;
+      </div></div>`;
     })
     .join("");
-  if (bare) return `<div class="sets focus-sets" data-ei="${ei}">${header}${rows}</div>`;
+  const hint = entry.sets.length ? '<p class="swipe-tip">세트를 → 밀면 추가, ← 밀면 삭제</p>' : "";
+  if (bare) return `<div class="sets focus-sets" data-ei="${ei}">${header}${rows}${hint}</div>`;
   return `
   <section class="card" data-ei="${ei}">
     <div class="ex-head">
@@ -2503,7 +2504,7 @@ view.addEventListener("change", (event) => {
 // swipe left/right on the focus screen to move between exercises
 let touch = null;
 view.addEventListener("touchstart", (event) => {
-  touch = state.focus !== null && !event.target.closest("input, select, textarea, .dashes") ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+  touch = state.focus !== null && !event.target.closest("input, select, textarea, .dashes, .swipe-wrap") ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
 }, { passive: true });
 view.addEventListener("touchend", (event) => {
   if (!touch || state.focus === null || state.tab !== "workout") return;
@@ -2518,6 +2519,89 @@ view.addEventListener("touchend", (event) => {
   render();
   window.scrollTo(0, 0);
 }, { passive: true });
+
+// ---- swipe a set row: → adds a set below it (copy), ← deletes it ----------------
+const SWIPE_AT = 80; // px
+let rowSwipe = null;
+let swipeClickBlock = 0;
+view.addEventListener("click", (event) => {
+  if (Date.now() < swipeClickBlock) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+}, { capture: true });
+// tap the toast after deleting a set to put it back
+$("toast").addEventListener("click", () => {
+  const u = state.undoSet;
+  if (!u) return;
+  state.undoSet = null;
+  u.entry.sets.splice(Math.min(u.si, u.entry.sets.length), 0, u.set);
+  persist(true);
+  render();
+  toast("되돌렸어요");
+});
+view.addEventListener("touchstart", (event) => {
+  const row = event.target.closest(".swipe-wrap .set-row");
+  rowSwipe = row ? { row, x: event.touches[0].clientX, y: event.touches[0].clientY, dx: 0, on: false, dead: false } : null;
+}, { passive: true });
+view.addEventListener("touchmove", (event) => {
+  const g = rowSwipe;
+  if (!g || g.dead) return;
+  const dx = event.touches[0].clientX - g.x;
+  const dy = event.touches[0].clientY - g.y;
+  if (!g.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (g.dead = true); // scrolling
+    if (Math.abs(dx) < 12) return;
+    g.on = true;
+    g.row.classList.add("swiping");
+    document.activeElement?.blur?.();
+  }
+  event.preventDefault();
+  g.dx = Math.max(-140, Math.min(140, dx));
+  g.row.style.transform = `translateX(${g.dx}px)`;
+  const wrap = g.row.parentElement;
+  wrap.classList.toggle("go-add", g.dx >= SWIPE_AT);
+  wrap.classList.toggle("go-del", g.dx <= -SWIPE_AT);
+  wrap.classList.toggle("dir-add", g.dx > 0);
+  wrap.classList.toggle("dir-del", g.dx < 0);
+}, { passive: false });
+view.addEventListener("touchend", () => {
+  const g = rowSwipe;
+  rowSwipe = null;
+  if (!g || !g.on) return;
+  g.row.classList.remove("swiping");
+  g.row.style.transform = "";
+  const wrap = g.row.parentElement;
+  wrap.classList.remove("go-add", "go-del", "dir-add", "dir-del");
+  // a swipe is not a tap: ignore a click that follows right away (✓ or a box under the finger)
+  swipeClickBlock = Date.now() + 400;
+  if (Math.abs(g.dx) < SWIPE_AT) return;
+  const w = cur();
+  const entry = w?.exercises[Number(g.row.dataset.ei)];
+  const si = Number(g.row.dataset.si);
+  if (!entry || !entry.sets[si]) return;
+  if (g.dx > 0) {
+    const from = entry.sets[si];
+    readRow(g.row, from);
+    entry.sets.splice(si + 1, 0, normalizeSet({ ...from, done: false, doneAt: undefined, cam: undefined, type: from.type === "warmup" ? "normal" : from.type }));
+    navigator.vibrate?.(15);
+    toast(`${si + 2}번째에 세트를 추가했어요`);
+  } else {
+    const removed = entry.sets.splice(si, 1)[0];
+    navigator.vibrate?.(25);
+    toast(`${si + 1}번째 세트를 지웠어요 · 여기를 누르면 되돌려요`, 4500);
+    state.undoSet = { entry, si, set: removed };
+  }
+  persist(true);
+  render();
+});
+view.addEventListener("touchcancel", () => {
+  if (rowSwipe?.on) {
+    rowSwipe.row.style.transform = "";
+    rowSwipe.row.classList.remove("swiping");
+  }
+  rowSwipe = null;
+});
 
 // save right away when leaving the page
 document.addEventListener("visibilitychange", () => {
