@@ -1,10 +1,10 @@
 /**
- * Muscle regions traced over img/body.jpg (front and back figures side by side in an
- * 897 x 1000 picture made by the app's author with Gemini). Each entry is a polygon for
+ * Muscle regions traced over img/body.webp (front and back figures side by side in an
+ * 897 x 1000 picture with a transparent background, made by the app's author with Gemini). Each entry is a polygon for
  * the figure's right side (viewer's left); it is mirrored around the figure's centre line
  * unless `single` is set. Coordinates are in picture pixels.
  */
-export const PHOTO = { src: "img/body.jpg", width: 897, height: 1000, front: 224, back: 672 };
+export const PHOTO = { src: "img/body.webp", width: 897, height: 1000, front: 224, back: 672 };
 
 const P = (s) => s.trim().split(/\s+/).map((pair) => pair.split(",").map(Number));
 

@@ -41,8 +41,10 @@ function photoSvg(fatigue) {
     })
     .join("");
   return `<svg class="body-map photo" viewBox="0 0 ${PHOTO.width} ${PHOTO.height + 40}" role="img" aria-label="근육 피로도 지도">
+  <defs><mask id="body-silhouette" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="${PHOTO.width}" height="${PHOTO.height}">
+    <image href="${PHOTO.src}" width="${PHOTO.width}" height="${PHOTO.height}"/></mask></defs>
   <image href="${PHOTO.src}" width="${PHOTO.width}" height="${PHOTO.height}"/>
-  <g class="muscles">${shapes}</g>
+  <g class="muscles" mask="url(#body-silhouette)">${shapes}</g>
   <text x="${PHOTO.front}" y="${PHOTO.height + 32}" text-anchor="middle">앞</text><text x="${PHOTO.back}" y="${PHOTO.height + 32}" text-anchor="middle">뒤</text>
 </svg>`;
 }
