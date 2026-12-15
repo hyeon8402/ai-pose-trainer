@@ -23,14 +23,14 @@ import {
 } from "./calc.js";
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
+import { askToKeep, backupMedia, backupText, dayPart, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const sheet = $("sheet");
 const sheetBody = $("sheet-body");
 
-const TITLES = { workout: "운동", history: "기록", stats: "통계", exercise: "종목별 기록" };
+const TITLES = { workout: "홈", history: "기록", stats: "통계", exercise: "종목별 기록" };
 const SET_TYPES = ["normal", "warmup", "drop", "failure"];
 const TYPE_LABEL = { warmup: "W", drop: "D", failure: "F" };
 const TYPE_NAME = { normal: "일반", warmup: "워밍업", drop: "드롭", failure: "실패" };
@@ -46,6 +46,8 @@ const state = {
   pickMuscle: "전체",
   pickEq: "전체",
   pickSelected: [], // exercises ticked in the picker, in tap order
+  pickTarget: "workout", // where picked exercises go: "workout" or "routine"
+  routineDraft: null, // { id|null, name, exIds } while editing a routine
   managePart: "전체",
   pickedMuscle: null,
   st: { unit: "week", metric: "volume", group: "전체", periods: 6, radar: 7, fatigueAt: 0 },
@@ -136,55 +138,135 @@ function render() {
 }
 
 // ---- workout tab ----------------------------------------------------------------
+/** Title like "12월 15일, 저녁 운동" (or the routine's name). */
+const workoutTitle = (w) => {
+  const d = new Date(w.start);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일, ${w.title ? esc(w.title) : `${dayPart(w.start)} 운동`}`;
+};
+
+/** Muscles this workout trains: primary red, helpers yellow (drawn on the body map). */
+function targetMap(w) {
+  const map = {};
+  for (const entry of w.exercises) {
+    const e = exOf(entry.exId);
+    if (!e) continue;
+    e.secondary.forEach((m) => (map[m] = { percent: Math.max(map[m]?.percent ?? 0, 45) }));
+    e.primary.forEach((m) => (map[m] = { percent: 95 }));
+  }
+  return map;
+}
+
 function renderWorkout() {
   const w = active();
-  if (!w) return renderNoWorkout();
+  if (!w) return renderHome();
   const sum = workoutSummary(w, exList());
   const prs = personalRecords(state.data.workouts, w);
+  const started = new Date(w.start).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
   return `
-  <section class="card">
+  <section class="card workout-head">
     <div class="row between">
-      <div><h2>${dateText(w.start)} 운동</h2><span class="muted small-text">시작 ${new Date(w.start).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}</span></div>
+      <div><h2>${workoutTitle(w)}</h2><span class="muted small-text">시작 ${started}</span></div>
       <b class="rest-time" id="elapsed">0:00</b>
     </div>
+    <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
+    ${w.exercises.length ? `<div class="fatigue-legend"><span><i style="background:${fatigueColor(95)}"></i>주 근육</span><span><i style="background:${fatigueColor(45)}"></i>보조 근육</span></div>
     <div class="stat-grid">
       <div class="stat"><b>${sum.sets}</b><span>완료 세트</span></div>
       <div class="stat"><b>${fmt(sum.volume, 0)}</b><span>볼륨 (kg)</span></div>
       <div class="stat"><b>${w.exercises.length}</b><span>종목</span></div>
-    </div>
+    </div>` : `<p class="muted small-text" style="text-align:center">아래 '운동 추가'로 오늘 할 운동을 골라 보세요.</p>`}
   </section>
   ${w.exercises.map((entry, ei) => renderExerciseCard(w, entry, ei, prs)).join("")}
-  <button class="btn block" type="button" data-action="pick">+ 종목 추가</button>
   <div class="row">
     <button class="btn grow danger" type="button" data-action="cancel-workout">운동 취소</button>
     <button class="btn primary grow" type="button" data-action="finish">운동 완료</button>
   </div>
-  <p class="legend">세트 번호를 누르면 종류가 바뀌어요: 일반 → <b style="color:var(--warn)">W</b> 워밍업 → <b style="color:#c49bff">D</b> 드롭 → <b style="color:var(--bad)">F</b> 실패. 워밍업은 통계와 피로도에서 빠져요. RIR은 "몇 개 더 할 수 있었나"예요.</p>`;
+  ${w.exercises.length ? `<p class="legend">세트 번호를 누르면 종류가 바뀌어요: 일반 → <b style="color:var(--warn)">W</b> 워밍업 → <b style="color:#c49bff">D</b> 드롭 → <b style="color:var(--bad)">F</b> 실패. 워밍업은 통계와 피로도에서 빠져요. RIR은 "몇 개 더 할 수 있었나"예요.</p>` : ""}
+  <div class="bottom-action"><button class="btn add-ex" type="button" data-action="pick">＋ 운동 추가</button></div>`;
 }
 
-function renderNoWorkout() {
+function renderHome() {
   const fatigue = muscleFatigue(state.data.workouts, Date.now(), exList());
   const tired = Object.entries(fatigue)
     .filter(([, f]) => f.percent >= FATIGUE.recoveredBelow)
     .sort((a, b) => b[1].percent - a[1].percent);
-  const fresh = Object.entries(fatigue)
-    .filter(([, f]) => f.percent < FATIGUE.recoveredBelow)
-    .map(([m]) => MUSCLES[m].name);
   const last = [...state.data.workouts].filter((w) => w.end).sort((a, b) => b.start - a.start)[0];
+  const routines = [...(state.data.routines || [])].sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
   return `
-  <section class="card">
-    <h2>오늘 운동</h2>
-    <button class="btn primary big-start" type="button" data-action="start">운동 시작</button>
-  </section>
+  <div class="quick-tiles">
+    <a class="tile" href="camera.html"><span>📷</span>카메라 세기</a>
+    <button class="tile" type="button" data-goto="stats"><span>🔥</span>피로도</button>
+    <button class="tile" type="button" data-goto="history"><span>📅</span>지난 기록</button>
+  </div>
+  <h2 class="section-title">내 루틴</h2>
+  ${routines.length
+    ? routines.map((r) => `
+      <section class="card routine">
+        <div class="row between">
+          <div class="grow"><h3>${esc(r.name)}</h3>
+            <span class="muted small-text">${r.exIds.map((id) => esc(exName(id))).slice(0, 4).join(" · ")}${r.exIds.length > 4 ? ` 외 ${r.exIds.length - 4}개` : ""}</span>
+            ${r.lastUsed ? `<span class="muted small-text"> · 최근 ${dateText(r.lastUsed)}</span>` : ""}</div>
+          <button class="btn small" type="button" data-routine-edit="${esc(r.id)}" aria-label="루틴 수정">⋯</button>
+        </div>
+        <button class="btn primary" type="button" data-routine-start="${esc(r.id)}">이 루틴으로 시작</button>
+      </section>`).join("")
+    : `<section class="card empty">아직 루틴이 없어요.<br>아래 '＋ 추가'로 자주 하는 운동 묶음을 만들어 두세요.</section>`}
   ${state.data.workouts.length ? `
   <section class="card">
-    <h3>몸 상태</h3>
+    <div class="row between"><h3>몸 상태</h3><button class="btn small" type="button" data-goto="stats">피로도 지도</button></div>
     ${tired.length ? `<div class="chips-line">${tired.map(([m, f]) => `<span class="chip" style="background:${fatigueColor(f.percent)};color:#14100a">${MUSCLES[m].name} ${Math.round(f.percent)}%</span>`).join("")}</div><span class="muted small-text">아직 회복 중인 부위예요</span>` : `<span class="muted small-text">모든 부위가 회복됐어요</span>`}
-    ${fresh.length && fresh.length < Object.keys(MUSCLES).length ? `<div class="chips-line">${fresh.map((n) => `<span class="chip good">${n}</span>`).join("")}</div><span class="muted small-text">회복된 부위예요</span>` : ""}
-    <button class="btn small" type="button" data-goto="stats">피로도 지도 보기</button>
   </section>` : ""}
-  ${last ? `<section class="card"><h3>지난 운동</h3>${workoutCardBody(last)}</section>` : `
-  <section class="card empty">아직 기록이 없어요.<br>운동 시작을 누르고 종목을 추가해 보세요.</section>`}`;
+  ${last ? `<section class="card"><h3>지난 운동</h3>${workoutCardBody(last)}</section>` : ""}
+  <div class="bottom-action two">
+    <button class="btn free" type="button" data-action="start">⚡ 자유운동</button>
+    <button class="btn add-routine" type="button" data-action="new-routine">＋ 추가</button>
+  </div>`;
+}
+
+// ---- routines -----------------------------------------------------------------
+function openRoutineEditor(id) {
+  if (id !== undefined) {
+    const r = id ? state.data.routines.find((x) => x.id === id) : null;
+    state.routineDraft = r ? { id: r.id, name: r.name, exIds: [...r.exIds] } : { id: null, name: "", exIds: [] };
+  }
+  const d = state.routineDraft;
+  openSheet(`
+    <div class="row between"><h2>${d.id ? "루틴 수정" : "새 루틴"}</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
+    <input type="text" id="routine-name" placeholder="루틴 이름 (예: 가슴·삼두 날)" maxlength="30" value="${esc(d.name)}">
+    <div class="routine-list">${d.exIds.length
+      ? d.exIds.map((exId, i) => `<div class="routine-item">${thumb(exOf(exId))}<span class="grow">${i + 1}. ${esc(exName(exId))}</span>
+          <button class="btn small" type="button" data-rmove="${i}:-1" ${i === 0 ? "disabled" : ""} aria-label="위로">↑</button>
+          <button class="btn small" type="button" data-rmove="${i}:1" ${i === d.exIds.length - 1 ? "disabled" : ""} aria-label="아래로">↓</button>
+          <button class="btn small danger" type="button" data-rremove="${i}" aria-label="빼기">✕</button></div>`).join("")
+      : `<p class="muted small-text">아직 담은 운동이 없어요.</p>`}</div>
+    <button class="btn" type="button" data-sheet="routine-pick">＋ 운동 추가</button>
+    <button class="btn primary" type="button" data-sheet="routine-save">저장</button>
+    ${d.id ? `<button class="btn small danger" type="button" data-sheet="routine-delete">루틴 삭제</button>` : ""}`);
+}
+
+function saveRoutine() {
+  const d = state.routineDraft;
+  d.name = $("routine-name").value.trim();
+  if (!d.name) return toast("루틴 이름을 입력해 주세요");
+  if (!d.exIds.length) return toast("운동을 하나 이상 담아 주세요");
+  state.data.routines = state.data.routines || [];
+  const existing = state.data.routines.find((r) => r.id === d.id);
+  if (existing) Object.assign(existing, { name: d.name, exIds: d.exIds });
+  else state.data.routines.push({ id: newId(), name: d.name, exIds: d.exIds });
+  persist(true);
+  closeSheet();
+  render();
+  toast("루틴을 저장했어요");
+}
+
+function startRoutine(id) {
+  const r = state.data.routines.find((x) => x.id === id);
+  if (!r || active()) return;
+  r.lastUsed = Date.now();
+  state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", title: r.name, exercises: [] });
+  r.exIds.forEach((exId) => addExercise(exId, false));
+  persist(true);
+  render();
 }
 
 function renderExerciseCard(w, entry, ei, prs) {
@@ -243,7 +325,7 @@ function startWorkout() {
   state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", exercises: [] });
   persist(true);
   render();
-  openPicker();
+  window.scrollTo(0, 0);
 }
 
 function addExercise(exId, finish = true) {
@@ -294,6 +376,8 @@ function onWorkoutClick(target) {
   switch (action) {
     case "start":
       return startWorkout();
+    case "new-routine":
+      return openRoutineEditor(null);
     case "pick":
       return openPicker();
     case "finish":
@@ -468,7 +552,8 @@ sheet.addEventListener("click", (event) => {
   if (event.target === sheet) closeSheet(); // tap outside
 });
 
-function openPicker() {
+function openPicker(target = "workout") {
+  state.pickTarget = target;
   state.pickSelected = [];
   openSheet(`
     <div class="picker-top">
@@ -563,7 +648,7 @@ function renderPickAdd() {
   if (!btn) return;
   const n = state.pickSelected.length;
   btn.hidden = n === 0;
-  btn.textContent = active() ? `${n}개 운동 추가` : `${n}개로 운동 시작`;
+  btn.textContent = state.pickTarget === "routine" ? `루틴에 ${n}개 담기` : active() ? `${n}개 운동 추가` : `${n}개로 운동 시작`;
 }
 
 function togglePick(id) {
@@ -574,6 +659,11 @@ function togglePick(id) {
 }
 
 function addSelected() {
+  if (state.pickTarget === "routine") {
+    for (const id of state.pickSelected) if (!state.routineDraft.exIds.includes(id)) state.routineDraft.exIds.push(id);
+    state.pickSelected = [];
+    return openRoutineEditor();
+  }
   if (!active()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", exercises: [] });
   const ids = [...state.pickSelected];
   state.pickSelected = [];
@@ -870,6 +960,20 @@ function showExercise(id) {
 }
 
 sheetBody.addEventListener("click", (event) => {
+  const mv = event.target.closest("[data-rmove]");
+  if (mv) {
+    const [i, dir] = mv.dataset.rmove.split(":").map(Number);
+    const list = state.routineDraft.exIds;
+    [list[i], list[i + dir]] = [list[i + dir], list[i]];
+    state.routineDraft.name = $("routine-name").value;
+    return openRoutineEditor();
+  }
+  const rm = event.target.closest("[data-rremove]");
+  if (rm) {
+    state.routineDraft.exIds.splice(Number(rm.dataset.rremove), 1);
+    state.routineDraft.name = $("routine-name").value;
+    return openRoutineEditor();
+  }
   const fav = event.target.closest("[data-fav]");
   if (fav) {
     const id = fav.dataset.fav;
@@ -917,7 +1021,7 @@ sheetBody.addEventListener("click", (event) => {
   const s = event.target.closest("[data-sheet]");
   if (!s) return;
   const actions = {
-    close: closeSheet,
+    close: () => (state.pickTarget === "routine" && $("pick-list") ? openRoutineEditor() : closeSheet()),
     picker: openPicker,
     manage: openManage,
     new: () => openExerciseForm(null, "manage"),
@@ -928,6 +1032,19 @@ sheetBody.addEventListener("click", (event) => {
     restore: restoreDefault,
     "delete-exercise": deleteExercise,
     "add-selected": addSelected,
+    "routine-pick": () => {
+      state.routineDraft.name = $("routine-name").value;
+      openPicker("routine");
+    },
+    "routine-save": saveRoutine,
+    "routine-delete": () => {
+      const d = state.routineDraft;
+      if (!confirm(`'${d.name}' 루틴을 지울까요? 운동 기록은 그대로예요.`)) return;
+      state.data.routines = state.data.routines.filter((r) => r.id !== d.id);
+      persist(true);
+      closeSheet();
+      render();
+    },
     "new-folder": () => openFolder(null),
     "save-folder": saveFolder,
     "delete-folder": deleteFolder,
@@ -1546,6 +1663,10 @@ view.addEventListener("click", (event) => {
   const t = event.target;
   const go = t.closest("[data-goto]");
   if (go) return setTab(go.dataset.goto);
+  const rs = t.closest("[data-routine-start]");
+  if (rs) return startRoutine(rs.dataset.routineStart);
+  const re = t.closest("[data-routine-edit]");
+  if (re) return openRoutineEditor(re.dataset.routineEdit);
   const show = t.closest("[data-show]");
   if (show) return showExercise(show.dataset.show);
   const action = t.closest("[data-action]");

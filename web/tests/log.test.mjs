@@ -18,7 +18,7 @@ import {
   workoutSummary,
 } from "../js/log/calc.js";
 import { EXERCISES, MUSCLES, exerciseList, findExercise } from "../js/log/catalog.js";
-import { addCameraSet, backupMedia, emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
+import { addCameraSet, dayPart, backupMedia, emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
 
 const H = 3600 * 1000;
 const set = (kg, reps, extra = {}) => ({ kg, reps, sec: null, type: "normal", rir: null, done: true, ...extra });
@@ -224,4 +224,18 @@ test("a camera set lands in today's workout and keeps its score", () => {
   // survives saving and loading
   const back = normalize(JSON.parse(JSON.stringify(data)));
   assert.equal(back.workouts[0].exercises[0].sets[0].cam.score, 86);
+});
+
+test("routines and workout titles are kept; day parts", () => {
+  const data = normalize({
+    routines: [{ id: "r1", name: "가슴 날", exIds: ["bench", "pec-deck"], lastUsed: 5 }, { name: "no id" }],
+    workouts: [{ id: "w", start: 1, end: 2, title: "가슴 날", exercises: [] }],
+  });
+  assert.deepEqual(data.routines, [{ id: "r1", name: "가슴 날", exIds: ["bench", "pec-deck"], lastUsed: 5 }]);
+  assert.equal(data.workouts[0].title, "가슴 날");
+  const merged = restoreBackup(backupText(normalize({ routines: [{ id: "r2", name: "하체", exIds: ["squat"] }] })), data);
+  assert.deepEqual(merged.routines.map((r) => r.name), ["가슴 날", "하체"]);
+  assert.equal(dayPart(new Date(2026, 11, 15, 19).getTime()), "저녁");
+  assert.equal(dayPart(new Date(2026, 11, 15, 7).getTime()), "아침");
+  assert.equal(dayPart(new Date(2026, 11, 15, 2).getTime()), "새벽");
 });

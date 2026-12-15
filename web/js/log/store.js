@@ -18,6 +18,7 @@ export function emptyData() {
     hiddenExercises: [], // ids hidden from the exercise picker
     folders: [], // [{ id, name, exIds }] e.g. one per gym, holding what can be done there
     favorites: [], // exercise ids marked ♥ in the picker
+    routines: [], // [{ id, name, exIds, lastUsed }] saved lists of exercises to start from
     settings: { restSeconds: 90, sound: true },
   };
 }
@@ -34,6 +35,7 @@ export function normalize(raw) {
       start: w.start,
       end: typeof w.end === "number" ? w.end : null,
       note: typeof w.note === "string" ? w.note : "",
+      ...(typeof w.title === "string" && w.title ? { title: w.title } : {}),
       exercises: (Array.isArray(w.exercises) ? w.exercises : []).map((e) => ({
         exId: String(e.exId),
         sets: (Array.isArray(e.sets) ? e.sets : []).map(normalizeSet),
@@ -48,6 +50,14 @@ export function normalize(raw) {
       : {};
   data.hiddenExercises = Array.isArray(raw.hiddenExercises) ? raw.hiddenExercises.map(String) : [];
   data.favorites = Array.isArray(raw.favorites) ? [...new Set(raw.favorites.map(String))] : [];
+  data.routines = (Array.isArray(raw.routines) ? raw.routines : [])
+    .filter((r) => r && r.id && typeof r.name === "string")
+    .map((r) => ({
+      id: String(r.id),
+      name: r.name,
+      exIds: Array.isArray(r.exIds) ? r.exIds.map(String) : [],
+      ...(typeof r.lastUsed === "number" ? { lastUsed: r.lastUsed } : {}),
+    }));
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
     .map((f) => ({ id: String(f.id), name: f.name, exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
@@ -182,9 +192,21 @@ export function restoreBackup(text, current, { merge = true } = {}) {
     exerciseEdits: { ...incoming.exerciseEdits, ...current.exerciseEdits },
     hiddenExercises: [...new Set([...current.hiddenExercises, ...incoming.hiddenExercises])],
     favorites: [...new Set([...current.favorites, ...incoming.favorites])],
+    routines: [...current.routines, ...incoming.routines.filter((r) => !current.routines.some((c) => c.id === r.id))],
     folders: [
       ...current.folders,
       ...incoming.folders.filter((f) => !current.folders.some((c) => c.id === f.id)),
     ],
   };
+}
+
+/** Part of the day for a workout title, e.g. "저녁". */
+export function dayPart(ms) {
+  const h = new Date(ms).getHours();
+  if (h < 5) return "새벽";
+  if (h < 11) return "아침";
+  if (h < 14) return "점심";
+  if (h < 17) return "오후";
+  if (h < 21) return "저녁";
+  return "밤";
 }

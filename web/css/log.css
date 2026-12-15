@@ -302,3 +302,26 @@ select.pill option { color: var(--text); background: var(--panel); }
 .pick-empty { text-align: center; padding: 24px 8px; }
 .to-top { position: sticky; bottom: 10px; left: 0; margin-left: 4px; width: 48px; height: 48px; border-radius: 14px; border: 0; background: #b33a22; color: #fff; font-size: 1.4rem; font-weight: 800; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
 .pick-add { min-height: 50px; }
+
+/* ---- home / workout screen ---- */
+.log-app { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+.quick-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile { background: none; border: 0; color: var(--muted); font: inherit; font-weight: 700; display: grid; justify-items: center; gap: 6px; padding: 10px 0; text-decoration: none; }
+.tile span { font-size: 1.7rem; }
+.section-title { margin: 6px 2px -2px; font-size: 1.5rem; }
+.card.routine h3 { font-size: 1.05rem; }
+.bottom-action {
+  position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 19;
+  padding: 10px 14px; display: grid; gap: 10px; background: linear-gradient(transparent, var(--bg) 35%);
+}
+.bottom-action.two { grid-template-columns: 1fr 1fr; }
+.bottom-action .btn { min-height: 56px; font-size: 1.15rem; font-weight: 800; border-radius: 16px; max-width: 640px; width: 100%; margin: 0 auto; }
+.btn.free, .btn.add-ex { background: #8a1f05; border-color: #8a1f05; color: #fff; }
+.btn.add-routine { background: #fff; border-color: #fff; color: #8a1f05; }
+.log-app.resting .rest-bar { bottom: calc(140px + env(safe-area-inset-bottom)); }
+.target-map .body-map { max-width: 320px; }
+.workout-head h2 { font-size: 1.2rem; }
+.routine-list { display: grid; gap: 6px; }
+.routine-item { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border-radius: 12px; padding: 6px 8px; }
+.routine-item .thumb { width: 40px; height: 40px; }
+.routine-item .btn { min-height: 32px; padding: 2px 8px; }
