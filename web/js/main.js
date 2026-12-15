@@ -8,6 +8,29 @@ import { EXERCISES } from "./exercises.js";
 import { PoseDetector } from "./pose.js";
 
 const COUNTDOWN_SECONDS = 3;
+
+// ---- 한글 표시 --------------------------------------------------------------------
+// exercises.js의 영어 메시지는 테스트와 맞추기 위해 그대로 두고, 화면에 보일 때만 바꿔요.
+const EXERCISE_KO = { Squat: "스쿼트", "Push-up": "팔굽혀펴기" };
+const FEEDBACK_KO = {
+  "No person detected": "사람이 보이지 않아요",
+  "Step back: show hips, knees and ankles": "뒤로 물러나서 엉덩이·무릎·발목이 보이게 해 주세요",
+  "Show your full body from the side": "몸 전체가 옆에서 보이게 해 주세요",
+  "Get into push-up position": "팔굽혀펴기 자세를 잡아 주세요",
+  "Go lower": "조금 더 내려가요",
+  "Good rep!": "좋아요!",
+  "Keep your chest up": "가슴을 펴 주세요",
+  "Good depth - now stand up": "충분해요, 이제 일어나요",
+  "Good depth - push up": "충분해요, 이제 밀어 올려요",
+  "Keep going down": "계속 내려가요",
+  "Ready - start squatting": "준비됐어요, 앉아 보세요",
+  "Keep your body aligned": "몸을 일직선으로 유지해요",
+  "Good posture": "자세 좋아요",
+  "Get ready...": "준비하세요...",
+  "Press Start": "시작을 누르세요",
+};
+const ko = (text) => FEEDBACK_KO[text] ?? text;
+const readyText = () => `준비 완료 (${app.detector.delegate === "GPU" ? "GPU" : "CPU"})`;
 const $ = (id) => document.getElementById(id);
 
 const el = {
@@ -81,7 +104,7 @@ function buildPicker() {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("role", "radio");
-    button.textContent = name;
+    button.textContent = EXERCISE_KO[name] ?? name;
     button.dataset.exercise = name;
     button.setAttribute("aria-checked", String(name === app.exerciseName));
     button.addEventListener("click", () => selectExercise(name));
@@ -105,16 +128,16 @@ function explainCameraError(error) {
   switch (error && error.name) {
     case "NotAllowedError":
     case "SecurityError":
-      return "Camera permission was denied. Allow the camera for this site in your browser settings and try again.";
+      return "카메라 권한이 거부됐어요. 브라우저 설정에서 이 사이트의 카메라를 허용한 뒤 다시 시도해 주세요.";
     case "NotFoundError":
     case "OverconstrainedError":
-      return "No camera was found on this device.";
+      return "이 기기에서 카메라를 찾지 못했어요.";
     case "NotReadableError":
-      return "The camera is being used by another app. Close it and try again.";
+      return "다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 시도해 주세요.";
     case "NotSupportedError":
-      return "This browser cannot use the camera here. Try the latest Chrome, Edge, Firefox or Safari.";
+      return "이 브라우저에서는 카메라를 쓸 수 없어요. 최신 크롬이나 사파리로 열어 주세요.";
     default:
-      return `Could not start the camera (${(error && error.message) || error}).`;
+      return `카메라를 켜지 못했어요 (${(error && error.message) || error}).`;
   }
 }
 
@@ -160,11 +183,11 @@ async function enableCamera() {
   el.splashError.textContent = "";
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     el.splashError.textContent =
-      "This page needs a secure connection (https) to use the camera. Open the https link of the site.";
+      "카메라를 쓰려면 보안 연결(https)이 필요해요. https 주소로 열어 주세요.";
     return;
   }
   el.btnCamera.disabled = true;
-  el.btnCamera.textContent = "Loading...";
+  el.btnCamera.textContent = "불러오는 중...";
 
   // Audio can only start after a tap, so prepare it here.
   try {
@@ -175,7 +198,7 @@ async function enableCamera() {
 
   try {
     if (!app.detector) {
-      setStatus("Loading model...");
+      setStatus("AI 모델 불러오는 중...");
       try {
         app.detector = await PoseDetector.create();
       } catch (error) {
@@ -185,18 +208,18 @@ async function enableCamera() {
     await openStream(app.facing);
   } catch (error) {
     el.splashError.textContent = error.isModelError
-      ? "Could not load the pose model. Check your internet connection (it is needed the first time)."
+      ? "AI 모델을 불러오지 못했어요. 인터넷 연결을 확인해 주세요 (처음 한 번은 필요해요)."
       : explainCameraError(error);
     el.btnCamera.disabled = false;
-    el.btnCamera.textContent = "Try again";
-    setStatus("Camera off");
+    el.btnCamera.textContent = "다시 시도";
+    setStatus("카메라 꺼짐");
     return;
   }
 
   el.splash.hidden = true;
   el.hud.hidden = false;
   for (const button of [el.btnStart, el.btnReset, el.btnFlip]) button.disabled = false;
-  setStatus(`Ready (${app.detector.delegate})`);
+  setStatus(readyText());
   requestAnimationFrame(loop);
 }
 
@@ -204,7 +227,7 @@ async function enableCamera() {
 function notify(message, ms = 3500) {
   setStatus(message);
   clearTimeout(app.statusTimer);
-  app.statusTimer = setTimeout(() => setStatus(`Ready (${app.detector.delegate})`), ms);
+  app.statusTimer = setTimeout(() => setStatus(readyText()), ms);
 }
 
 async function flipCamera() {
@@ -212,10 +235,10 @@ async function flipCamera() {
   const previous = app.facing;
   const target = previous === "user" ? "environment" : "user";
   el.btnFlip.disabled = true;
-  setStatus("Switching camera...");
+  setStatus("카메라 바꾸는 중...");
   try {
     await openStream(target, true);
-    notify(target === "user" ? "Front camera" : "Back camera");
+    notify(target === "user" ? "전면 카메라" : "후면 카메라");
   } catch (error) {
     // Go back to the camera that was working, then explain what happened.
     try {
@@ -224,7 +247,7 @@ async function flipCamera() {
       /* keep going: the message below tells the user */
     }
     const noOtherCamera = error && (error.name === "OverconstrainedError" || error.name === "NotFoundError");
-    notify(noOtherCamera ? "This device has no other camera" : "Could not switch camera");
+    notify(noOtherCamera ? "다른 카메라가 없어요" : "카메라를 바꾸지 못했어요");
   } finally {
     el.btnFlip.disabled = false;
   }
@@ -275,7 +298,7 @@ function resetSession() {
 }
 
 function renderControls() {
-  el.btnStart.textContent = app.running ? "Stop" : "Start";
+  el.btnStart.textContent = app.running ? "정지" : "시작";
   el.btnStart.classList.toggle("stop", app.running);
   el.btnFlip.disabled = app.running;
   for (const button of el.picker.children) button.disabled = app.running;
@@ -339,7 +362,7 @@ function loop() {
 
 function render(state, now) {
   setText(el.reps, state.count);
-  setText(el.feedback, state.feedback);
+  setText(el.feedback, ko(state.feedback));
   el.feedback.classList.toggle("warn", !state.feedbackOk);
 
   const counting = app.running && now >= app.runStart;
@@ -362,6 +385,6 @@ el.btnReset.addEventListener("click", resetSession);
 el.btnFlip.addEventListener("click", flipCamera);
 el.btnSound.addEventListener("click", () => {
   app.muted = !app.muted;
-  el.btnSound.textContent = app.muted ? "Sound off" : "Sound on";
+  el.btnSound.textContent = app.muted ? "소리 꺼짐" : "소리 켜짐";
   el.btnSound.setAttribute("aria-pressed", String(!app.muted));
 });
