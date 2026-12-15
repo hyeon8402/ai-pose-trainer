@@ -58,6 +58,37 @@ export function torsoAngle(shoulder, hip, up = [0, -1, 0]) {
   return (Math.acos(cos) * 180) / Math.PI;
 }
 
+/**
+ * Height of point b relative to point a, as an angle in degrees: +90 straight above,
+ * 0 level, negative below. Measured against true up (same `up` as torsoAngle), in 3D when
+ * both points have world coordinates. Used for squat depth: knee -> hip is about +90
+ * standing, 0 at parallel (hip level with the knee) and negative below parallel.
+ */
+export function elevation(a, b, up = [0, -1, 0]) {
+  let v;
+  let u;
+  if (a.length >= 6 && b.length >= 6) {
+    v = [b[3] - a[3], b[4] - a[4], b[5] - a[5]];
+    u = up;
+  } else {
+    v = [b[0] - a[0], b[1] - a[1], 0];
+    u = [up[0], up[1], 0];
+  }
+  const len = Math.hypot(...v) * Math.hypot(...u);
+  if (len < 1e-9) return null;
+  const s = Math.max(-1, Math.min(1, (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / len));
+  return (Math.asin(s) * 180) / Math.PI;
+}
+
+/** Squat depth in words, from the knee -> hip elevation (degrees). */
+export function depthLabel(deg) {
+  if (deg === null || deg === undefined) return null;
+  if (deg < -5) return "below parallel";
+  if (deg <= 10) return "parallel";
+  if (deg <= 35) return "half";
+  return "quarter";
+}
+
 const mean = (values) =>
   values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 
@@ -148,6 +179,8 @@ export class Exercise {
     this._torsoMax = null;
     this._torsoSum = 0;
     this._torsoN = 0;
+    this._depthMin = null; // deepest knee -> hip elevation of this rep (squats)
+    this.depth = null; // live value
   }
 
   update(_landmarks, _t) {
@@ -187,6 +220,9 @@ export class Exercise {
       avgDepth: mean(depths), // smaller angle = deeper
       bestDepth: depths.length ? Math.min(...depths) : null,
       avgRange: mean(full.map((a) => a.range).filter((v) => v !== null)),
+      deepestSquat: full.some((a) => a.depth !== null && a.depth !== undefined)
+        ? Math.min(...full.map((a) => a.depth ?? Infinity))
+        : null,
       maxTorsoSway: full.some((a) => a.torsoSway !== null)
         ? Math.max(...full.map((a) => a.torsoSway ?? 0))
         : null,
@@ -279,6 +315,16 @@ export class Exercise {
     return this.torso;
   }
 
+  /** Squat depth for this frame (smoothed a little); remembers the deepest point of a rep. */
+  _trackDepth(deg) {
+    if (deg === null) return this.depth;
+    this.depth = this.depth === null ? deg : 0.5 * deg + 0.5 * this.depth;
+    if (this._descending || this.stage === "down") {
+      this._depthMin = this._depthMin === null ? this.depth : Math.min(this._depthMin, this.depth);
+    }
+    return this.depth;
+  }
+
   /** Remember that a form warning appeared during the current rep. */
   _flagIssue() {
     if (this._descending || this.stage === "down") this._issue = true;
@@ -296,11 +342,13 @@ export class Exercise {
       range: top !== null && this._minAngle !== null ? top - this._minAngle : null,
       torso: this.displayTorso(torsoAvg), // average during the rep, as displayed
       torsoSway: this._torsoN ? this._torsoMax - this._torsoMin : null, // how much it moved
+      depth: this._depthMin, // squats: knee -> hip elevation at the bottom (negative = below parallel)
       full,
       formIssue: this._issue,
     });
     this._torsoMin = this._torsoMax = null;
     this._torsoSum = this._torsoN = 0;
+    this._depthMin = null;
   }
 
   _trackReps(angle) {
@@ -322,6 +370,7 @@ export class Exercise {
           this._repTop = this._peak;
           this._torsoMin = this._torsoMax = null;
           this._torsoSum = this._torsoN = 0;
+          this._depthMin = null;
         }
         this._minAngle = Math.min(this._minAngle, angle);
       }
@@ -358,6 +407,7 @@ export class Exercise {
       feedbackOk,
       halfReps: this.halfReps,
       torso: this.displayTorso(this.torso),
+      depth: this.depth,
     };
   }
 }
@@ -385,6 +435,8 @@ export class SquatCounter extends Exercise {
     const hip = this._middle(lm, sides, 1);
     const angle = this._smooth(this._bothSides(lm, sides, ([, h, k, a]) => calculateAngle(h, k, a)));
     this._trackReps(angle);
+    // How low the hips went: knee -> hip height angle (0 = parallel), both legs when visible
+    this._trackDepth(this._bothSides(lm, sides, ([, h, k]) => elevation(k, h, this.up)));
 
     // Torso lean from vertical (uses the phone's tilt sensor when there is one)
     const lean = this._trackTorso(shoulder, hip) ?? 0;

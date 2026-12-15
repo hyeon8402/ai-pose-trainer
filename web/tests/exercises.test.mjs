@@ -9,6 +9,8 @@ import {
   PushUpCounter,
   SquatCounter,
   calculateAngle,
+  depthLabel,
+  elevation,
   torsoAngle,
 } from "../js/exercises.js";
 
@@ -459,4 +461,29 @@ test("thresholds never go above the defaults for straight-armed people", () => {
   for (let i = 0; i < 3; i++) clock.rep(178, 70);
   assert.equal(c.count, 3);
   assert.deepEqual(c.thresholds(), { up: c.UP_ANGLE, start: c.START_ANGLE });
+});
+
+test("squat depth: hip height against the knee, labelled", () => {
+  // the helper keeps the shin vertical, so knee angle 90 puts the hip level with the knee
+  const at = (k) => squatLandmarks(k);
+  assert.equal(Math.round(elevation(at(90)[25], at(90)[23])), 0);
+  assert.equal(Math.round(elevation(at(70)[25], at(70)[23])), -20);
+  assert.equal(Math.round(elevation(at(180)[25], at(180)[23])), 90);
+  assert.equal(depthLabel(-20), "below parallel");
+  assert.equal(depthLabel(3), "parallel");
+  assert.equal(depthLabel(25), "half");
+  assert.equal(depthLabel(50), "quarter");
+
+  const c = new SquatCounter();
+  const clock = new Clock(c, squatLandmarks);
+  clock.rep(175, 70); // deep
+  clock.rep(175, 100); // just past the counting line: hip still well above the knee
+  const [deep, shallow] = c.attempts;
+  assert.ok(deep.depth < -10, `deep ${deep.depth}`);
+  assert.ok(shallow.depth > 5, `shallow ${shallow.depth}`);
+  assert.equal(c.summary().deepestSquat, deep.depth);
+  // a rolled phone is corrected by the tilt sensor: up rotated 10 degrees
+  const r = (10 * Math.PI) / 180;
+  const p = squatLandmarks(90);
+  assert.equal(Math.round(elevation(p[25], p[23], [Math.sin(r), -Math.cos(r), 0])), 10);
 });

@@ -4,7 +4,7 @@
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
 import { drawSkeleton } from "./draw.js";
-import { EXERCISES } from "./exercises.js";
+import { EXERCISES, depthLabel } from "./exercises.js";
 import { LandmarkFilter } from "./filter.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
@@ -45,6 +45,12 @@ const FEEDBACK_KO = {
   "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
 };
 const ko = (text) => FEEDBACK_KO[text] ?? text;
+const DEPTH_KO = { "below parallel": "패럴렐 아래", parallel: "패럴렐", half: "하프", quarter: "쿼터" };
+/** "패럴렐 아래 (-12°)" */
+const depthText = (deg) => {
+  const label = depthLabel(deg);
+  return label ? `${DEPTH_KO[label]} (${deg > 0 ? "+" : ""}${Math.round(deg)}\u00b0)` : "-";
+};
 const MODEL_KO = { heavy: "정확도 우선", full: "기본", lite: "가벼운" };
 const readyText = () =>
   `준비 완료 (${MODEL_KO[app.detector.modelName] ?? app.detector.modelName} 모델 · ${app.detector.delegate === "GPU" ? "GPU" : "CPU"})`;
@@ -77,6 +83,7 @@ const el = {
   formWarnings: $("form-warnings"),
   angle: $("angle"),
   fps: $("fps"),
+  depth: $("depth"),
   range: $("range"),
   bottom: $("bottom"),
   torso: $("torso"),
@@ -705,7 +712,7 @@ function render(state, now) {
   setText(el.halfReps, attempts.filter((a) => !a.full).length);
   setText(el.formWarnings, attempts.filter((a) => a.full && a.formIssue).length);
   setText(el.angle, state.angle === null ? "-" : `${Math.round(state.angle)}\u00b0`);
-  setText(el.fps, app.fps ? Math.round(app.fps) : "-");
+  if (el.fps) setText(el.fps, app.fps ? Math.round(app.fps) : "-");
 
   // 마지막 반복의 정보
   const last = app.counter.lastRep;
@@ -717,10 +724,16 @@ function render(state, now) {
   setText(el.torso, deg(state.torso));
   if (app.up) {
     const t = phoneTilt(app.up);
-    setText(el.tilt, `좌우 ${Math.round(t.side)}\u00b0 · 앞뒤 ${Math.round(t.pitch)}\u00b0`);
+    setText(el.tilt, `좌우 ${Math.round(t.side)}\u00b0 · 앞뒤 ${Math.round(t.pitch)}\u00b0 · ${app.fps ? Math.round(app.fps) : "-"} FPS`);
   } else {
-    setText(el.tilt, "센서 없음");
+    setText(el.tilt, `센서 없음 · ${app.fps ? Math.round(app.fps) : "-"} FPS`);
   }
+  // squat depth: live while squatting, else the last rep's deepest point
+  const squat = app.exerciseName === "Squat";
+  const liveDepth = squat && app.running && state.depth !== null && state.depth !== undefined ? state.depth : null;
+  setText(el.depth, !squat ? "-" : liveDepth !== null && (app.counter._descending || app.counter.stage === "down")
+    ? depthText(liveDepth)
+    : depthText(last?.depth ?? null));
 }
 
 function torsoLabel() {
@@ -738,6 +751,7 @@ function lastRepLine() {
   if (last.minAngle !== null) parts.push(`최저 ${Math.round(last.minAngle)}\u00b0`);
   if (last.torso !== null) parts.push(`몸통 ${Math.round(last.torso)}\u00b0`);
   if (last.torsoSway !== null) parts.push(`흔들림 ${Math.round(last.torsoSway)}\u00b0`);
+  if (last.depth !== null && last.depth !== undefined) parts.unshift(`깊이 ${depthText(last.depth)}`);
   return `${last.full ? "" : "(덜 내려감) "}${parts.join(" · ")}`;
 }
 
