@@ -163,6 +163,9 @@ body {
   color: var(--muted);
   font: inherit;
   font-weight: 600;
+  padding: 4px 2px;
+  line-height: 1.2;
+  word-break: keep-all;
 }
 .segmented button[aria-checked="true"] { background: var(--accent); color: #07111f; }
 .segmented button:disabled { opacity: 0.5; }

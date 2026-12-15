@@ -332,39 +332,59 @@ export class PushUpCounter extends Exercise {
 }
 
 /**
- * Counts bench press reps from the elbow angle (shoulder-elbow-wrist), seen from the side
- * while lying on a bench. Like push-ups, it only counts while the body is roughly
- * horizontal, so sitting up or walking around never adds reps.
+ * Pressing movements counted from the elbow angle (shoulder-elbow-wrist), seen from the side.
+ *
+ * Instead of requiring the body to lie flat, it checks the arms against the TORSO: a rep
+ * only starts or finishes while the arms point away from the chest (wrist roughly
+ * perpendicular to the shoulder->hip line). So the same counter works lying flat, on an
+ * incline bench or sitting upright on a chest-press machine, while arms hanging by the
+ * side (walking, curls) or pressing overhead never add reps.
  * (Added for the Korean fork: not part of the original project.)
  */
-export class BenchPressCounter extends Exercise {
-  label = "Bench press";
+export class PressCounter extends Exercise {
+  label = "Press";
   UP_ANGLE = 150; // arms (almost) locked out
   START_ANGLE = 140;
-  DOWN_ANGLE = 100; // bar near the chest
-  MAX_TILT = 40; // max degrees from horizontal (shoulder->hip line)
+  DOWN_ANGLE = 100; // hands near the chest
+  MIN_PRESS_ANGLE = 50; // hip-shoulder-wrist: below this the arms hang by the side
+  MAX_PRESS_ANGLE = 150; // above this the arms point overhead
   SIDES = [
     [11, 13, 15, 23], // left: shoulder, elbow, wrist, hip
     [12, 14, 16, 24], // right
   ];
   VISIBLE = [0, 1, 2, 3];
+  MESSAGES = {
+    hidden: "Show your arm and hip from the side",
+    position: "Hold your arms out in front of your chest",
+    down: "Good depth - press",
+    descending: "Lower to your chest",
+    ready: "Ready - start pressing",
+  };
+
+  /** Angle between the torso and the arm, measured at the shoulder. */
+  pressAngle(shoulder, wrist, hip) {
+    return calculateAngle(hip, shoulder, wrist);
+  }
 
   update(lm, t) {
     this._beginFrame(t);
     if (!lm) return this._state(null, "No person detected", false);
     const side = this._pickSide(lm);
-    if (!side) return this._state(null, "Show your arm and hip from the side", false);
+    if (!side) return this._state(null, this.MESSAGES.hidden, false);
 
     const [shoulder, elbow, wrist, hip] = side.map((i) => lm[i]);
-    const tilt =
-      (Math.atan2(Math.abs(hip[1] - shoulder[1]), Math.abs(hip[0] - shoulder[0]) + 1e-6) * 180) /
-      Math.PI;
-    if (tilt > this.MAX_TILT) {
+    const raw = calculateAngle(shoulder, elbow, wrist);
+    const press = this.pressAngle(shoulder, wrist, hip);
+    const inPosition = press >= this.MIN_PRESS_ANGLE && press <= this.MAX_PRESS_ANGLE;
+
+    // Straight arms that are not pointing away from the chest: not a press. Checking this
+    // whenever the arms are straight means a rep can neither start nor finish there.
+    if (!inPosition && raw >= this.START_ANGLE) {
       this.restartMotion();
-      return this._state(null, "Lie down on the bench", false);
+      return this._state(null, this.MESSAGES.position, false);
     }
 
-    const angle = this._smooth(calculateAngle(shoulder, elbow, wrist));
+    const angle = this._smooth(raw);
     this._trackReps(angle);
 
     const sticky = this._stickyFeedback();
@@ -373,14 +393,40 @@ export class BenchPressCounter extends Exercise {
     if (sticky) {
       ({ message, ok } = sticky);
     } else if (this.stage === "down") {
-      [message, ok] = ["Good depth - press up", true];
+      [message, ok] = [this.MESSAGES.down, true];
     } else if (this._descending) {
-      [message, ok] = ["Lower the bar to your chest", true];
+      [message, ok] = [this.MESSAGES.descending, true];
     } else {
-      [message, ok] = ["Ready - lower the bar", true];
+      [message, ok] = [this.MESSAGES.ready, true];
     }
     return this._state(angle, message, ok);
   }
+}
+
+/** Bench press, flat or incline: lying on a bench, side view. */
+export class BenchPressCounter extends PressCounter {
+  label = "Bench press";
+  MESSAGES = {
+    hidden: "Show your arm and hip from the side",
+    position: "Hold the bar over your chest",
+    down: "Good depth - press up",
+    descending: "Lower the bar to your chest",
+    ready: "Ready - lower the bar",
+  };
+}
+
+/** Seated chest-press machine (or standing cable press), side view. */
+export class ChestPressCounter extends PressCounter {
+  label = "Chest press";
+  UP_ANGLE = 145; // machines often stop just short of a full lockout
+  START_ANGLE = 135;
+  MESSAGES = {
+    hidden: "Show your arm and hip from the side",
+    position: "Hold the handles in front of your chest",
+    down: "Good depth - push forward",
+    descending: "Bring the handles to your chest",
+    ready: "Ready - start pressing",
+  };
 }
 
 /** Exercises available in the UI, in display order. */
@@ -388,4 +434,5 @@ export const EXERCISES = {
   Squat: SquatCounter,
   "Push-up": PushUpCounter,
   "Bench press": BenchPressCounter,
+  "Chest press": ChestPressCounter,
 };

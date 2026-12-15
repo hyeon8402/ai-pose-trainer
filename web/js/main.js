@@ -11,7 +11,7 @@ const COUNTDOWN_SECONDS = 3;
 
 // ---- 한글 표시 --------------------------------------------------------------------
 // exercises.js의 영어 메시지는 테스트와 맞추기 위해 그대로 두고, 화면에 보일 때만 바꿔요.
-const EXERCISE_KO = { Squat: "스쿼트", "Push-up": "팔굽혀펴기", "Bench press": "벤치프레스" };
+const EXERCISE_KO = { Squat: "스쿼트", "Push-up": "팔굽혀펴기", "Bench press": "벤치프레스", "Chest press": "체스트 프레스" };
 const FEEDBACK_KO = {
   "No person detected": "사람이 보이지 않아요",
   "Step back: show hips, knees and ankles": "뒤로 물러나서 엉덩이·무릎·발목이 보이게 해 주세요",
@@ -29,8 +29,15 @@ const FEEDBACK_KO = {
   "Get ready...": "준비하세요...",
   "Press Start": "시작을 누르세요",
   "Show your arm and hip from the side": "팔과 엉덩이가 옆에서 보이게 해 주세요",
-  "Lie down on the bench": "벤치에 누워 주세요",
+  "Hold the bar over your chest": "바를 가슴 위로 들어 주세요",
   "Good depth - press up": "충분해요, 이제 밀어 올려요",
+  "Hold your arms out in front of your chest": "팔을 가슴 앞으로 뻗어 주세요",
+  "Good depth - press": "충분해요, 이제 밀어요",
+  "Lower to your chest": "가슴 쪽으로 내려요",
+  "Ready - start pressing": "준비됐어요, 시작해 보세요",
+  "Hold the handles in front of your chest": "손잡이를 가슴 앞에서 잡아 주세요",
+  "Good depth - push forward": "충분해요, 이제 앞으로 밀어요",
+  "Bring the handles to your chest": "손잡이를 가슴 쪽으로 당겨요",
   "Lower the bar to your chest": "바를 가슴까지 내려요",
   "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
 };
