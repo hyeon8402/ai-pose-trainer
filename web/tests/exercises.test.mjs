@@ -357,3 +357,60 @@ test("bench angle is shown from horizontal", () => {
   clock.rep(175, 80, { torso: 30, arm: 115 }); // 30 degree incline
   assert.ok(Math.abs(c.lastRep.torso - 30) < 2, `incline ${c.lastRep.torso}`);
 });
+
+// ---- recognition clean-up -------------------------------------------------------
+import { LandmarkFilter, OneEuro } from "../js/filter.js";
+
+test("both arms are averaged when they agree, the better one wins otherwise", () => {
+  const both = (left, right, leftVis = 0.99, rightVis = 0.99) => {
+    const lm = pressLandmarks(left, { torso: 90 });
+    const r = pressLandmarks(right, { torso: 90 });
+    [[11, 12], [13, 14], [15, 16], [23, 24]].forEach(([l, rr]) => {
+      lm[rr] = [...r[l]];
+    });
+    [13, 15].forEach((i) => (lm[i][2] = leftVis));
+    [14, 16].forEach((i) => (lm[i][2] = rightVis));
+    return lm;
+  };
+  const c = new ChestPressCounter();
+  assert.equal(Math.round(c.update(both(120, 140), 0).angle), 130); // agree: average
+  const d = new ChestPressCounter();
+  // the right forearm is misread (60 deg off) and less visible: ignore it
+  assert.equal(Math.round(d.update(both(120, 60, 0.95, 0.6), 0).angle), 120);
+});
+
+test("a frame with an impossible arm length is dropped", () => {
+  const f = new LandmarkFilter({ smooth: false });
+  const lm = () => pressLandmarks(150, { torso: 90 });
+  for (let i = 0; i < 10; i++) f.apply(lm(), i / 30);
+  const broken = lm();
+  broken[15] = [broken[15][0] + 400, broken[15][1], 0.9]; // wrist jumps across the room
+  const out = f.apply(broken, 10 / 30);
+  assert.equal(out[15][2], 0); // marked invisible for this frame
+  assert.ok(Math.abs(out[15][0] - lm()[15][0]) < 1e-6); // keeps the last good position
+  assert.ok(out[11][2] > 0.5); // the shoulder is not involved
+  // a normal frame afterwards is accepted again
+  assert.ok(f.apply(lm(), 11 / 30)[15][2] > 0.5);
+});
+
+test("a bone that really changes is accepted after a while", () => {
+  const f = new LandmarkFilter({ smooth: false, recover: 5 });
+  const lm = (scale) => {
+    const p = pressLandmarks(150, { torso: 90 });
+    p[15] = [300 + (p[15][0] - 300) * scale, 300 + (p[15][1] - 300) * scale, 0.99];
+    return p;
+  };
+  for (let i = 0; i < 10; i++) f.apply(lm(1), i / 30);
+  let out;
+  for (let i = 0; i < 8; i++) out = f.apply(lm(2.5), (10 + i) / 30);
+  assert.ok(out[15][2] > 0.5);
+});
+
+test("one euro filter: calm when still, quick when moving", () => {
+  const f = new OneEuro({ beta: 0.01 });
+  let v;
+  for (let i = 0; i < 30; i++) v = f.filter(100 + (i % 2 ? 3 : -3), i / 30); // jitter of 6 px
+  assert.ok(Math.abs(v - 100) < 2, `still ${v}`);
+  for (let i = 30; i < 45; i++) v = f.filter(100 + (i - 29) * 30, i / 30); // fast move
+  assert.ok(v > 100 + 15 * 30 - 120, `moving ${v}`); // stays close behind
+});

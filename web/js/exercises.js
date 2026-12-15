@@ -11,6 +11,7 @@
  */
 
 export const MIN_VISIBILITY = 0.4; // lower so the far side of the body drops out less
+export const SIDE_AGREEMENT = 35; // degrees: left and right closer than this are averaged
 
 /**
  * Angle in degrees at point b, formed by points a-b-c.
@@ -77,7 +78,7 @@ export class Exercise {
   START_ANGLE = 150;
   DOWN_ANGLE = 100;
   HALF_REP_MARGIN = 15; // must go this far below START_ANGLE to count as a half rep
-  SMOOTHING = 0.4; // 1.0 = no smoothing
+  SMOOTHING = 0.6; // 1.0 = no smoothing (the landmarks are already filtered)
   SIDES = []; // one array of landmark indices per body side
   VISIBLE = []; // positions inside those arrays that must be visible
   TORSO_REF = "vertical"; // how the torso angle is shown: from "vertical" or "horizontal"
@@ -193,6 +194,40 @@ export class Exercise {
       }
     }
     return bestVis >= MIN_VISIBILITY ? best : null;
+  }
+
+  /** Every body side that is visible enough, best first: [{ side, vis }]. */
+  _visibleSides(lm) {
+    return this.SIDES.map((side) => ({ side, vis: Math.min(...this.VISIBLE.map((i) => lm[side[i]][2])) }))
+      .filter((s) => s.vis >= MIN_VISIBILITY)
+      .sort((a, b) => b.vis - a.vis);
+  }
+
+  /**
+   * A measurement taken on both sides of the body when both are visible: averaged
+   * (weighted by visibility) when they agree, otherwise the better-seen side wins, since
+   * a big disagreement usually means one arm or leg is hidden or misread.
+   * `measure(points)` gets that side's landmarks in SIDES order.
+   */
+  _bothSides(lm, sides, measure) {
+    const values = sides
+      .map(({ side, vis }) => ({ value: measure(side.map((i) => lm[i])), vis }))
+      .filter((v) => v.value !== null && Number.isFinite(v.value));
+    if (!values.length) return null;
+    if (values.length === 1 || Math.abs(values[0].value - values[1].value) > SIDE_AGREEMENT) {
+      return values[0].value;
+    }
+    const weight = values[0].vis + values[1].vis;
+    return (values[0].value * values[0].vis + values[1].value * values[1].vis) / weight;
+  }
+
+  /** Midpoint of one joint over the visible sides (e.g. between both shoulders). */
+  _middle(lm, sides, position) {
+    const points = sides.map(({ side }) => lm[side[position]]).filter((p) => p[2] >= MIN_VISIBILITY);
+    if (points.length < 2) return lm[sides[0].side[position]];
+    const [a, b] = points;
+    const n = Math.min(a.length, b.length);
+    return Array.from({ length: n }, (_, k) => (k === 2 ? Math.min(a[2], b[2]) : (a[k] + b[k]) / 2));
   }
 
   _smooth(raw) {
@@ -320,11 +355,12 @@ export class SquatCounter extends Exercise {
   update(lm, t) {
     this._beginFrame(t);
     if (!lm) return this._state(null, "No person detected", false);
-    const side = this._pickSide(lm);
-    if (!side) return this._state(null, "Step back: show hips, knees and ankles", false);
+    const sides = this._visibleSides(lm);
+    if (!sides.length) return this._state(null, "Step back: show hips, knees and ankles", false);
 
-    const [shoulder, hip, knee, ankle] = side.map((i) => lm[i]);
-    const angle = this._smooth(calculateAngle(hip, knee, ankle));
+    const shoulder = this._middle(lm, sides, 0);
+    const hip = this._middle(lm, sides, 1);
+    const angle = this._smooth(this._bothSides(lm, sides, ([, h, k, a]) => calculateAngle(h, k, a)));
     this._trackReps(angle);
 
     // Torso lean from vertical (uses the phone's tilt sensor when there is one)
@@ -372,10 +408,13 @@ export class PushUpCounter extends Exercise {
   update(lm, t) {
     this._beginFrame(t);
     if (!lm) return this._state(null, "No person detected", false);
-    const side = this._pickSide(lm);
-    if (!side) return this._state(null, "Show your full body from the side", false);
+    const sides = this._visibleSides(lm);
+    if (!sides.length) return this._state(null, "Show your full body from the side", false);
 
-    const [shoulder, elbow, wrist, hip, knee, ankle] = side.map((i) => lm[i]);
+    // alignment uses the better-seen side; angles use both sides when possible
+    const [sShoulder, , , sHip, knee, ankle] = sides[0].side.map((i) => lm[i]);
+    const shoulder = this._middle(lm, sides, 0);
+    const hip = this._middle(lm, sides, 3);
 
     // Must be in a push-up position (body roughly horizontal)
     const tilt =
@@ -386,7 +425,7 @@ export class PushUpCounter extends Exercise {
       return this._state(null, "Get into push-up position", false);
     }
 
-    const angle = this._smooth(calculateAngle(shoulder, elbow, wrist));
+    const angle = this._smooth(this._bothSides(lm, sides, ([s, e, w]) => calculateAngle(s, e, w)));
     this._trackReps(angle);
     this._trackTorso(shoulder, hip);
 
@@ -394,7 +433,7 @@ export class PushUpCounter extends Exercise {
     const lower =
       ankle[2] >= MIN_VISIBILITY ? ankle : knee[2] >= MIN_VISIBILITY ? knee : null;
     let aligned = true;
-    if (lower) aligned = calculateAngle(shoulder, hip, lower) >= this.MIN_BODY_ANGLE;
+    if (lower) aligned = calculateAngle(sShoulder, sHip, lower) >= this.MIN_BODY_ANGLE;
     if (!aligned) this._flagIssue();
 
     const sticky = this._stickyFeedback();
@@ -453,12 +492,13 @@ export class PressCounter extends Exercise {
   update(lm, t) {
     this._beginFrame(t);
     if (!lm) return this._state(null, "No person detected", false);
-    const side = this._pickSide(lm);
-    if (!side) return this._state(null, this.MESSAGES.hidden, false);
+    const sides = this._visibleSides(lm);
+    if (!sides.length) return this._state(null, this.MESSAGES.hidden, false);
 
-    const [shoulder, elbow, wrist, hip] = side.map((i) => lm[i]);
-    const raw = calculateAngle(shoulder, elbow, wrist);
-    const press = this.pressAngle(shoulder, wrist, hip);
+    const shoulder = this._middle(lm, sides, 0);
+    const hip = this._middle(lm, sides, 3);
+    const raw = this._bothSides(lm, sides, ([s, e, w]) => calculateAngle(s, e, w));
+    const press = this._bothSides(lm, sides, ([s, , w, h]) => this.pressAngle(s, w, h));
     const inPosition = press >= this.MIN_PRESS_ANGLE && press <= this.MAX_PRESS_ANGLE;
 
     // Straight arms that are not pointing away from the chest: not a press. Checking this

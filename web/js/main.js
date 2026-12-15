@@ -5,6 +5,7 @@
  */
 import { drawSkeleton } from "./draw.js";
 import { EXERCISES } from "./exercises.js";
+import { LandmarkFilter } from "./filter.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
 
@@ -100,6 +101,7 @@ const app = {
   statusTimer: null,
   rec: null, // { recorder, chunks, canvas, ctx, start, type }
   orientation: null, // { beta, gamma } from the phone's tilt sensor
+  filter: new LandmarkFilter(), // drops impossible frames and smooths the jitter
 };
 app.counter = new EXERCISES[app.exerciseName]();
 
@@ -200,6 +202,7 @@ async function openStream(facing, exact = false) {
   el.stage.classList.toggle("mirrored", (reported || facing) !== "environment"); // selfie view
   app.facing = facing;
   app.lastVideoTime = -1;
+  app.filter.reset(); // a different picture: forget the old bone lengths
 }
 
 async function enableCamera() {
@@ -559,7 +562,7 @@ function loop() {
   app.lastFrameMs = nowMs;
   if (dt > 0 && dt < 1000) app.fps = app.fps ? 0.9 * app.fps + 0.1 * (1000 / dt) : 1000 / dt;
 
-  const landmarks = app.detector.detect(video, nowMs);
+  const landmarks = app.filter.apply(app.detector.detect(video, nowMs), nowMs / 1000);
   drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
 
   const now = nowMs / 1000;
