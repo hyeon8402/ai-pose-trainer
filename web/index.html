@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f1115">
-  <meta name="description" content="Count squats and push-ups with your camera. Runs entirely in your browser.">
-  <title>AI Pose Trainer</title>
+  <meta name="description" content="카메라로 스쿼트와 팔굽혀펴기 횟수를 세는 앱. 모든 처리는 브라우저 안에서만 해요.">
+  <title>AI 운동 카운터</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ccircle cx='32' cy='14' r='7' fill='%234f9dff'/%3E%3Cpath d='M32 22v18M32 28l-12 8M32 28l12 8M32 40l-10 16M32 40l10 16' stroke='%234f9dff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="app-header">
-    <h1>AI Pose Trainer</h1>
-    <span class="badge" id="status">Camera off</span>
+    <h1>AI 운동 카운터</h1>
+    <span class="badge" id="status">카메라 꺼짐</span>
   </header>
 
   <main class="app">
-    <section class="stage" id="stage" aria-label="Camera view">
+    <section class="stage" id="stage" aria-label="카메라 화면">
       <video id="video" playsinline muted autoplay></video>
       <canvas id="overlay"></canvas>
 
@@ -24,56 +24,56 @@
         <div class="hud-top">
           <div class="hud-block">
             <span class="hud-value" id="reps">0</span>
-            <span class="hud-label">REPS</span>
+            <span class="hud-label">횟수</span>
           </div>
           <div class="hud-block right">
             <span class="hud-value small" id="clock">00:00</span>
-            <span class="hud-label" id="clock-label">TIME</span>
+            <span class="hud-label" id="clock-label">시간</span>
           </div>
         </div>
         <div class="countdown" id="countdown" aria-live="assertive"></div>
-        <div class="feedback" id="feedback" aria-live="polite">Press Start</div>
+        <div class="feedback" id="feedback" aria-live="polite">시작을 누르세요</div>
       </div>
 
       <div class="splash" id="splash">
-        <p class="splash-title">Count your reps with your camera</p>
-        <p class="splash-text">Everything runs on your device. Your video is never uploaded.</p>
-        <button class="btn primary big" id="btn-camera" type="button">Start camera</button>
+        <p class="splash-title">카메라로 운동 횟수를 세어 드려요</p>
+        <p class="splash-text">모든 처리는 폰 안에서만 해요. 영상은 어디에도 올라가지 않아요.</p>
+        <button class="btn primary big" id="btn-camera" type="button">카메라 켜기</button>
         <p class="splash-error" id="splash-error" role="alert"></p>
       </div>
     </section>
 
     <section class="panel">
-      <div class="segmented" id="exercise-picker" role="radiogroup" aria-label="Exercise"></div>
+      <div class="segmented" id="exercise-picker" role="radiogroup" aria-label="운동 선택"></div>
 
       <div class="actions">
-        <button class="btn primary" id="btn-start" type="button" disabled>Start</button>
-        <button class="btn" id="btn-reset" type="button" disabled>Reset</button>
-        <button class="btn" id="btn-flip" type="button" disabled>Flip camera</button>
-        <button class="btn" id="btn-sound" type="button" aria-pressed="true">Sound on</button>
+        <button class="btn primary" id="btn-start" type="button" disabled>시작</button>
+        <button class="btn" id="btn-reset" type="button" disabled>초기화</button>
+        <button class="btn" id="btn-flip" type="button" disabled>카메라 전환</button>
+        <button class="btn" id="btn-sound" type="button" aria-pressed="true">소리 켜짐</button>
       </div>
 
       <dl class="chips">
-        <div><dt>Half reps</dt><dd id="half-reps">0</dd></div>
-        <div><dt>Form warnings</dt><dd id="form-warnings">0</dd></div>
-        <div><dt>Joint angle</dt><dd id="angle">-</dd></div>
+        <div><dt>덜 내려간 횟수</dt><dd id="half-reps">0</dd></div>
+        <div><dt>자세 경고</dt><dd id="form-warnings">0</dd></div>
+        <div><dt>관절 각도</dt><dd id="angle">-</dd></div>
         <div><dt>FPS</dt><dd id="fps">-</dd></div>
       </dl>
 
       <details class="tips">
-        <summary>Camera tips</summary>
+        <summary>카메라 놓는 법</summary>
         <ul>
-          <li><strong>Squats:</strong> stand sideways (or at about 45&deg;) so hips, knees and ankles are visible.</li>
-          <li><strong>Push-ups:</strong> put the phone on the floor 2-3 m away and lie sideways to it, whole body in frame.</li>
-          <li>Keep your whole body in the picture, use even light and avoid a window behind you.</li>
-          <li>Prop the phone up so it does not move during the exercise.</li>
+          <li><strong>스쿼트:</strong> 옆이나 45&deg; 정도 비스듬히 서서 엉덩이·무릎·발목이 보이게 해요. 정면도 인식되지만 옆이 더 정확해요.</li>
+          <li><strong>팔굽혀펴기:</strong> 폰을 바닥에 세워 2~3m 떨어진 곳에 두고, 몸 옆면이 보이게 엎드려요.</li>
+          <li>머리부터 발끝까지 화면에 들어오게 하고, 뒤에 밝은 창문이 없는 곳이 좋아요.</li>
+          <li>운동 중에 폰이 움직이지 않게 단단히 세워 두세요.</li>
         </ul>
       </details>
     </section>
   </main>
 
   <footer class="app-footer">
-    Educational demonstration. The feedback is simple rule-based geometry and is not a medical or injury assessment.
+    교육용 데모예요. 자세 피드백은 관절 각도로 판단하는 단순한 규칙이라 의학적 평가나 부상 진단이 아니에요.<br>원작: <a href="https://github.com/AmirmasoudCS/ai-pose-trainer">AmirmasoudCS/ai-pose-trainer</a> (MIT)
   </footer>
 
   <script type="module" src="js/main.js"></script>
