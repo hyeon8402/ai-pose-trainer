@@ -426,3 +426,14 @@ h3.sub { margin: 8px 0 0; font-size: 1rem; }
 .w-more { position: absolute; right: 8px; top: 30px; background: none; border: 0; color: var(--muted); font-size: 1.4rem; }
 .star-mini { color: #ff5a3c; }
 .w-note { margin: 6px 0 0; font-size: .85rem; color: var(--muted); white-space: pre-wrap; }
+
+/* ---- 운동 종류 관리 (picker look) ---- */
+.pick-row.plain { grid-template-columns: 64px 1fr 36px; }
+.fx-check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #5a606b; display: grid; place-items: center; font-weight: 800; color: #fff; justify-self: center; }
+.fx-check.on { background: #ff5a3c; border-color: #ff5a3c; }
+.filter-row button.new-folder { color: #ff5a3c; opacity: .8; }
+.folder-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 90, 60, .1); }
+.folder-bar .grow { display: grid; gap: 2px; min-width: 0; }
+.folder-bar small { font-size: .75rem; }
+#manage-scroll { flex: 1; }
+.picker-top.two { grid-template-columns: auto 1fr; }

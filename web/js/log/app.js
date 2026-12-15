@@ -1005,7 +1005,7 @@ function renderPickList() {
           </div>`;
         })
         .join("")
-    : `<p class="muted pick-empty">${q ? "찾는 종목이 없어요. '커스텀 운동 추가'로 만들어 보세요." : mode.startsWith("f:") ? "이 폴더가 비어 있어요. ⚙에서 폴더에 운동을 담아 보세요." : empty[mode] || "해당하는 종목이 없어요."}</p>`;
+    : `<p class="muted pick-empty">${q ? "찾는 종목이 없어요. '커스텀 운동 추가'로 만들어 보세요." : mode.startsWith("f:") ? "이 폴더가 비어 있어요. ⚙ → 폴더를 고르고 운동을 눌러 담아 보세요." : empty[mode] || "해당하는 종목이 없어요."}</p>`;
   renderPickAdd();
 }
 
@@ -1045,43 +1045,94 @@ function usage() {
 }
 
 // ---- exercise management (add / edit / hide / delete) ------------------------------
-function openManage() {
+/**
+ * 운동 종류 관리, laid out like the picker: search, filter rows (전체 · 커스텀 · 숨김 · folders),
+ * muscle group and equipment rows, then the list. With a folder chosen, tapping an exercise
+ * puts it in or takes it out of that folder right away.
+ */
+function openManage(fromPicker) {
+  if (fromPicker !== undefined) state.manageFromPicker = fromPicker;
   openSheet(`
-    <div class="row between"><h2>운동 종류 관리</h2><div class="row">
-      ${active() ? '<button class="btn small" type="button" data-sheet="picker">뒤로</button>' : ""}
-      <button class="btn small" type="button" data-sheet="close">닫기</button></div></div>
-    <h3>폴더 <span class="muted small-text">(예: 헬스장 이름별로 할 수 있는 운동 묶기)</span></h3>
-    <div class="chips-line">${folders()
-      .map((f) => `<button type="button" class="chip on" data-folder="${esc(f.id)}">📁 ${esc(f.name)} ${f.exIds.length}</button>`)
-      .join("")}<button type="button" class="chip" data-sheet="new-folder">+ 폴더 만들기</button></div>
-    <button class="btn primary" type="button" data-sheet="new">+ 새 운동 만들기</button>
-    <input type="search" id="manage-search" placeholder="종목 검색" autocomplete="off">
-    <div class="chips-line" id="manage-parts">${["전체", ...PARTS, "내 운동", "숨김"]
-      .map((p) => `<button type="button" class="chip ${p === state.managePart ? "on" : ""}" data-mpart="${p}">${p}</button>`)
-      .join("")}</div>
-    <div class="pick-list" id="manage-list"></div>
-    <p class="legend">기본 종목도 이름·부위·근육을 바꾸거나 숨길 수 있어요. 숨겨도 지난 기록은 그대로 남아요.</p>`);
+    <div class="picker-top two">
+      <button class="btn small icon" type="button" data-sheet="manage-back" aria-label="뒤로">‹</button>
+      <input type="search" id="manage-search" placeholder="종목 검색 (예: 벤치, 스쿼트)" autocomplete="off">
+    </div>
+    <div class="filter-row r1" id="manage-row1"></div>
+    <div class="filter-row r2" id="manage-row2"></div>
+    <div class="filter-row r3" id="manage-row3"></div>
+    <div id="folder-bar"></div>
+    <button class="add-custom" type="button" data-sheet="new"><span>+</span> 커스텀 운동 추가</button>
+    <div class="pick-scroll" id="manage-scroll"><div class="pick-rows" id="manage-list"></div></div>`, "tall");
+  renderManageFilters();
   renderManageList();
+}
+
+const manageFolder = () => (state.managePart.startsWith("f:") ? folders().find((f) => `f:${f.id}` === state.managePart) : null);
+
+function renderManageFilters() {
+  const row1 = [["전체", "전체"], ["mine", "커스텀"], ["hidden", "숨김"], ...folders().map((f) => [`f:${f.id}`, `📁 ${esc(f.name)}`])];
+  if (!row1.some(([v]) => v === state.managePart)) state.managePart = "전체";
+  const chips = (row, current, attr) =>
+    row.map(([v, t]) => `<button type="button" class="${v === current ? "on" : ""}" data-${attr}="${esc(v)}">${t}</button>`).join("");
+  $("manage-row1").innerHTML = chips(row1, state.managePart, "mpart") + `<button type="button" class="new-folder" data-sheet="new-folder">＋ 폴더</button>`;
+  $("manage-row2").innerHTML = chips(["전체", ...Object.keys(MUSCLE_GROUPS)].map((g) => [g, g]), state.pickMuscle, "muscle-group");
+  $("manage-row3").innerHTML = chips(["전체", ...EQUIPMENT].map((g) => [g, g]), state.pickEq, "eq");
+  const f = manageFolder();
+  $("folder-bar").innerHTML = f
+    ? `<div class="folder-bar">
+        <span class="grow"><b>📁 ${esc(f.name)}</b> <small class="muted">${f.exIds.length}개 담음 · 운동을 눌러 넣고 빼요</small></span>
+        <button type="button" class="chip ${state.folderOnly ? "on" : ""}" data-sheet="folder-only">담은 것만</button>
+        <button class="btn small icon" type="button" data-sheet="rename-folder" aria-label="폴더 이름 바꾸기">✎</button>
+        <button class="btn small icon danger" type="button" data-sheet="delete-folder" aria-label="폴더 삭제">🗑</button>
+      </div>`
+    : "";
 }
 
 function renderManageList() {
   const q = ($("manage-search")?.value || "").replace(/\s/g, "").toLowerCase();
   const used = usage();
-  const p = state.managePart;
-  const list = exList()
+  const mode = state.managePart;
+  const folder = manageFolder();
+  let list = exList()
     .filter((e) => !(e.mine && e.deleted))
-    .filter((e) => q || (p === "숨김" ? e.hidden : p === "전체" ? true : p === "내 운동" ? e.mine : e.part === p))
-    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q));
+    .filter((e) => (mode === "hidden" ? e.hidden : !e.hidden))
+    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q))
+    .filter((e) => inMuscleGroup(e, state.pickMuscle))
+    .filter((e) => state.pickEq === "전체" || (e.eq ?? "기타") === state.pickEq);
+  if (mode === "mine") list = list.filter((e) => e.mine);
+  if (folder) {
+    const inside = new Set(folder.exIds);
+    if (state.folderOnly) list = list.filter((e) => inside.has(e.id));
+  }
+  const names = (ms) => ms.map((m) => MUSCLES[m]?.name ?? m).join(", ");
   $("manage-list").innerHTML = list.length
     ? list
         .map((e) => {
-          const tags = [e.mine ? "내 운동" : "", e.edited ? "수정됨" : "", e.hidden ? "숨김" : ""].filter(Boolean);
-          return `<button type="button" class="has-thumb" data-edit="${esc(e.id)}" ${e.hidden ? 'style="opacity:.55"' : ""}>${thumb(e)}<span class="pick-text">
-            <span>${esc(e.name)} ${tags.map((t) => `<span class="chip">${t}</span>`).join(" ")}</span>
-            <small>${e.primary.map((m) => MUSCLES[m]?.name ?? m).join(", ") || "근육 정보 없음"}${used.get(e.id) ? ` · ${used.get(e.id)}번 함` : ""}</small></span></button>`;
+          const tags = [e.mine ? "커스텀" : "", e.edited ? "수정됨" : "", e.hidden ? "숨김" : ""].filter(Boolean);
+          const inF = folder?.exIds.includes(e.id);
+          return `<div class="pick-row ${folder ? "" : "plain"} ${inF ? "picked" : ""}" ${folder ? `data-fx="${esc(e.id)}"` : `data-edit="${esc(e.id)}"`}>
+            ${folder ? `<span class="fx-check ${inF ? "on" : ""}">${inF ? "✓" : ""}</span>` : ""}
+            <span class="pick-thumb">${thumb(e)}</span>
+            <span class="pick-text"><b>${esc(e.name)}${e.camera ? " 📷" : ""}</b>
+              <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
+              <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}${tags.length ? ` · ${tags.join(" · ")}` : ""}</small></span>
+            <button type="button" class="more" data-edit="${esc(e.id)}" aria-label="수정·숨기기">⋯</button>
+          </div>`;
         })
         .join("")
-    : `<p class="muted">해당하는 종목이 없어요.</p>`;
+    : `<p class="muted pick-empty">${
+        mode === "hidden" ? "숨긴 운동이 없어요." : mode === "mine" ? "'커스텀 운동 추가'로 나만의 운동을 만들어 보세요." : folder && state.folderOnly ? "이 폴더가 비어 있어요. '담은 것만'을 끄고 운동을 눌러 담아 보세요." : "해당하는 종목이 없어요."}</p>`;
+}
+
+/** Put exercise id in the chosen folder, or take it out. */
+function toggleFolderExercise(id) {
+  const f = manageFolder();
+  if (!f) return;
+  const i = f.exIds.indexOf(id);
+  i >= 0 ? f.exIds.splice(i, 1) : f.exIds.push(id);
+  persist(true);
+  renderManageFilters();
+  renderManageList();
 }
 
 const KINDS = [["weight", "무게 × 횟수"], ["reps", "오직 횟수만"], ["time", "오직 시간만"]];
@@ -1106,7 +1157,7 @@ function openExerciseForm(id, from = "manage") {
         primary: [...(e?.primary ?? [])],
         secondary: [...(e?.secondary ?? [])],
         imgFrom: e?.imgFrom ?? null,
-        folders: folders().filter((f) => (id ? f.exIds.includes(id) : state.pickPart === `f:${f.id}`)).map((f) => f.id),
+        folders: folders().filter((f) => (id ? f.exIds.includes(id) : [state.pickPart, from === "manage" ? state.managePart : ""].includes(`f:${f.id}`))).map((f) => f.id),
       },
     };
   }
@@ -1331,59 +1382,38 @@ function deleteExercise() {
 }
 
 // ---- folders (e.g. one per gym) ----------------------------------------------
-function openFolder(folderId) {
-  const f = folderId ? folders().find((x) => x.id === folderId) : { id: null, name: "", exIds: [] };
-  state.folderDraft = { id: f.id, exIds: new Set(f.exIds) };
-  openSheet(`
-    <div class="row between"><h2>${f.id ? "폴더 수정" : "새 폴더"}</h2><button class="btn small" type="button" data-sheet="manage">뒤로</button></div>
-    <input type="text" id="folder-name" placeholder="폴더 이름 (예: OO헬스 강남점)" maxlength="30" value="${esc(f.name)}">
-    <p class="legend">이 헬스장에서 할 수 있는 운동을 골라 담아요. 종목 추가 화면에서 이 폴더를 누르면 담은 운동만 보여요.</p>
-    <input type="search" id="folder-search" placeholder="종목 검색" autocomplete="off">
-    <div class="row between"><span class="muted small-text" id="folder-count"></span>
-      <button class="btn small" type="button" data-sheet="folder-only">담은 것만 보기</button></div>
-    <div class="pick-list" id="folder-list"></div>
-    <button class="btn primary" type="button" data-sheet="save-folder">저장</button>
-    ${f.id ? `<button class="btn small danger" type="button" data-sheet="delete-folder">폴더 삭제 (운동은 그대로)</button>` : ""}`);
-  state.folderOnly = false;
-  renderFolderList();
-}
-
-function renderFolderList() {
-  const q = ($("folder-search")?.value || "").replace(/\s/g, "").toLowerCase();
-  const chosen = state.folderDraft.exIds;
-  const list = exList()
-    .filter((e) => !e.hidden)
-    .filter((e) => !state.folderOnly || chosen.has(e.id))
-    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q));
-  $("folder-count").textContent = `${chosen.size}개 담음`;
-  $("folder-list").innerHTML = PARTS.map((part) => {
-    const items = list.filter((e) => e.part === part);
-    if (!items.length) return "";
-    return `<h3 class="muted small-text">${part}</h3>${items
-      .map((e) => `<label class="pick-check">${thumb(e)}<span class="grow">${esc(e.name)}</span>
-        <input type="checkbox" data-fx="${esc(e.id)}" ${chosen.has(e.id) ? "checked" : ""}></label>`)
-      .join("")}`;
-  }).join("") || `<p class="muted">해당하는 종목이 없어요.</p>`;
-}
-
-function saveFolder() {
-  const name = $("folder-name").value.trim();
-  if (!name) return toast("폴더 이름을 입력해 주세요");
-  const { id, exIds } = state.folderDraft;
-  if (id) Object.assign(folders().find((f) => f.id === id), { name, exIds: [...exIds] });
-  else state.data.folders.push({ id: newId(), name, exIds: [...exIds] });
+function newFolder() {
+  const name = prompt("폴더 이름 (예: 회사 헬스장, OO헬스 강남점)");
+  if (!name?.trim()) return;
+  const f = { id: newId(), name: name.trim().slice(0, 30), exIds: [] };
+  state.data.folders.push(f);
   persist(true);
-  toast("폴더를 저장했어요");
-  openManage();
+  state.managePart = `f:${f.id}`;
+  state.folderOnly = false;
+  if (!$("manage-list")) return openManage();
+  renderManageFilters();
+  renderManageList();
+  toast("이제 이 폴더에 넣을 운동을 눌러 담으세요");
+}
+
+function renameFolder() {
+  const f = manageFolder();
+  if (!f) return;
+  const name = prompt("폴더 이름", f.name);
+  if (!name?.trim()) return;
+  f.name = name.trim().slice(0, 30);
+  persist(true);
+  renderManageFilters();
 }
 
 function deleteFolder() {
-  const { id } = state.folderDraft;
-  const f = folders().find((x) => x.id === id);
+  const f = manageFolder();
   if (!f || !confirm(`'${f.name}' 폴더를 지울까요? 안에 담긴 운동과 기록은 그대로예요.`)) return;
   state.data.folders = folders().filter((x) => x !== f);
+  state.managePart = "전체";
   persist(true);
-  openManage();
+  renderManageFilters();
+  renderManageList();
 }
 
 /** Big picture of an exercise with its muscles. */
@@ -1429,12 +1459,14 @@ sheetBody.addEventListener("click", (event) => {
   const mg = event.target.closest("[data-muscle-group]");
   if (mg) {
     state.pickMuscle = mg.dataset.muscleGroup;
+    if ($("manage-list")) return renderManageFilters(), renderManageList();
     renderPickFilters();
     return renderPickList();
   }
   const eq = event.target.closest("[data-eq]");
   if (eq) {
     state.pickEq = eq.dataset.eq;
+    if ($("manage-list")) return renderManageFilters(), renderManageList();
     renderPickFilters();
     return renderPickList();
   }
@@ -1451,6 +1483,8 @@ sheetBody.addEventListener("click", (event) => {
   }
   const add = event.target.closest("[data-add]");
   if (add) return addExercise(add.dataset.add);
+  const fx = event.target.closest("[data-fx]");
+  if (fx && !event.target.closest(".more")) return toggleFolderExercise(fx.dataset.fx);
   const edit = event.target.closest("[data-edit]");
   if (edit) {
     const fromPicker = Boolean($("pick-list"));
@@ -1484,12 +1518,12 @@ sheetBody.addEventListener("click", (event) => {
     state.form.panel = null;
     return openExerciseForm();
   }
-  const folder = event.target.closest("[data-folder]");
-  if (folder) return openFolder(folder.dataset.folder);
   const mpart = event.target.closest("[data-mpart]");
   if (mpart) {
     state.managePart = mpart.dataset.mpart;
-    for (const c of $("manage-parts").children) c.classList.toggle("on", c.dataset.mpart === state.managePart);
+    state.folderOnly = false;
+    renderManageFilters();
+    $("manage-scroll").scrollTop = 0;
     return renderManageList();
   }
   const s = event.target.closest("[data-sheet]");
@@ -1497,7 +1531,9 @@ sheetBody.addEventListener("click", (event) => {
   const actions = {
     close: () => (state.pickTarget === "routine" && $("pick-list") ? openRoutineEditor() : closeSheet()),
     picker: openPicker,
-    manage: openManage,
+    manage: () => openManage(Boolean($("pick-list"))),
+    "manage-back": () => (state.manageFromPicker ? openPicker(state.pickTarget, state.pickSelected ?? []) : closeSheet()),
+    "rename-folder": renameFolder,
     new: () => openExerciseForm(null, "manage"),
     "new-from-picker": () => {
       const keep = [...state.pickSelected];
@@ -1604,12 +1640,12 @@ sheetBody.addEventListener("click", (event) => {
       closeSheet();
       render();
     },
-    "new-folder": () => openFolder(null),
-    "save-folder": saveFolder,
+    "new-folder": newFolder,
     "delete-folder": deleteFolder,
     "folder-only": () => {
       state.folderOnly = !state.folderOnly;
-      renderFolderList();
+      renderManageFilters();
+      renderManageList();
     },
     "pick-media": () => $("media-file").click(),
     "remove-media": async () => {
@@ -1643,15 +1679,9 @@ sheetBody.addEventListener("click", (event) => {
 sheetBody.addEventListener("input", (event) => {
   if (event.target.id === "pick-search") renderPickList();
   if (event.target.id === "manage-search") renderManageList();
-  if (event.target.id === "folder-search") renderFolderList();
   if (event.target.id === "motion-search") {
     state.form.motionQuery = event.target.value;
     $("motion-rows").innerHTML = motionRows();
-  }
-  if (event.target.dataset.fx) {
-    const set = state.folderDraft.exIds;
-    event.target.checked ? set.add(event.target.dataset.fx) : set.delete(event.target.dataset.fx);
-    $("folder-count").textContent = `${set.size}개 담음`;
   }
   if (event.target.id === "set-height") {
     const v = Number(event.target.value);
