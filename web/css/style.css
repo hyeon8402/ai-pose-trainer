@@ -341,3 +341,37 @@ body { background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) 
 #btn-start { order: 0; }
 #btn-file { order: 1; }
 .splash-buttons .btn.big { white-space: nowrap; font-size: 0.9rem; }
+
+/* ==== UI POLISH 3 ==== */
+/* Camera Result Sheet (08-카메라결과): score badge pill, tighter 3x2 cards, cleaner rep table */
+.score-big {
+  font-size: 2.75rem;
+  letter-spacing: -0.03em;
+}
+.r-grid {
+  gap: 7px;
+}
+.r-grid div {
+  border-radius: 14px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.r-grid span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  line-height: 1.25;
+}
+.rep-table {
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(24, 29, 40, 0.65);
+}
+.rep-table th {
+  padding: 8px 4px;
+  background: #1b202c;
+}
+.rep-table td {
+  padding: 8px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}

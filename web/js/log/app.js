@@ -194,18 +194,26 @@ function renderOverview(w) {
     .join("");
   return `
   <div class="ov-top">
-    <h2>${workoutTitle(w)}</h2>
-    ${w.planned ? "" : `<b class="rest-time" id="elapsed">0:00</b>`}
+    <div class="grow">
+      <span class="eyebrow">${w.planned ? "WORKOUT PLAN" : "ACTIVE SESSION"}</span>
+      <h2>${workoutTitle(w)}</h2>
+    </div>
+    ${w.planned ? `<span class="count-pill">${w.exercises.length}종목</span>` : `<b class="rest-time" id="elapsed">0:00</b>`}
     <button class="btn small icon" type="button" data-action="workout-menu" aria-label="운동 메뉴">⋯</button>
   </div>
-  <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
+  <section class="card map-card">
+    <div class="row between"><span class="muted small-text">타겟 자극 부위</span><span class="map-legend"><i></i>주동근 <em></em>보조근</span></div>
+    <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
+  </section>
   ${w.exercises.length
-    ? `<div class="ov-list">${rows}</div>
-       <p class="legend">${w.planned ? "순서를 정하고 '시작'을 누르세요. ⋯로 순서를 바꾸거나 뺄 수 있어요." : "운동을 누르면 세트를 기록하는 화면이 열려요."}</p>`
+    ? `<section class="card ov-card">
+         <div class="row between"><h3>운동 목록</h3><span class="muted small-text">${w.planned ? "⋯로 순서 변경·삭제" : "항목을 눌러 세트 입력"}</span></div>
+         <div class="ov-list">${rows}</div>
+       </section>`
     : `<section class="card empty">'운동 추가'로 오늘 할 운동을 골라 보세요.</section>`}
   <div class="bottom-action two">
     ${w.planned
-      ? `<button class="btn free" type="button" data-action="begin">▶ 시작</button>`
+      ? `<button class="btn free" type="button" data-action="begin">▶ 운동 시작</button>`
       : `<button class="btn free" type="button" data-action="finish">⚑ 운동 완료</button>`}
     <button class="btn add-routine" type="button" data-action="pick">＋ 운동 추가</button>
   </div>`;
@@ -324,19 +332,31 @@ function renderResult() {
     })
     .join("");
   return `
-  <div class="ov-top"><h2>${workoutTitle(w)}</h2><span class="muted small-text">${dateText(w.start, true)}</span></div>
-  <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
-  <div class="res-grid">
-    <div><b>${nth}<small>번째</small></b><span>운동</span></div>
-    <div><b>${sum.minutes}<small>분</small></b><span>시간</span></div>
-    <div><b>${fmt(sum.volume, 0)}<small>kg</small></b><span>볼륨</span></div>
-    <div><b>${w.exercises.length}</b><span>종목</span></div>
-    <div><b>${sum.sets}<small>세트</small></b><span>세트</span></div>
-    <div><b>${reps}<small>회</small></b><span>횟수</span></div>
-  </div>
-  <section class="card">${lines || '<span class="muted">완료한 세트가 없어요</span>'}</section>
+  <section class="res-hero">
+    <div class="row between">
+      <div>
+        <span class="eyebrow">WORKOUT COMPLETE</span>
+        <h2>${workoutTitle(w)}</h2>
+        <span class="muted small-text">${dateText(w.start, true)}</span>
+      </div>
+      <span class="nth-badge">#${nth}번째 기록</span>
+    </div>
+    <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
+    <div class="res-grid">
+      <div><b>${sum.minutes}<small>분</small></b><span>운동 시간</span></div>
+      <div><b>${fmt(sum.volume, 0)}<small>kg</small></b><span>총 볼륨</span></div>
+      <div><b>${sum.sets}<small>세트</small></b><span>완료 세트</span></div>
+      <div><b>${w.exercises.length}<small>종목</small></b><span>수행 종목</span></div>
+      <div><b>${reps}<small>회</small></b><span>총 반복</span></div>
+      <div><b>${nth}<small>회차</small></b><span>누적 운동</span></div>
+    </div>
+  </section>
+  <section class="card">
+    <h3>종목별 수행 요약</h3>
+    ${lines || '<span class="muted">완료한 세트가 없어요</span>'}
+  </section>
   <section class="card rate-card">
-    <h3>축하합니다! 오늘 운동은 어땠나요?</h3>
+    <h3>오늘 운동 만족도는 어땠나요?</h3>
     <div class="stars">${[1, 2, 3, 4, 5].map((v) => `<button type="button" class="${(w.rating ?? 0) >= v ? "on" : ""}" data-action="rate" data-v="${v}" aria-label="${v}점">★</button>`).join("")}</div>
     <textarea id="w-note" rows="3" maxlength="500" placeholder="운동을 마치며 느낀 점을 메모해 보세요.">${esc(w.note ?? "")}</textarea>
   </section>
@@ -1801,8 +1821,17 @@ function workoutCardBody(w) {
     })
     .join("");
   return `
-    <div class="row between"><b>${dateText(w.start)}</b><span class="muted small-text">${sum.minutes}분 · ${sum.sets}세트 · ${fmt(sum.volume, 0)}kg</span></div>
-    ${w.title || w.rating ? `<div class="muted small-text">${w.title ? esc(w.title) : ""}${w.rating ? ` <span class="star-mini">${"★".repeat(w.rating)}</span>` : ""}</div>` : ""}
+    <div class="w-head">
+      <div>
+        <b class="w-date">${dateText(w.start)}</b>
+        ${w.title || w.rating ? `<div class="w-sub">${w.title ? `<span>${esc(w.title)}</span>` : ""}${w.rating ? `<span class="star-mini">${"★".repeat(w.rating)}</span>` : ""}</div>` : ""}
+      </div>
+      <div class="w-meta-pills">
+        <span>${sum.minutes}분</span>
+        <span>${sum.sets}세트</span>
+        <b>${fmt(sum.volume, 0)}kg</b>
+      </div>
+    </div>
     <div class="chips-line">${sum.muscles.map((m) => `<span class="chip">${MUSCLES[m].name}</span>`).join("")}</div>
     <ul class="w-lines">${lines}</ul>
     ${w.note ? `<p class="w-note">${esc(w.note)}</p>` : ""}`;
@@ -1878,7 +1907,8 @@ function renderExerciseStats() {
         ? `<div class="stat"><b>${best("maxReps")}</b><span>최고 횟수</span></div><div class="stat"><b>${fmt(best("volume"), 0)}</b><span>최고 볼륨</span></div>`
         : `<div class="stat"><b>${best("maxSec")}</b><span>최고 시간 (초)</span></div><div class="stat"><b>${hist.reduce((n, r) => n + r.sets, 0)}</b><span>총 세트</span></div>`;
   return `
-  <section class="card">
+  <section class="card ex-stat-card">
+    <span class="eyebrow">EXERCISE PROGRESS</span>
     <select id="stats-ex" class="field">${usedIds
       .map((id) => `<option value="${esc(id)}" ${id === state.statsEx ? "selected" : ""}>${esc(exName(id))}</option>`)
       .join("")}</select>
@@ -1971,6 +2001,12 @@ function renderStats() {
 
   return `
   ${fatigueCard()}
+  <div class="section-head stats-divider">
+    <div>
+      <span class="eyebrow">TRAINING ANALYTICS</span>
+      <h2 class="section-title">운동량 및 추이 분석</h2>
+    </div>
+  </div>
   <section class="card controls">
     <div class="row">
       <select class="pill green" id="st-group" aria-label="부위">${["전체", ...GROUPS].map((g) => `<option ${g === st.group ? "selected" : ""}>${g}</option>`).join("")}</select>
@@ -1980,18 +2016,19 @@ function renderStats() {
     </div>
   </section>
   <section class="card">
-    <h2>이번 ${unitName}에</h2>
+    <div class="row between"><h2>부위별 비교</h2><span class="muted small-text">이번 ${unitName} vs 지난${unitName}</span></div>
     ${groupBars(cur, prev)}
     <div class="chart-legend"><span><i class="c-cur"></i>이번 ${unitName}</span><span><i class="c-prev"></i>지난${unitName}</span></div>
   </section>
   <section class="card">
+    <span class="eyebrow">CUMULATIVE TREND</span>
     <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(curRun[today])}</b> ${verb[st.metric]}<br>
       <span class="muted">지난${unitName} ${dayName}보다 ${moreLess(curRun[today] - sameDayPrev)}</span></p>
     ${runChart(curRun, prevRun, today, week, prevDays)}
     <div class="chart-legend"><span><i class="c-cur line"></i>이번 ${unitName}</span><span><i class="c-prev line"></i>지난${unitName}</span></div>
   </section>
   <section class="card">
-    <div class="row between"><h2>기간별</h2>${seg("periods", [[3, "3"], [6, "6"], [9, "9"], [12, "12"]], st.periods)}</div>
+    <div class="row between"><h2>기간별 추이</h2>${seg("periods", [[3, "3"], [6, "6"], [9, "9"], [12, "12"]], st.periods)}</div>
     <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(series[series.length - 1].value)}</b> ${verb[st.metric]}<br>
       <span class="muted">지난 ${past.length}${week ? "주" : "개월"} 평균보다 ${moreLess(series[series.length - 1].value - average)}</span></p>
     ${periodChart(series, average, week)}
@@ -2272,7 +2309,7 @@ function openSettings() {
         <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
       <label class="row between setting-line"><span>휴식 끝 알림 소리</span><input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
       <button class="btn manage-ex-btn" type="button" data-sheet="manage">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11"/><path d="M6.5 17.5h11"/><path d="M6 20v-2a6 6 0 1 1 12 0v2"/><path d="M6 4v2a6 6 0 1 0 12 0V4"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/><path d="M21 9v6"/><line x1="6.5" y1="12" x2="17.5" y2="12"/></svg>
         <span>운동 종류 · 폴더 관리</span>
       </button>
     </div>

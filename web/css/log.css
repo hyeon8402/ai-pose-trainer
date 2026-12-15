@@ -1223,3 +1223,214 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   color: #f87171;
   font-weight: 700;
 }
+
+/* ==== UI POLISH 3 ==== */
+/* Fix rest bar backdrop bleed & add generous bottom scroll clearance across all tabs */
+.log-app {
+  padding-bottom: calc(176px + env(safe-area-inset-bottom));
+}
+.bottom-action.rest-ctl {
+  background: #141923;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* 1. History tab (01-기록): refined calendar & structured workout cards */
+.calendar {
+  gap: 5px;
+  margin-top: 4px;
+}
+.calendar .dow {
+  font-weight: 700;
+  padding-bottom: 4px;
+}
+.calendar button {
+  border-radius: 12px;
+  font-weight: 600;
+}
+.w-card {
+  padding: 15px;
+  gap: 10px;
+}
+.w-more {
+  top: 12px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.w-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 30px;
+}
+.w-date {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.w-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.w-meta-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.w-meta-pills span,
+.w-meta-pills b {
+  font-size: 0.74rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #1b202c;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+.w-meta-pills b {
+  color: #ff7b63;
+  border-color: rgba(255, 90, 60, 0.28);
+  background: rgba(255, 90, 60, 0.1);
+}
+.w-lines {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 6px;
+}
+.w-lines li span:first-child {
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+/* 2. Stats tab (02-통계): section hierarchy & clearer chart separation */
+.stats-divider {
+  margin-top: 8px;
+  padding-top: 6px;
+}
+.card.controls {
+  background: rgba(24, 29, 40, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* 3. Exercise stats tab (03-종목): highlight primary stat box */
+.ex-stat-card .stat-grid .stat:first-child {
+  background: linear-gradient(145deg, rgba(255, 90, 60, 0.16), rgba(24, 29, 40, 0.95));
+  border: 1px solid rgba(255, 90, 60, 0.34);
+}
+.ex-stat-card .stat-grid .stat:first-child b {
+  color: #ff7b63;
+}
+.stat {
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* 4. Workout overview (renderOverview): target map card & elevated exercise rows */
+.map-card {
+  padding: 12px 14px;
+}
+.map-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.map-legend i,
+.map-legend em {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 3px;
+  font-style: normal;
+}
+.map-legend i { background: #ff5a3c; }
+.map-legend em { background: #fbbf24; }
+.ov-card {
+  gap: 8px;
+}
+.ov-list {
+  gap: 8px;
+}
+.ov-row {
+  background: #1b202c;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 4px 6px 4px 10px;
+}
+.ov-row.all {
+  border-color: rgba(52, 211, 153, 0.32);
+  background: rgba(52, 211, 153, 0.06);
+}
+
+/* 5. Workout result screen (renderResult): hero banner & card-styled stat boxes */
+.res-hero {
+  background: linear-gradient(155deg, #181e2c 0%, #11151e 100%);
+  border: 1px solid rgba(255, 90, 60, 0.26);
+  border-radius: 22px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.res-hero h2 {
+  margin: 2px 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.nth-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 90, 60, 0.16);
+  border: 1px solid rgba(255, 90, 60, 0.34);
+  color: #ff7b63;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.res-grid {
+  gap: 8px;
+  margin: 0;
+}
+.res-grid div {
+  background: rgba(11, 13, 18, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 10px 6px;
+}
+.chips-sets b {
+  border: 1px solid rgba(255, 90, 60, 0.28);
+}
+
+/* 6. Custom exercise form (openExerciseForm): dashed motion slot & pill field buttons */
+.motion-slot {
+  min-height: 184px;
+  border-radius: 18px;
+  background: rgba(27, 32, 44, 0.55);
+  border: 1.5px dashed rgba(255, 255, 255, 0.14);
+}
+.motion-empty b {
+  background: rgba(255, 90, 60, 0.16);
+  color: #ff7b63;
+}
+.field-btn {
+  border-radius: 14px;
+  background: #1b202c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 11px 12px;
+}
+.field-btn.empty {
+  border-color: rgba(255, 90, 60, 0.34);
+  background: rgba(255, 90, 60, 0.07);
+}
+/* custom exercise form in the tall sheet: don't stretch the 추가 button over the empty space */
+.sheet.tall .sheet-inner:has(.form-top) { grid-template-rows: none; align-content: start; }
+.sheet-inner:has(.form-top) .big-start { min-height: 52px; height: auto; }
