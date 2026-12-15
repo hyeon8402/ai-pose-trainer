@@ -158,10 +158,10 @@ button.rest-time { background: none; border: 0; color: inherit; padding: 0; text
 
 /* ---- fatigue ---- */
 .body-map { width: 100%; max-width: 420px; margin: 0 auto; display: block; }
-.body-map .body-base { fill: #1f242e; }
-.body-map .muscles > * { stroke: #0f1115; stroke-width: 1.2; cursor: pointer; }
-.body-map .muscles > .picked { stroke: #fff; stroke-width: 2; }
-.body-map text { fill: var(--muted); font-size: 13px; }
+.body-map .body-base { fill: #262c37; }
+.body-map .muscles > * { stroke: #0f1115; stroke-width: 2.5; cursor: pointer; }
+.body-map .muscles > .picked { stroke: #fff; stroke-width: 5; }
+.body-map text { fill: var(--muted); font-size: 34px; }
 .fatigue-legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 0.78rem; color: var(--muted); }
 .fatigue-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 
