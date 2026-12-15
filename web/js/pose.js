@@ -8,8 +8,12 @@
  */
 const VERSION = "0.10.21";
 const LIBRARY_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
-const MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+// "full" is more accurate than "lite" and still runs in real time on recent phones.
+// If it cannot be loaded, the detector falls back to "lite".
+const MODEL_URLS = [
+  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+];
 
 export class PoseDetector {
   constructor(library, fileset) {
@@ -27,13 +31,16 @@ export class PoseDetector {
     const fileset = await library.FilesetResolver.forVisionTasks(`${LIBRARY_URL}/wasm`);
     const detector = new PoseDetector(library, fileset);
     let lastError = null;
-    for (const delegate of ["GPU", "CPU"]) {
-      try {
-        detector.landmarker = await detector._make(delegate);
-        detector.delegate = delegate;
-        return detector;
-      } catch (error) {
-        lastError = error; // GPU is not available everywhere: fall back to CPU
+    for (const model of MODEL_URLS) {
+      for (const delegate of ["GPU", "CPU"]) {
+        try {
+          detector.model = model;
+          detector.landmarker = await detector._make(delegate);
+          detector.delegate = delegate;
+          return detector;
+        } catch (error) {
+          lastError = error; // GPU is not available everywhere: fall back to CPU
+        }
       }
     }
     throw lastError;
@@ -41,7 +48,7 @@ export class PoseDetector {
 
   _make(delegate) {
     return this.library.PoseLandmarker.createFromOptions(this.fileset, {
-      baseOptions: { modelAssetPath: MODEL_URL, delegate },
+      baseOptions: { modelAssetPath: this.model, delegate },
       runningMode: "VIDEO",
       numPoses: 1,
       minPoseDetectionConfidence: 0.5,
@@ -51,8 +58,9 @@ export class PoseDetector {
   }
 
   /**
-   * Returns 33 [x, y, visibility] landmarks in pixel coordinates of the video, or null
-   * when nobody is detected.
+   * Returns 33 [x, y, visibility, wx, wy, wz] landmarks (pixels for drawing, then MediaPipe's
+   * 3D world coordinates in metres for camera-independent joint angles), or null when
+   * nobody is detected.
    */
   detect(video, nowMs) {
     if (!this.landmarker) return null;
@@ -68,9 +76,15 @@ export class PoseDetector {
     }
     const pose = result && result.landmarks && result.landmarks[0];
     if (!pose) return null;
+    const world = result.worldLandmarks && result.worldLandmarks[0];
     const w = video.videoWidth;
     const h = video.videoHeight;
-    return pose.map((p) => [p.x * w, p.y * h, p.visibility ?? 1]);
+    return pose.map((p, i) => {
+      const point = [p.x * w, p.y * h, p.visibility ?? 1];
+      const q = world && world[i];
+      if (q) point.push(q.x, q.y, q.z);
+      return point;
+    });
   }
 
   /** Some phones fail on the GPU at the first frame: silently switch to the CPU. */

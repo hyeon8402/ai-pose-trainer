@@ -10,10 +10,24 @@
  * ankle 27/28 (left/right).
  */
 
-export const MIN_VISIBILITY = 0.5;
+export const MIN_VISIBILITY = 0.4; // lower so the far side of the body drops out less
 
-/** Angle in degrees at point b, formed by points a-b-c (each is [x, y, ...]). */
+/**
+ * Angle in degrees at point b, formed by points a-b-c.
+ * Points are [x, y, visibility] or [x, y, visibility, wx, wy, wz]. When all three carry
+ * 3D world coordinates the angle is measured in 3D, so it stays correct whether the
+ * camera sees the body from the side, at 45 degrees or from the front.
+ */
 export function calculateAngle(a, b, c) {
+  if (a.length >= 6 && b.length >= 6 && c.length >= 6) {
+    const u = [a[3] - b[3], a[4] - b[4], a[5] - b[5]];
+    const v = [c[3] - b[3], c[4] - b[4], c[5] - b[5]];
+    const len = Math.hypot(...u) * Math.hypot(...v);
+    if (len > 1e-9) {
+      const cos = Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / len));
+      return (Math.acos(cos) * 180) / Math.PI;
+    }
+  }
   const radians =
     Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(a[1] - b[1], a[0] - b[0]);
   const angle = Math.abs((radians * 180) / Math.PI);
@@ -209,9 +223,9 @@ export class Exercise {
 /** Counts squats from the knee angle (hip-knee-ankle), best seen from the side. */
 export class SquatCounter extends Exercise {
   label = "Squat";
-  UP_ANGLE = 160;
-  START_ANGLE = 150;
-  DOWN_ANGLE = 100;
+  UP_ANGLE = 155;
+  START_ANGLE = 145;
+  DOWN_ANGLE = 110;
   MAX_TORSO_LEAN = 70; // degrees from vertical
   SIDES = [
     [11, 23, 25, 27], // left: shoulder, hip, knee, ankle
@@ -261,9 +275,9 @@ export class SquatCounter extends Exercise {
  */
 export class PushUpCounter extends Exercise {
   label = "Push-up";
-  UP_ANGLE = 155;
+  UP_ANGLE = 150;
   START_ANGLE = 140;
-  DOWN_ANGLE = 95;
+  DOWN_ANGLE = 105;
   MAX_TILT = 40; // max degrees from horizontal (shoulder->hip line)
   MIN_BODY_ANGLE = 150; // below this the body is bent at the hips
   SIDES = [
