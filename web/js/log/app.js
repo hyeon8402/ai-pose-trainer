@@ -21,7 +21,7 @@ import {
   previousSets,
   workoutSummary,
 } from "./calc.js";
-import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup } from "./catalog.js";
+import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
 import { askToKeep, backupMedia, backupText, dayPart, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
 
@@ -70,10 +70,12 @@ const PART_ICON = { 가슴: "🫁", 등: "🔙", 어깨: "🤷", 팔: "💪", �
 /** Picture of an exercise: the user's own photo/GIF, else the two built-in photos taking turns. */
 function thumb(e, cls = "thumb") {
   if (!e) return `<span class="${cls} none">?</span>`;
-  const own = mediaUrl(e.id);
+  const own = e.id ? mediaUrl(e.id) : null;
   if (own) return `<span class="${cls}"><img src="${own}" alt="" loading="lazy"></span>`;
-  if (e.img) {
-    return `<span class="${cls} anim"><img src="${e.img}-0.jpg" alt="" loading="lazy"><img src="${e.img}-1.jpg" alt="" loading="lazy"></span>`;
+  // "비슷한 운동 모션": another exercise's photos
+  const img = e.imgFrom ? findExercise(e.imgFrom, exerciseList(state.data))?.img : e.img;
+  if (img) {
+    return `<span class="${cls} anim"><img src="${img}-0.jpg" alt="" loading="lazy"><img src="${img}-1.jpg" alt="" loading="lazy"></span>`;
   }
   return `<span class="${cls} none">${PART_ICON[e.part] ?? "🏋️"}</span>`;
 }
@@ -552,9 +554,9 @@ sheet.addEventListener("click", (event) => {
   if (event.target === sheet) closeSheet(); // tap outside
 });
 
-function openPicker(target = "workout") {
+function openPicker(target = "workout", keep = []) {
   state.pickTarget = target;
-  state.pickSelected = [];
+  state.pickSelected = [...keep];
   openSheet(`
     <div class="picker-top">
       <button class="btn small icon" type="button" data-sheet="close" aria-label="닫기">‹</button>
@@ -717,53 +719,127 @@ function renderManageList() {
     : `<p class="muted">해당하는 종목이 없어요.</p>`;
 }
 
-/** Form for a new exercise (id null) or an existing one. `from` decides where "back" goes. */
+const KINDS = [["weight", "무게 × 횟수"], ["reps", "오직 횟수만"], ["time", "오직 시간만"]];
+
+/**
+ * Form for a new exercise (id null) or an existing one, laid out like the custom-exercise
+ * screen: motion picture on top, then name, category, record type and muscles. Opening it
+ * again with no id argument redraws the form being edited (after picking a motion etc.).
+ */
 function openExerciseForm(id, from = "manage") {
-  const e = id ? exOf(id) : { name: "", part: "가슴", eq: state.pickEq !== "전체" ? state.pickEq : "기타", kind: "weight", primary: [], secondary: [] };
-  const original = id ? builtInExercise(id) : null;
-  const used = id ? usage().get(id) || 0 : 0;
-  const checks = (name, chosen) =>
-    Object.entries(MUSCLES)
-      .map(([mid, m]) => `<label><input type="checkbox" name="${name}" value="${mid}" ${chosen.includes(mid) ? "checked" : ""}>${m.name}</label>`)
-      .join("");
+  if (id !== undefined) {
+    const e = id ? exOf(id) : null;
+    state.form = {
+      id,
+      from,
+      pendingMedia: null,
+      panel: null,
+      values: {
+        name: e?.name ?? "",
+        eq: e?.eq ?? (state.pickEq !== "전체" ? state.pickEq : "기타"),
+        kind: e?.kind ?? "weight",
+        primary: [...(e?.primary ?? [])],
+        secondary: [...(e?.secondary ?? [])],
+        imgFrom: e?.imgFrom ?? null,
+        folders: folders().filter((f) => (id ? f.exIds.includes(id) : state.pickPart === `f:${f.id}`)).map((f) => f.id),
+      },
+    };
+  }
+  const { id: fid, values: v, panel } = state.form;
+  const e = fid ? exOf(fid) : null;
+  const original = fid ? builtInExercise(fid) : null;
+  const used = fid ? usage().get(fid) || 0 : 0;
+  const names = (ms) => ms.map((m) => MUSCLES[m]?.name ?? m).join(", ");
+  const draft = { id: fid, img: original?.img, imgFrom: v.imgFrom };
+  const hasPicture = (fid && mediaUrl(fid)) || v.imgFrom || original?.img || state.form.pendingMedia;
+  const picture = state.form.pendingMedia
+    ? `<span class="thumb motion-pic"><img src="${URL.createObjectURL(state.form.pendingMedia)}" alt=""></span>`
+    : hasPicture ? thumb(draft, "thumb motion-pic") : `<span class="motion-empty"><b>＋</b>비슷한 운동 모션 추가</span>`;
   const extra = [];
-  if (id && original && e.edited) extra.push(`<button class="btn small" type="button" data-sheet="restore">기본값으로 되돌리기</button>`);
-  if (id && e.hidden) extra.push(`<button class="btn small" type="button" data-sheet="unhide">다시 보이기</button>`);
-  else if (id && original) extra.push(`<button class="btn small danger" type="button" data-sheet="hide">숨기기</button>`);
-  if (id && e.mine) extra.push(`<button class="btn small danger" type="button" data-sheet="delete-exercise">삭제</button>`);
+  if (fid && original && e.edited) extra.push(`<button class="btn small" type="button" data-sheet="restore">기본값으로</button>`);
+  if (fid && e.hidden) extra.push(`<button class="btn small" type="button" data-sheet="unhide">다시 보이기</button>`);
+  else if (fid && original) extra.push(`<button class="btn small danger" type="button" data-sheet="hide">숨기기</button>`);
+  if (fid && e.mine) extra.push(`<button class="btn small danger" type="button" data-sheet="delete-exercise">삭제</button>`);
+
+  // bottom list for the field being chosen
+  const radio = (list, current, key) =>
+    list.map(([val, text]) => `<button type="button" class="opt ${val === current ? "on" : ""}" data-opt="${key}" data-v="${esc(val)}"><i></i>${text}</button>`).join("");
+  const checks = (key, chosen) =>
+    Object.entries(MUSCLES).map(([m, info]) => `<button type="button" class="opt ${chosen.includes(m) ? "on" : ""}" data-opt="${key}" data-v="${m}"><i class="box"></i>${info.name}</button>`).join("");
+  const panels = {
+    eq: ["카테고리", radio(EQUIPMENT.map((q) => [q, q]), v.eq, "eq")],
+    kind: ["기록 방식", radio(KINDS, v.kind, "kind")],
+    primary: ["주 근육 (피로도 1세트)", checks("primary", v.primary)],
+    secondary: ["보조 근육 (피로도 0.5세트)", checks("secondary", v.secondary)],
+    folders: ["폴더", folders().map((f) => `<button type="button" class="opt ${v.folders.includes(f.id) ? "on" : ""}" data-opt="folders" data-v="${esc(f.id)}"><i class="box"></i>${esc(f.name)}</button>`).join("")],
+    "motion-list": ["비슷한 운동 모션 고르기", `<input type="search" id="motion-search" placeholder="검색 (예: 로우)" autocomplete="off" value="${esc(state.form.motionQuery ?? "")}"><div id="motion-rows">${motionRows()}</div>`],
+    motion: ["비슷한 운동 모션 추가", `
+      <button type="button" class="opt" data-sheet="motion-list"><i class="ic">☰</i>운동 목록에서 고르기</button>
+      <button type="button" class="opt" data-sheet="pick-media"><i class="ic">🖼</i>갤러리 (사진·GIF)</button>
+      ${(fid && mediaUrl(fid)) || v.imgFrom || state.form.pendingMedia ? `<button type="button" class="opt danger" data-sheet="remove-picture"><i class="ic">✕</i>그림 지우기</button>` : ""}`],
+  };
   openSheet(`
-    <div class="row between"><h2>${id ? "운동 수정" : "새 운동"}</h2>
-      <button class="btn small" type="button" data-sheet="${from === "picker" ? "picker" : "manage"}">뒤로</button></div>
-    <input type="text" id="ex-name" placeholder="이름 (예: 스미스 머신 스쿼트)" maxlength="40" value="${esc(e.name)}">
-    <div class="row">
-      <select id="ex-part" class="grow">${PARTS.map((p) => `<option ${p === e.part ? "selected" : ""}>${p}</option>`).join("")}</select>
-      <select id="ex-eq" class="grow" aria-label="장비">${EQUIPMENT.map((q) => `<option ${q === (e.eq ?? "기타") ? "selected" : ""}>${q}</option>`).join("")}</select>
-      <select id="ex-kind" class="grow">${[["weight", "무게 × 횟수"], ["reps", "횟수 (맨몸)"], ["time", "시간"]]
-        .map(([v, t]) => `<option value="${v}" ${v === e.kind ? "selected" : ""}>${t}</option>`)
-        .join("")}</select>
-    </div>
-    <div class="row">${thumb(id ? e : null, "thumb big-thumb")}
-      <div class="grow" style="display:grid;gap:6px">
-        <button class="btn small" type="button" data-sheet="pick-media">${id && mediaUrl(id) ? "사진/GIF 바꾸기" : "내 사진/GIF 넣기"}</button>
-        ${id && mediaUrl(id) ? `<button class="btn small danger" type="button" data-sheet="remove-media">내 사진 지우기${e.img ? " (기본 사진으로)" : ""}</button>` : ""}
-        <span class="legend">사진이나 GIF는 이 폰에만 저장돼요.</span>
-      </div></div>
+    <div class="form-top"><button class="btn small icon" type="button" data-sheet="form-back" aria-label="뒤로">‹</button>
+      <h2>${fid ? "운동 수정" : "커스텀 운동 추가"}</h2></div>
+    <button type="button" class="motion-slot" data-panel="motion">${picture}</button>
     <input type="file" id="media-file" accept="image/*" hidden>
-    ${folders().length ? `<h3>폴더</h3><div class="muscle-checks">${folders()
-      .map((f) => `<label><input type="checkbox" name="folder" value="${esc(f.id)}" ${id && f.exIds.includes(id) ? "checked" : !id && state.pickPart === `f:${f.id}` ? "checked" : ""}>${esc(f.name)}</label>`)
-      .join("")}</div>` : ""}
-    ${used && id ? `<p class="legend">이 종목은 ${used}번 기록돼 있어요. 바꾸면 지난 기록의 이름·피로도 계산에도 반영돼요.</p>` : ""}
-    <h3>주로 쓰는 근육 <span class="muted small-text">(피로도 1세트)</span></h3><div class="muscle-checks">${checks("primary", e.primary)}</div>
-    <h3>보조 근육 <span class="muted small-text">(0.5세트)</span></h3><div class="muscle-checks">${checks("secondary", e.secondary)}</div>
-    <button class="btn primary" type="button" data-sheet="save-exercise">${id ? "저장" : from === "picker" && active() ? "저장하고 오늘 운동에 추가" : "저장"}</button>
-    ${extra.length ? `<div class="row">${extra.join("")}</div>` : ""}`);
-  state.form = { id, from, pendingMedia: null };
+    <input type="text" id="ex-name" class="field-line" placeholder="운동 이름" maxlength="40" value="${esc(v.name)}">
+    <div class="two-btn">
+      <button type="button" class="field-btn" data-panel="eq">${esc(v.eq)}<small>카테고리</small></button>
+      <button type="button" class="field-btn" data-panel="kind">${KINDS.find(([k]) => k === v.kind)?.[1]}<small>기록 방식</small></button>
+    </div>
+    <div class="two-btn">
+      <button type="button" class="field-btn ${v.primary.length ? "" : "empty"}" data-panel="primary">${v.primary.length ? esc(names(v.primary)) : "주 근육"}<small>${v.primary.length ? "주 근육" : "눌러서 고르기"}</small></button>
+      <button type="button" class="field-btn ${v.secondary.length ? "" : "empty"}" data-panel="secondary">${v.secondary.length ? esc(names(v.secondary)) : "보조 근육"}<small>${v.secondary.length ? "보조 근육" : "눌러서 고르기"}</small></button>
+    </div>
+    ${folders().length ? `<button type="button" class="field-btn wide ${v.folders.length ? "" : "empty"}" data-panel="folders">${v.folders.length ? esc(folders().filter((f) => v.folders.includes(f.id)).map((f) => f.name).join(", ")) : "폴더에 담기"}<small>폴더</small></button>` : ""}
+    ${used && fid ? `<p class="legend">이 종목은 ${used}번 기록돼 있어요. 바꾸면 지난 기록의 이름·피로도 계산에도 반영돼요.</p>` : ""}
+    <button class="btn primary big-start" type="button" data-sheet="save-exercise">${fid ? "저장" : "추가"}</button>
+    ${extra.length ? `<div class="row">${extra.join("")}</div>` : ""}
+    ${panel ? `<div class="panel-backdrop" data-panel-close></div><div class="bottom-panel"><div class="grip"></div><h3>${panels[panel][0]}</h3><div class="opts">${panels[panel][1]}</div>
+      ${["primary", "secondary", "folders"].includes(panel) ? `<button class="btn primary" type="button" data-panel-close>완료</button>` : ""}</div>` : ""}`, "tall");
+}
+
+/** Built-in exercises that have photos, for "비슷한 운동 모션". */
+function motionRows() {
+  const q = (state.form?.motionQuery ?? "").replace(/\s/g, "");
+  return exList()
+    .filter((e) => e.img && !e.mine && (!q || e.name.replace(/\s/g, "").includes(q)))
+    .map((e) => `<button type="button" class="motion-row ${state.form.values.imgFrom === e.id ? "on" : ""}" data-motion="${e.id}">${thumb({ img: e.img }, "thumb")}<span>${esc(e.name)}</span></button>`)
+    .join("");
+}
+
+/** Where "뒤로" (or finishing) on the exercise form goes. */
+function backFromForm(addId) {
+  const f = state.form || {};
+  if (f.from === "picker") return openPicker(f.target ?? state.pickTarget, addId ? [...(f.keep ?? []), addId] : f.keep ?? []);
+  openManage();
+}
+
+/** Keep what was typed when the form is redrawn. */
+function keepFormName() {
+  const input = $("ex-name");
+  if (input && state.form) state.form.values.name = input.value;
+}
+
+function onFormOption(key, value) {
+  const v = state.form.values;
+  if (key === "eq" || key === "kind") {
+    v[key] = value;
+    state.form.panel = null;
+  } else {
+    const list = v[key];
+    const i = list.indexOf(value);
+    i >= 0 ? list.splice(i, 1) : list.push(value);
+    if (key === "primary") v.secondary = v.secondary.filter((m) => m !== value);
+    if (key === "secondary") v.primary = v.primary.filter((m) => m !== value);
+  }
+  openExerciseForm();
 }
 
 /** Put the chosen folders' membership for exercise id. */
 function saveFolders(id) {
-  const chosen = new Set([...sheetBody.querySelectorAll('input[name="folder"]:checked')].map((i) => i.value));
-  if (!sheetBody.querySelector('input[name="folder"]')) return;
+  const chosen = new Set(state.form?.values?.folders ?? []);
   for (const f of folders()) {
     const has = f.exIds.includes(id);
     if (chosen.has(f.id) && !has) f.exIds.push(id);
@@ -778,32 +854,35 @@ async function onMediaChosen(file) {
   const { id } = state.form || {};
   if (!id) {
     // new exercise: keep it until "저장"
+    keepFormName();
     state.form.pendingMedia = file;
-    const box = sheetBody.querySelector(".big-thumb");
-    if (box) box.outerHTML = `<span class="thumb big-thumb"><img src="${URL.createObjectURL(file)}" alt=""></span>`;
-    return toast("저장하면 함께 저장돼요");
+    state.form.panel = null;
+    openExerciseForm();
+    return toast("추가하면 함께 저장돼요");
   }
   try {
+    keepFormName();
     await putMedia(id, file);
     toast("사진을 저장했어요");
     render();
-    openExerciseForm(id, state.form.from);
+    state.form.panel = null;
+    openExerciseForm();
   } catch (_error) {
     toast("사진을 저장하지 못했어요");
   }
 }
 
 function readExerciseForm() {
-  const name = $("ex-name").value.trim();
-  const picked = (n) => [...sheetBody.querySelectorAll(`input[name="${n}"]:checked`)].map((i) => i.value);
-  const primary = picked("primary");
+  keepFormName();
+  const v = state.form.values;
   return {
-    name,
-    part: $("ex-part").value,
-    eq: $("ex-eq").value,
-    kind: $("ex-kind").value,
-    primary,
-    secondary: picked("secondary").filter((m) => !primary.includes(m)),
+    name: v.name.trim(),
+    part: partFor(v.primary, v.eq),
+    eq: v.eq,
+    kind: v.kind,
+    primary: [...v.primary],
+    secondary: [...v.secondary],
+    imgFrom: v.imgFrom || undefined,
   };
 }
 
@@ -820,8 +899,7 @@ function saveExercise() {
     if (state.form.pendingMedia) putMedia(exercise.id, state.form.pendingMedia).then(render, () => toast("사진을 저장하지 못했어요"));
     persist(true);
     toast("새 운동을 만들었어요");
-    if (from === "picker" && active()) return addExercise(exercise.id);
-    return openManage();
+    return backFromForm(exercise.id);
   }
   const own = state.data.customExercises.find((e) => e.id === id);
   if (own) {
@@ -831,7 +909,7 @@ function saveExercise() {
     const original = builtInExercise(id);
     const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
     const edit = {};
-    for (const key of ["name", "part", "kind", "eq"]) if (values[key] !== original[key]) edit[key] = values[key];
+    for (const key of ["name", "part", "kind", "eq", "imgFrom"]) if ((values[key] ?? null) !== (original[key] ?? null)) edit[key] = values[key];
     for (const key of ["primary", "secondary"]) if (!same(values[key], original[key])) edit[key] = values[key];
     if (Object.keys(edit).length) state.data.exerciseEdits[id] = edit;
     else delete state.data.exerciseEdits[id];
@@ -840,7 +918,7 @@ function saveExercise() {
   persist(true);
   toast("저장했어요");
   render();
-  from === "picker" ? openPicker() : openManage();
+  backFromForm();
 }
 
 function setHidden(hide) {
@@ -853,7 +931,7 @@ function setHidden(hide) {
   if (own && !hide) delete own.deleted;
   persist(true);
   toast(hide ? "숨겼어요. 관리 화면의 '숨김'에서 다시 보이게 할 수 있어요" : "다시 보이게 했어요", 3500);
-  from === "picker" ? openPicker() : openManage();
+  backFromForm();
 }
 
 function restoreDefault() {
@@ -884,7 +962,7 @@ function deleteExercise() {
   persist(true);
   render();
   toast("지웠어요");
-  from === "picker" ? openPicker() : openManage();
+  backFromForm();
 }
 
 // ---- folders (e.g. one per gym) ----------------------------------------------
@@ -1009,7 +1087,38 @@ sheetBody.addEventListener("click", (event) => {
   const add = event.target.closest("[data-add]");
   if (add) return addExercise(add.dataset.add);
   const edit = event.target.closest("[data-edit]");
-  if (edit) return openExerciseForm(edit.dataset.edit, "manage");
+  if (edit) {
+    const fromPicker = Boolean($("pick-list"));
+    const keep = [...(state.pickSelected ?? [])];
+    openExerciseForm(edit.dataset.edit, fromPicker ? "picker" : "manage");
+    state.form.keep = keep;
+    state.form.target = state.pickTarget;
+    return;
+  }
+  const panelBtn = event.target.closest("[data-panel]");
+  if (panelBtn && state.form) {
+    keepFormName();
+    state.form.panel = panelBtn.dataset.panel;
+    return openExerciseForm();
+  }
+  if (event.target.closest("[data-panel-close]") && state.form) {
+    keepFormName();
+    state.form.panel = null;
+    return openExerciseForm();
+  }
+  const opt = event.target.closest("[data-opt]");
+  if (opt && state.form) {
+    keepFormName();
+    return onFormOption(opt.dataset.opt, opt.dataset.v);
+  }
+  const motion = event.target.closest("[data-motion]");
+  if (motion && state.form) {
+    keepFormName();
+    state.form.values.imgFrom = motion.dataset.motion;
+    state.form.pendingMedia = null;
+    state.form.panel = null;
+    return openExerciseForm();
+  }
   const folder = event.target.closest("[data-folder]");
   if (folder) return openFolder(folder.dataset.folder);
   const mpart = event.target.closest("[data-mpart]");
@@ -1025,7 +1134,38 @@ sheetBody.addEventListener("click", (event) => {
     picker: openPicker,
     manage: openManage,
     new: () => openExerciseForm(null, "manage"),
-    "new-from-picker": () => openExerciseForm(null, "picker"),
+    "new-from-picker": () => {
+      const keep = [...state.pickSelected];
+      openExerciseForm(null, "picker");
+      state.form.keep = keep;
+      state.form.target = state.pickTarget;
+    },
+    "form-back": () => {
+      const f = state.form || {};
+      if (f.panel) {
+        keepFormName();
+        f.panel = null;
+        return openExerciseForm();
+      }
+      backFromForm();
+    },
+    "motion-list": () => {
+      keepFormName();
+      state.form.panel = "motion-list";
+      openExerciseForm();
+    },
+    "remove-picture": async () => {
+      const f = state.form;
+      keepFormName();
+      f.pendingMedia = null;
+      f.values.imgFrom = null;
+      f.panel = null;
+      if (f.id && mediaUrl(f.id)) {
+        await deleteMedia(f.id).catch(() => {});
+        render();
+      }
+      openExerciseForm();
+    },
     "save-exercise": saveExercise,
     hide: () => setHidden(true),
     unhide: () => setHidden(false),
@@ -1085,6 +1225,10 @@ sheetBody.addEventListener("input", (event) => {
   if (event.target.id === "pick-search") renderPickList();
   if (event.target.id === "manage-search") renderManageList();
   if (event.target.id === "folder-search") renderFolderList();
+  if (event.target.id === "motion-search") {
+    state.form.motionQuery = event.target.value;
+    $("motion-rows").innerHTML = motionRows();
+  }
   if (event.target.dataset.fx) {
     const set = state.folderDraft.exIds;
     event.target.checked ? set.add(event.target.dataset.fx) : set.delete(event.target.dataset.fx);

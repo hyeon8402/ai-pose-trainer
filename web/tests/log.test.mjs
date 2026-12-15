@@ -239,3 +239,11 @@ test("routines and workout titles are kept; day parts", () => {
   assert.equal(dayPart(new Date(2026, 11, 15, 7).getTime()), "아침");
   assert.equal(dayPart(new Date(2026, 11, 15, 2).getTime()), "새벽");
 });
+
+test("partFor works out the body part from the main muscle", async () => {
+  const { partFor, EXERCISES } = await import("../js/log/catalog.js");
+  assert.equal(partFor(["lats"], "머신"), "등");
+  assert.equal(partFor(["quads"], "바벨"), "하체");
+  assert.equal(partFor([], "유산소"), "유산소");
+  for (const e of EXERCISES) if (e.part !== "유산소") assert.equal(partFor(e.primary, e.eq), e.part, e.id);
+});

@@ -106,7 +106,7 @@ export const EXERCISES = [
 for (const e of EXERCISES) e.img = `img/ex/${e.id}`;
 
 /** Equipment, for the picker's third filter row. */
-export const EQUIPMENT = ["맨몸", "바벨", "덤벨", "머신", "케이블", "유산소", "기타"];
+export const EQUIPMENT = ["맨몸", "중량맨몸", "유산소", "스트레칭", "덤벨", "바벨", "스미스머신", "밴드", "머신", "케이블", "케틀벨", "기타"];
 const EQUIPMENT_OF = {"bench": "바벨", "incline-bench": "바벨", "db-bench": "덤벨", "incline-db": "덤벨", "chest-press": "머신", "pec-deck": "머신", "cable-fly": "케이블", "dips": "맨몸", "pushup": "맨몸", "pullup": "맨몸", "lat-pulldown": "머신", "barbell-row": "바벨", "db-row": "덤벨", "cable-row": "케이블", "machine-row": "머신", "deadlift": "바벨", "rdl": "바벨", "back-ext": "맨몸", "shrug": "바벨", "ohp": "바벨", "db-shoulder": "덤벨", "shoulder-machine": "머신", "lateral-raise": "덤벨", "rear-fly": "머신", "face-pull": "케이블", "barbell-curl": "바벨", "db-curl": "덤벨", "hammer-curl": "덤벨", "pushdown": "케이블", "overhead-ext": "케이블", "skull-crusher": "바벨", "squat": "바벨", "front-squat": "바벨", "leg-press": "머신", "hack-squat": "머신", "lunge": "덤벨", "split-squat": "덤벨", "leg-ext": "머신", "leg-curl": "머신", "hip-thrust": "바벨", "adduction": "머신", "abduction": "머신", "calf-raise": "머신", "bw-squat": "맨몸", "crunch": "맨몸", "cable-crunch": "케이블", "leg-raise": "맨몸", "plank": "맨몸", "side-plank": "맨몸", "treadmill": "유산소", "bike": "유산소", "stairs": "유산소"};
 for (const e of EXERCISES) e.eq = EQUIPMENT_OF[e.id] ?? "기타";
 
@@ -114,14 +114,32 @@ for (const e of EXERCISES) e.eq = EQUIPMENT_OF[e.id] ?? "기타";
  * one of its primary muscles is in it (cardio goes by its part). */
 export const MUSCLE_GROUPS = {
   가슴: ["chest"],
-  등: ["lats", "upperBack", "lowerBack", "traps"],
+  등: ["lats", "upperBack", "lowerBack"],
   어깨: ["frontDelt", "sideDelt", "rearDelt"],
   삼두: ["triceps"],
-  이두: ["biceps", "forearms"],
-  하체: ["quads", "hamstrings", "glutes", "calves", "adductors", "abductors"],
+  이두: ["biceps"],
+  전완: ["forearms"],
   복근: ["abs", "obliques"],
+  둔근: ["glutes", "abductors"],
+  햄스트링: ["hamstrings"],
+  대퇴사두: ["quads", "adductors"],
+  승모: ["traps"],
+  종아리: ["calves"],
   유산소: [],
 };
+
+/** The body part an exercise belongs to, worked out from its first primary muscle. */
+export function partFor(primary, eq) {
+  if (eq === "유산소") return "유산소";
+  const m = primary[0];
+  if (!m) return "유산소";
+  if (m === "chest") return "가슴";
+  if (["lats", "upperBack", "lowerBack", "traps"].includes(m)) return "등";
+  if (["frontDelt", "sideDelt", "rearDelt"].includes(m)) return "어깨";
+  if (["biceps", "triceps", "forearms"].includes(m)) return "팔";
+  if (["abs", "obliques"].includes(m)) return "복근";
+  return "하체";
+}
 export function inMuscleGroup(e, group) {
   if (group === "전체") return true;
   if (group === "유산소") return e.part === "유산소";
@@ -136,7 +154,7 @@ export function findExercise(id, list = []) {
   return list.find((e) => e.id === id) || EXERCISES.find((e) => e.id === id) || null;
 }
 
-const FIELDS = ["name", "part", "kind", "eq", "primary", "secondary"];
+const FIELDS = ["name", "part", "kind", "eq", "primary", "secondary", "imgFrom"];
 
 /**
  * Every exercise as the user sees it: built-in ones with the user's edits applied, then

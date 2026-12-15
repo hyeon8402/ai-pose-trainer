@@ -325,3 +325,31 @@ select.pill option { color: var(--text); background: var(--panel); }
 .routine-item { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border-radius: 12px; padding: 6px 8px; }
 .routine-item .thumb { width: 40px; height: 40px; }
 .routine-item .btn { min-height: 32px; padding: 2px 8px; }
+
+/* ---- custom exercise form (motion picture on top, fields below, choices in a bottom panel) ---- */
+.form-top { display: flex; align-items: center; gap: 8px; }
+.form-top h2 { margin: 0; font-size: 1.15rem; }
+.motion-slot { display: grid; place-items: center; min-height: 210px; background: none; border: 0; color: var(--muted); font: inherit; padding: 8px; }
+.motion-empty { display: grid; justify-items: center; gap: 10px; font-size: .9rem; }
+.motion-empty b { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #8a8f98; color: #1a1d22; font-size: 2.2rem; line-height: 1; }
+.thumb.motion-pic { width: 200px; height: 200px; border-radius: 16px; }
+.field-line { width: 100%; padding: 14px; border-radius: 12px; font-size: 1rem; }
+.two-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.field-btn { display: grid; gap: 2px; padding: 10px 12px; border-radius: 999px; border: 1px solid var(--line, #3a3f47); background: transparent; color: var(--text, #fff); font: inherit; font-weight: 700; text-align: center; overflow: hidden; }
+.field-btn small { color: var(--muted); font-weight: 500; font-size: .72rem; }
+.field-btn.empty { color: #ff5a3c; }
+.field-btn.wide { width: 100%; }
+.panel-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 5; }
+.bottom-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; max-height: 72vh; overflow: auto; background: #24272c; border-radius: 18px 18px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+.bottom-panel .grip { width: 40px; height: 4px; border-radius: 2px; background: #555b63; justify-self: center; }
+.bottom-panel h3 { margin: 4px 0; font-size: 1rem; border-bottom: 1px solid #3a3f47; padding-bottom: 8px; }
+.bottom-panel .opts { display: grid; }
+.opt { display: flex; align-items: center; gap: 14px; padding: 11px 6px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+.opt i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #c9ccd1; flex: none; }
+.opt i.box { border-radius: 4px; }
+.opt.on i { background: #ff5a3c; border-color: #ff5a3c; box-shadow: inset 0 0 0 2px #24272c; }
+.opt i.ic { border: 0; width: auto; height: auto; font-style: normal; }
+.opt.danger { color: #ff6b6b; }
+#motion-rows { display: grid; gap: 2px; }
+.motion-row { display: flex; align-items: center; gap: 12px; padding: 6px; background: none; border: 0; border-radius: 10px; color: inherit; font: inherit; text-align: left; }
+.motion-row.on { background: rgba(255, 90, 60, .18); }
