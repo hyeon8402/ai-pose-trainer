@@ -15,7 +15,7 @@ import {
   previousSets,
   workoutSummary,
 } from "./calc.js";
-import { EXERCISES, MUSCLES, PARTS, findExercise } from "./catalog.js";
+import { MUSCLES, PARTS, builtInExercise, exerciseList, findExercise } from "./catalog.js";
 import { askToKeep, backupText, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +36,7 @@ const state = {
   statsEx: null,
   statsMetric: "best1RM",
   pickPart: "전체",
+  managePart: "전체",
   pickedMuscle: null,
   rest: null, // { end, total }
   persisted: false,
@@ -46,8 +47,10 @@ const esc = (text) =>
   String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n, digits = 1) => (n === null || n === undefined ? "-" : String(Math.round(n * 10 ** digits) / 10 ** digits));
 const kgText = (n) => (n === null || n === undefined ? "" : fmt(n));
-const exName = (id) => findExercise(id, state.data.customExercises)?.name ?? "삭제된 운동";
-const exOf = (id) => findExercise(id, state.data.customExercises);
+/** All exercises with the user's edits (see catalog.exerciseList). */
+const exList = () => exerciseList(state.data);
+const exName = (id) => findExercise(id, exList())?.name ?? "삭제된 운동";
+const exOf = (id) => findExercise(id, exList());
 const active = () => state.data.workouts.find((w) => w.end === null) || null;
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 function dateText(ms, withYear = false) {
@@ -112,7 +115,7 @@ function render() {
 function renderWorkout() {
   const w = active();
   if (!w) return renderNoWorkout();
-  const sum = workoutSummary(w, state.data.customExercises);
+  const sum = workoutSummary(w, exList());
   const prs = personalRecords(state.data.workouts, w);
   return `
   <section class="card">
@@ -136,7 +139,7 @@ function renderWorkout() {
 }
 
 function renderNoWorkout() {
-  const fatigue = muscleFatigue(state.data.workouts, Date.now(), state.data.customExercises);
+  const fatigue = muscleFatigue(state.data.workouts, Date.now(), exList());
   const tired = Object.entries(fatigue)
     .filter(([, f]) => f.percent >= FATIGUE.recoveredBelow)
     .sort((a, b) => b[1].percent - a[1].percent);
@@ -245,7 +248,7 @@ function finishWorkout() {
     w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
     w.end = Date.now();
     const prs = personalRecords(state.data.workouts, w).size;
-    const sum = workoutSummary(w, state.data.customExercises);
+    const sum = workoutSummary(w, exList());
     toast(`수고했어요! ${sum.minutes}분 · ${sum.sets}세트 · ${fmt(sum.volume, 0)}kg${prs ? ` · 🏆 PR ${prs}개` : ""}`, 4000);
   }
   stopRest();
@@ -439,23 +442,25 @@ sheet.addEventListener("click", (event) => {
 
 function openPicker() {
   openSheet(`
-    <div class="row between"><h2>종목 추가</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
+    <div class="row between"><h2>종목 추가</h2><div class="row">
+      <button class="btn small" type="button" data-sheet="manage">관리</button>
+      <button class="btn small" type="button" data-sheet="close">닫기</button></div></div>
     <input type="search" id="pick-search" placeholder="종목 검색 (예: 벤치, 스쿼트)" autocomplete="off">
     <div class="chips-line" id="pick-parts">${["전체", ...PARTS, "내 운동"]
       .map((p) => `<button type="button" class="chip ${p === state.pickPart ? "on" : ""}" data-part="${p}">${p}</button>`)
       .join("")}</div>
     <div class="pick-list" id="pick-list"></div>
-    <button class="btn small" type="button" data-sheet="custom">+ 내 운동 만들기</button>`);
+    <button class="btn small" type="button" data-sheet="new-from-picker">+ 내 운동 만들기</button>`);
   renderPickList();
 }
 
 function renderPickList() {
   const q = ($("pick-search")?.value || "").replace(/\s/g, "").toLowerCase();
-  const custom = state.data.customExercises.map((e) => ({ ...e, mine: true }));
-  const used = new Map();
-  for (const w of state.data.workouts) for (const e of w.exercises) used.set(e.exId, (used.get(e.exId) || 0) + 1);
-  const list = [...custom, ...EXERCISES]
-    .filter((e) => state.pickPart === "전체" || (state.pickPart === "내 운동" ? e.mine : e.part === state.pickPart))
+  const used = usage();
+  const list = exList()
+    .filter((e) => !e.hidden)
+    // a search looks through everything, whatever group is selected
+    .filter((e) => q || state.pickPart === "전체" || (state.pickPart === "내 운동" ? e.mine : e.part === state.pickPart))
     .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q))
     .sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0));
   $("pick-list").innerHTML = list.length
@@ -466,41 +471,169 @@ function renderPickList() {
     : `<p class="muted">찾는 종목이 없어요. '내 운동 만들기'로 추가해 보세요.</p>`;
 }
 
-function openCustomForm() {
-  const checks = (name) =>
-    Object.entries(MUSCLES)
-      .map(([id, m]) => `<label><input type="checkbox" name="${name}" value="${id}">${m.name}</label>`)
-      .join("");
-  openSheet(`
-    <div class="row between"><h2>내 운동 만들기</h2><button class="btn small" type="button" data-sheet="picker">뒤로</button></div>
-    <input type="text" id="custom-name" placeholder="이름 (예: 스미스 머신 스쿼트)" maxlength="40">
-    <div class="row">
-      <select id="custom-part" class="grow">${PARTS.map((p) => `<option>${p}</option>`).join("")}</select>
-      <select id="custom-kind" class="grow">
-        <option value="weight">무게 × 횟수</option><option value="reps">횟수 (맨몸)</option><option value="time">시간</option>
-      </select>
-    </div>
-    <h3>주로 쓰는 근육</h3><div class="muscle-checks">${checks("primary")}</div>
-    <h3>보조 근육</h3><div class="muscle-checks">${checks("secondary")}</div>
-    <button class="btn primary" type="button" data-sheet="save-custom">저장하고 추가</button>`);
+/** How many workouts used each exercise. */
+function usage() {
+  const used = new Map();
+  for (const w of state.data.workouts) for (const e of w.exercises) used.set(e.exId, (used.get(e.exId) || 0) + 1);
+  return used;
 }
 
-function saveCustom() {
-  const name = $("custom-name").value.trim();
-  if (!name) return toast("이름을 입력해 주세요");
+// ---- exercise management (add / edit / hide / delete) ------------------------------
+function openManage() {
+  openSheet(`
+    <div class="row between"><h2>운동 종류 관리</h2><div class="row">
+      ${active() ? '<button class="btn small" type="button" data-sheet="picker">뒤로</button>' : ""}
+      <button class="btn small" type="button" data-sheet="close">닫기</button></div></div>
+    <button class="btn primary" type="button" data-sheet="new">+ 새 운동 만들기</button>
+    <input type="search" id="manage-search" placeholder="종목 검색" autocomplete="off">
+    <div class="chips-line" id="manage-parts">${["전체", ...PARTS, "내 운동", "숨김"]
+      .map((p) => `<button type="button" class="chip ${p === state.managePart ? "on" : ""}" data-mpart="${p}">${p}</button>`)
+      .join("")}</div>
+    <div class="pick-list" id="manage-list"></div>
+    <p class="legend">기본 종목도 이름·부위·근육을 바꾸거나 숨길 수 있어요. 숨겨도 지난 기록은 그대로 남아요.</p>`);
+  renderManageList();
+}
+
+function renderManageList() {
+  const q = ($("manage-search")?.value || "").replace(/\s/g, "").toLowerCase();
+  const used = usage();
+  const p = state.managePart;
+  const list = exList()
+    .filter((e) => !(e.mine && e.deleted))
+    .filter((e) => q || (p === "숨김" ? e.hidden : p === "전체" ? true : p === "내 운동" ? e.mine : e.part === p))
+    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q));
+  $("manage-list").innerHTML = list.length
+    ? list
+        .map((e) => {
+          const tags = [e.mine ? "내 운동" : "", e.edited ? "수정됨" : "", e.hidden ? "숨김" : ""].filter(Boolean);
+          return `<button type="button" data-edit="${esc(e.id)}" ${e.hidden ? 'style="opacity:.55"' : ""}>
+            <span>${esc(e.name)} ${tags.map((t) => `<span class="chip">${t}</span>`).join(" ")}</span>
+            <small>${e.primary.map((m) => MUSCLES[m]?.name ?? m).join(", ") || "근육 정보 없음"}${used.get(e.id) ? ` · ${used.get(e.id)}번 함` : ""}</small></button>`;
+        })
+        .join("")
+    : `<p class="muted">해당하는 종목이 없어요.</p>`;
+}
+
+/** Form for a new exercise (id null) or an existing one. `from` decides where "back" goes. */
+function openExerciseForm(id, from = "manage") {
+  const e = id ? exOf(id) : { name: "", part: state.pickPart in { 전체: 1, "내 운동": 1 } ? "가슴" : state.pickPart, kind: "weight", primary: [], secondary: [] };
+  const original = id ? builtInExercise(id) : null;
+  const used = id ? usage().get(id) || 0 : 0;
+  const checks = (name, chosen) =>
+    Object.entries(MUSCLES)
+      .map(([mid, m]) => `<label><input type="checkbox" name="${name}" value="${mid}" ${chosen.includes(mid) ? "checked" : ""}>${m.name}</label>`)
+      .join("");
+  const extra = [];
+  if (id && original && e.edited) extra.push(`<button class="btn small" type="button" data-sheet="restore">기본값으로 되돌리기</button>`);
+  if (id && e.hidden) extra.push(`<button class="btn small" type="button" data-sheet="unhide">다시 보이기</button>`);
+  else if (id && original) extra.push(`<button class="btn small danger" type="button" data-sheet="hide">숨기기</button>`);
+  if (id && e.mine) extra.push(`<button class="btn small danger" type="button" data-sheet="delete-exercise">삭제</button>`);
+  openSheet(`
+    <div class="row between"><h2>${id ? "운동 수정" : "새 운동"}</h2>
+      <button class="btn small" type="button" data-sheet="${from === "picker" ? "picker" : "manage"}">뒤로</button></div>
+    <input type="text" id="ex-name" placeholder="이름 (예: 스미스 머신 스쿼트)" maxlength="40" value="${esc(e.name)}">
+    <div class="row">
+      <select id="ex-part" class="grow">${PARTS.map((p) => `<option ${p === e.part ? "selected" : ""}>${p}</option>`).join("")}</select>
+      <select id="ex-kind" class="grow">${[["weight", "무게 × 횟수"], ["reps", "횟수 (맨몸)"], ["time", "시간"]]
+        .map(([v, t]) => `<option value="${v}" ${v === e.kind ? "selected" : ""}>${t}</option>`)
+        .join("")}</select>
+    </div>
+    ${used && id ? `<p class="legend">이 종목은 ${used}번 기록돼 있어요. 바꾸면 지난 기록의 이름·피로도 계산에도 반영돼요.</p>` : ""}
+    <h3>주로 쓰는 근육 <span class="muted small-text">(피로도 1세트)</span></h3><div class="muscle-checks">${checks("primary", e.primary)}</div>
+    <h3>보조 근육 <span class="muted small-text">(0.5세트)</span></h3><div class="muscle-checks">${checks("secondary", e.secondary)}</div>
+    <button class="btn primary" type="button" data-sheet="save-exercise">${id ? "저장" : from === "picker" && active() ? "저장하고 오늘 운동에 추가" : "저장"}</button>
+    ${extra.length ? `<div class="row">${extra.join("")}</div>` : ""}`);
+  state.form = { id, from };
+}
+
+function readExerciseForm() {
+  const name = $("ex-name").value.trim();
   const picked = (n) => [...sheetBody.querySelectorAll(`input[name="${n}"]:checked`)].map((i) => i.value);
   const primary = picked("primary");
-  const exercise = {
-    id: `custom-${newId()}`,
+  return {
     name,
-    part: $("custom-part").value,
-    kind: $("custom-kind").value,
+    part: $("ex-part").value,
+    kind: $("ex-kind").value,
     primary,
     secondary: picked("secondary").filter((m) => !primary.includes(m)),
   };
-  state.data.customExercises.push(exercise);
+}
+
+function saveExercise() {
+  const { id, from } = state.form || {};
+  const values = readExerciseForm();
+  if (!values.name) return toast("이름을 입력해 주세요");
+  const clash = exList().find((e) => e.id !== id && !e.deleted && e.name.replace(/\s/g, "") === values.name.replace(/\s/g, ""));
+  if (clash && !confirm(`'${clash.name}'이(가) 이미 있어요. 그래도 저장할까요?`)) return;
+  if (!id) {
+    const exercise = { id: `custom-${newId()}`, ...values };
+    state.data.customExercises.push(exercise);
+    persist(true);
+    toast("새 운동을 만들었어요");
+    if (from === "picker" && active()) return addExercise(exercise.id);
+    return openManage();
+  }
+  const own = state.data.customExercises.find((e) => e.id === id);
+  if (own) {
+    Object.assign(own, values);
+  } else {
+    // built-in: keep only what differs from the original
+    const original = builtInExercise(id);
+    const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    const edit = {};
+    for (const key of ["name", "part", "kind"]) if (values[key] !== original[key]) edit[key] = values[key];
+    for (const key of ["primary", "secondary"]) if (!same(values[key], original[key])) edit[key] = values[key];
+    if (Object.keys(edit).length) state.data.exerciseEdits[id] = edit;
+    else delete state.data.exerciseEdits[id];
+  }
   persist(true);
-  addExercise(exercise.id);
+  toast("저장했어요");
+  render();
+  from === "picker" ? openPicker() : openManage();
+}
+
+function setHidden(hide) {
+  const { id, from } = state.form || {};
+  if (!id) return;
+  const hidden = new Set(state.data.hiddenExercises);
+  hide ? hidden.add(id) : hidden.delete(id);
+  state.data.hiddenExercises = [...hidden];
+  const own = state.data.customExercises.find((e) => e.id === id);
+  if (own && !hide) delete own.deleted;
+  persist(true);
+  toast(hide ? "숨겼어요. 관리 화면의 '숨김'에서 다시 보이게 할 수 있어요" : "다시 보이게 했어요", 3500);
+  from === "picker" ? openPicker() : openManage();
+}
+
+function restoreDefault() {
+  const { id } = state.form || {};
+  if (!id || !confirm("이 종목을 처음 설정(이름·부위·근육)으로 되돌릴까요?")) return;
+  delete state.data.exerciseEdits[id];
+  persist(true);
+  render();
+  toast("기본값으로 되돌렸어요");
+  openExerciseForm(id, state.form.from);
+}
+
+function deleteExercise() {
+  const { id, from } = state.form || {};
+  const own = state.data.customExercises.find((e) => e.id === id);
+  if (!own) return;
+  const used = usage().get(id) || 0;
+  if (used) {
+    // keep it so old records still show its name, but remove it everywhere else
+    if (!confirm(`'${own.name}'은(는) ${used}번 기록돼 있어요. 목록에서 지울까요? 지난 기록은 그대로 남아요.`)) return;
+    own.deleted = true;
+    state.data.hiddenExercises = [...new Set([...state.data.hiddenExercises, id])];
+  } else {
+    if (!confirm(`'${own.name}'을(를) 지울까요?`)) return;
+    state.data.customExercises = state.data.customExercises.filter((e) => e !== own);
+    state.data.hiddenExercises = state.data.hiddenExercises.filter((h) => h !== id);
+  }
+  persist(true);
+  render();
+  toast("지웠어요");
+  from === "picker" ? openPicker() : openManage();
 }
 
 sheetBody.addEventListener("click", (event) => {
@@ -512,13 +645,27 @@ sheetBody.addEventListener("click", (event) => {
   }
   const add = event.target.closest("[data-add]");
   if (add) return addExercise(add.dataset.add);
+  const edit = event.target.closest("[data-edit]");
+  if (edit) return openExerciseForm(edit.dataset.edit, "manage");
+  const mpart = event.target.closest("[data-mpart]");
+  if (mpart) {
+    state.managePart = mpart.dataset.mpart;
+    for (const c of $("manage-parts").children) c.classList.toggle("on", c.dataset.mpart === state.managePart);
+    return renderManageList();
+  }
   const s = event.target.closest("[data-sheet]");
   if (!s) return;
   const actions = {
     close: closeSheet,
     picker: openPicker,
-    custom: openCustomForm,
-    "save-custom": saveCustom,
+    manage: openManage,
+    new: () => openExerciseForm(null, "manage"),
+    "new-from-picker": () => openExerciseForm(null, "picker"),
+    "save-exercise": saveExercise,
+    hide: () => setHidden(true),
+    unhide: () => setHidden(false),
+    restore: restoreDefault,
+    "delete-exercise": deleteExercise,
     export: exportBackup,
     import: () => $("import-file").click(),
     "wipe": wipeAll,
@@ -527,6 +674,7 @@ sheetBody.addEventListener("click", (event) => {
 });
 sheetBody.addEventListener("input", (event) => {
   if (event.target.id === "pick-search") renderPickList();
+  if (event.target.id === "manage-search") renderManageList();
   if (event.target.id === "set-rest") {
     state.data.settings.restSeconds = Number(event.target.value);
     persist(true);
@@ -542,7 +690,7 @@ sheetBody.addEventListener("change", (event) => {
 
 // ---- history tab ----------------------------------------------------------------
 function workoutCardBody(w) {
-  const sum = workoutSummary(w, state.data.customExercises);
+  const sum = workoutSummary(w, exList());
   const prs = personalRecords(state.data.workouts, w);
   const lines = w.exercises
     .map((entry, ei) => {
@@ -706,7 +854,7 @@ function weeklyCard() {
 
 // ---- fatigue tab ----------------------------------------------------------------
 function renderFatigue() {
-  const fatigue = muscleFatigue(state.data.workouts, Date.now(), state.data.customExercises);
+  const fatigue = muscleFatigue(state.data.workouts, Date.now(), exList());
   const list = Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent);
   const picked = state.pickedMuscle && fatigue[state.pickedMuscle];
   const detail = picked
@@ -744,6 +892,7 @@ function openSettings() {
     <div class="row between"><h2>설정</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
     <label class="row between">기본 휴식 시간 <select id="set-rest" style="width:auto">${opts}</select></label>
     <label class="row between">휴식 끝 알림 소리 <input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
+    <button class="btn" type="button" data-sheet="manage">운동 종류 관리 (추가·수정·숨기기)</button>
     <h3>백업</h3>
     <p class="muted small-text">기록은 이 폰의 브라우저 안에만 있어요 (지금 ${finished}회). 브라우저 데이터를 지우거나 폰을 바꾸면 사라지니 가끔 백업 파일을 저장해 두세요.${state.persisted ? " 이 브라우저는 기록을 지우지 않도록 설정됐어요." : ""}</p>
     <div class="row">

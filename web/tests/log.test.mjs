@@ -11,7 +11,7 @@ import {
   previousSets,
   workoutSummary,
 } from "../js/log/calc.js";
-import { EXERCISES, MUSCLES, findExercise } from "../js/log/catalog.js";
+import { EXERCISES, MUSCLES, exerciseList, findExercise } from "../js/log/catalog.js";
 import { emptyData, load, normalize, restoreBackup, backupText, save } from "../js/log/store.js";
 
 const H = 3600 * 1000;
@@ -115,4 +115,38 @@ test("storage: load, save, normalize and backups", () => {
   assert.deepEqual(restoreBackup(text, other, { merge: false }).workouts.map((w) => w.id), ["a"]);
   assert.throws(() => restoreBackup("nope", other), /읽을 수 없어요/);
   assert.throws(() => restoreBackup("{}", other), /백업 파일이 아니에요/);
+});
+
+test("exercise list: edits, hiding and own exercises", () => {
+  const data = {
+    customExercises: [{ id: "mine", name: "스미스 스쿼트", part: "하체", kind: "weight", primary: ["quads"], secondary: [] }],
+    exerciseEdits: { bench: { name: "플랫 벤치", secondary: ["triceps"] } },
+    hiddenExercises: ["lateral-raise"],
+  };
+  const list = exerciseList(data);
+  const bench = findExercise("bench", list);
+  assert.equal(bench.name, "플랫 벤치");
+  assert.deepEqual(bench.secondary, ["triceps"]);
+  assert.deepEqual(bench.primary, ["chest"]); // untouched fields stay
+  assert.equal(bench.edited, true);
+  assert.equal(findExercise("lateral-raise", list).hidden, true);
+  assert.equal(findExercise("mine", list).mine, true);
+  assert.equal(findExercise("bench").name, "벤치프레스"); // the built-in list is not changed
+  assert.equal(list.length, EXERCISES.length + 1);
+
+  // the fatigue model follows the edit: bench no longer loads the front delts
+  const w = workout("a", 0, [{ exId: "bench", sets: [set(80, 8, { rir: 0 })] }], 0);
+  assert.equal(muscleFatigue([w], H, list).frontDelt.percent, 0);
+  assert.ok(muscleFatigue([w], H).frontDelt.percent > 0);
+});
+
+test("storage keeps exercise edits and merges them from backups", () => {
+  const data = normalize({ workouts: [], exerciseEdits: { bench: { name: "A" } }, hiddenExercises: ["shrug"] });
+  assert.equal(data.exerciseEdits.bench.name, "A");
+  assert.deepEqual(normalize({ exerciseEdits: [1], hiddenExercises: "x" }).exerciseEdits, {});
+  const backup = backupText(normalize({ exerciseEdits: { bench: { name: "B" }, squat: { name: "S" } }, hiddenExercises: ["dips"] }));
+  const merged = restoreBackup(backup, data);
+  assert.equal(merged.exerciseEdits.bench.name, "A"); // this phone's change wins
+  assert.equal(merged.exerciseEdits.squat.name, "S");
+  assert.deepEqual(merged.hiddenExercises.sort(), ["dips", "shrug"]);
 });

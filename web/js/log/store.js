@@ -14,6 +14,8 @@ export function emptyData() {
     version: 1,
     workouts: [], // finished and running workouts (a running one has end: null)
     customExercises: [],
+    exerciseEdits: {}, // built-in exercise id -> { name, part, kind, primary, secondary }
+    hiddenExercises: [], // ids hidden from the exercise picker
     settings: { restSeconds: 90, sound: true },
   };
 }
@@ -38,6 +40,11 @@ export function normalize(raw) {
   data.customExercises = (Array.isArray(raw.customExercises) ? raw.customExercises : []).filter(
     (e) => e && e.id && e.name,
   );
+  data.exerciseEdits =
+    raw.exerciseEdits && typeof raw.exerciseEdits === "object" && !Array.isArray(raw.exerciseEdits)
+      ? raw.exerciseEdits
+      : {};
+  data.hiddenExercises = Array.isArray(raw.hiddenExercises) ? raw.hiddenExercises.map(String) : [];
   return data;
 }
 
@@ -118,5 +125,8 @@ export function restoreBackup(text, current, { merge = true } = {}) {
       ...current.customExercises,
       ...incoming.customExercises.filter((e) => !customIds.has(e.id)),
     ],
+    // changes already made on this phone win; the backup only fills in the rest
+    exerciseEdits: { ...incoming.exerciseEdits, ...current.exerciseEdits },
+    hiddenExercises: [...new Set([...current.hiddenExercises, ...incoming.hiddenExercises])],
   };
 }

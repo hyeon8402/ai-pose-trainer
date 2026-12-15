@@ -100,7 +100,31 @@ export const EXERCISES = [
   ex("stairs", "천국의 계단", "유산소", [], ["calves", "glutes"], "time"),
 ];
 
-/** Look up an exercise by id, including the user's own exercises. */
-export function findExercise(id, custom = []) {
-  return EXERCISES.find((e) => e.id === id) || custom.find((e) => e.id === id) || null;
+/**
+ * Look up an exercise by id. `list` (the user's own and edited exercises, as made by
+ * exerciseList) is searched first, so the user's changes win over the built-in list.
+ */
+export function findExercise(id, list = []) {
+  return list.find((e) => e.id === id) || EXERCISES.find((e) => e.id === id) || null;
 }
+
+const FIELDS = ["name", "part", "kind", "primary", "secondary"];
+
+/**
+ * Every exercise as the user sees it: built-in ones with the user's edits applied, then
+ * the user's own. Hidden ones stay in the list (old records still need their names) but
+ * carry hidden: true; edited built-ins carry edited: true, own ones mine: true.
+ */
+export function exerciseList({ customExercises = [], exerciseEdits = {}, hiddenExercises = [] } = {}) {
+  const hidden = new Set(hiddenExercises);
+  const builtIn = EXERCISES.map((e) => {
+    const edit = exerciseEdits[e.id];
+    const changed = edit ? Object.fromEntries(FIELDS.filter((f) => f in edit).map((f) => [f, edit[f]])) : {};
+    return { ...e, ...changed, edited: Boolean(edit), hidden: hidden.has(e.id) };
+  });
+  const own = customExercises.map((e) => ({ ...e, mine: true, hidden: hidden.has(e.id) || Boolean(e.deleted) }));
+  return [...own, ...builtIn];
+}
+
+/** How a built-in exercise was originally defined (for "restore default"). */
+export const builtInExercise = (id) => EXERCISES.find((e) => e.id === id) || null;
