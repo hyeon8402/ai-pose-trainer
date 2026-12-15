@@ -34,6 +34,29 @@ export function calculateAngle(a, b, c) {
   return angle > 180 ? 360 - angle : angle;
 }
 
+/**
+ * Angle in degrees between the torso (hip -> shoulder) and "up".
+ * `up` is the true up direction in camera coordinates (x right, y down, z away from the
+ * camera), worked out from the phone's tilt sensor; without a sensor it is [0, -1, 0],
+ * which assumes the phone stands upright. With 3D world coordinates this also measures
+ * leaning toward or away from the camera (a front view); otherwise it uses the picture.
+ */
+export function torsoAngle(shoulder, hip, up = [0, -1, 0]) {
+  let t;
+  let u;
+  if (shoulder.length >= 6 && hip.length >= 6) {
+    t = [shoulder[3] - hip[3], shoulder[4] - hip[4], shoulder[5] - hip[5]];
+    u = up;
+  } else {
+    t = [shoulder[0] - hip[0], shoulder[1] - hip[1], 0];
+    u = [up[0], up[1], 0]; // the part of "up" that lies in the picture
+  }
+  const len = Math.hypot(...t) * Math.hypot(...u);
+  if (len < 1e-9) return null;
+  const cos = Math.max(-1, Math.min(1, (t[0] * u[0] + t[1] * u[1] + t[2] * u[2]) / len));
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
 const mean = (values) =>
   values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 
@@ -57,12 +80,31 @@ export class Exercise {
   SMOOTHING = 0.4; // 1.0 = no smoothing
   SIDES = []; // one array of landmark indices per body side
   VISIBLE = []; // positions inside those arrays that must be visible
+  TORSO_REF = "vertical"; // how the torso angle is shown: from "vertical" or "horizontal"
+  TORSO_SMOOTHING = 0.3;
 
   constructor() {
     this.count = 0;
     this.attempts = [];
     this._t = performance.now() / 1000;
+    this.up = [0, -1, 0]; // true up in camera coordinates (see torsoAngle)
+    this.torso = null; // live torso angle from vertical (smoothed), or null
     this.restartMotion();
+  }
+
+  /** Set the true up direction from the phone's tilt sensor (null: assume upright). */
+  setUp(up) {
+    this.up = up || [0, -1, 0];
+  }
+
+  /** Torso angle as shown to the user: from vertical, or from horizontal (lying down). */
+  displayTorso(fromVertical) {
+    if (fromVertical === null || fromVertical === undefined) return null;
+    return this.TORSO_REF === "horizontal" ? Math.abs(90 - fromVertical) : fromVertical;
+  }
+
+  get lastRep() {
+    return this.attempts.length ? this.attempts[this.attempts.length - 1] : null;
   }
 
   /** Clear the repetition count, statistics and any movement in progress. */
@@ -81,6 +123,12 @@ export class Exercise {
     this._repStart = null;
     this._minAngle = null;
     this._issue = false;
+    this._peak = null; // highest joint angle at the top, before the rep starts
+    this._repTop = null;
+    this._torsoMin = null;
+    this._torsoMax = null;
+    this._torsoSum = 0;
+    this._torsoN = 0;
   }
 
   update(_landmarks, _t) {
@@ -119,6 +167,10 @@ export class Exercise {
       slowestRep: times.length ? Math.max(...times) : null,
       avgDepth: mean(depths), // smaller angle = deeper
       bestDepth: depths.length ? Math.min(...depths) : null,
+      avgRange: mean(full.map((a) => a.range).filter((v) => v !== null)),
+      maxTorsoSway: full.some((a) => a.torsoSway !== null)
+        ? Math.max(...full.map((a) => a.torsoSway ?? 0))
+        : null,
       downAngle: this.DOWN_ANGLE,
       attempts: this.attempts.map((a) => ({ ...a })),
     };
@@ -159,23 +211,49 @@ export class Exercise {
     return this._sticky && this._t < this._sticky.expiresAt ? this._sticky : null;
   }
 
+  /** Measure the torso for this frame (smoothed) and remember its range during a rep. */
+  _trackTorso(shoulder, hip) {
+    const raw = torsoAngle(shoulder, hip, this.up);
+    if (raw === null) return this.torso;
+    this.torso =
+      this.torso === null ? raw : this.TORSO_SMOOTHING * raw + (1 - this.TORSO_SMOOTHING) * this.torso;
+    if (this._descending || this.stage === "down") {
+      this._torsoMin = this._torsoMin === null ? this.torso : Math.min(this._torsoMin, this.torso);
+      this._torsoMax = this._torsoMax === null ? this.torso : Math.max(this._torsoMax, this.torso);
+      this._torsoSum += this.torso;
+      this._torsoN += 1;
+    }
+    return this.torso;
+  }
+
   /** Remember that a form warning appeared during the current rep. */
   _flagIssue() {
     if (this._descending || this.stage === "down") this._issue = true;
   }
 
   _record(full) {
+    const top = this._repTop;
+    const torsoAvg = this._torsoN ? this._torsoSum / this._torsoN : null;
     this.attempts.push({
       start: this._repStart,
       end: this._t,
       duration: this._t - this._repStart,
       minAngle: this._minAngle,
+      topAngle: top,
+      range: top !== null && this._minAngle !== null ? top - this._minAngle : null,
+      torso: this.displayTorso(torsoAvg), // average during the rep, as displayed
+      torsoSway: this._torsoN ? this._torsoMax - this._torsoMin : null, // how much it moved
       full,
       formIssue: this._issue,
     });
+    this._torsoMin = this._torsoMax = null;
+    this._torsoSum = this._torsoN = 0;
   }
 
   _trackReps(angle) {
+    if (this.stage === "up" && !this._descending) {
+      this._peak = this._peak === null ? angle : Math.max(this._peak, angle);
+    }
     if (this.stage === "up") {
       if (angle < this.START_ANGLE) {
         if (!this._descending) {
@@ -183,6 +261,9 @@ export class Exercise {
           this._repStart = this._t;
           this._minAngle = angle;
           this._issue = false;
+          this._repTop = this._peak;
+          this._torsoMin = this._torsoMax = null;
+          this._torsoSum = this._torsoN = 0;
         }
         this._minAngle = Math.min(this._minAngle, angle);
       }
@@ -194,6 +275,7 @@ export class Exercise {
           this._record(false);
           this._setSticky("Go lower", false);
         }
+        this._peak = angle;
       }
     } else {
       // stage === "down"
@@ -203,6 +285,7 @@ export class Exercise {
         this._descending = false;
         this.count += 1;
         this._record(true);
+        this._peak = angle;
         this._setSticky("Good rep!", true, 1.0);
       }
     }
@@ -216,6 +299,7 @@ export class Exercise {
       feedback,
       feedbackOk,
       halfReps: this.halfReps,
+      torso: this.displayTorso(this.torso),
     };
   }
 }
@@ -243,10 +327,8 @@ export class SquatCounter extends Exercise {
     const angle = this._smooth(calculateAngle(hip, knee, ankle));
     this._trackReps(angle);
 
-    // Torso lean: angle of the hip->shoulder line from vertical
-    const dx = shoulder[0] - hip[0];
-    const dy = shoulder[1] - hip[1];
-    const lean = (Math.atan2(Math.abs(dx), Math.abs(dy) + 1e-6) * 180) / Math.PI;
+    // Torso lean from vertical (uses the phone's tilt sensor when there is one)
+    const lean = this._trackTorso(shoulder, hip) ?? 0;
     const leanBad = (this._descending || this.stage === "down") && lean > this.MAX_TORSO_LEAN;
     if (leanBad) this._flagIssue();
 
@@ -275,6 +357,7 @@ export class SquatCounter extends Exercise {
  */
 export class PushUpCounter extends Exercise {
   label = "Push-up";
+  TORSO_REF = "horizontal";
   UP_ANGLE = 150;
   START_ANGLE = 140;
   DOWN_ANGLE = 105;
@@ -305,6 +388,7 @@ export class PushUpCounter extends Exercise {
 
     const angle = this._smooth(calculateAngle(shoulder, elbow, wrist));
     this._trackReps(angle);
+    this._trackTorso(shoulder, hip);
 
     // Body alignment: shoulder-hip-ankle (fall back to knee)
     const lower =
@@ -386,6 +470,7 @@ export class PressCounter extends Exercise {
 
     const angle = this._smooth(raw);
     this._trackReps(angle);
+    this._trackTorso(shoulder, hip);
 
     const sticky = this._stickyFeedback();
     let message;
@@ -406,6 +491,7 @@ export class PressCounter extends Exercise {
 /** Bench press, flat or incline: lying on a bench, side view. */
 export class BenchPressCounter extends PressCounter {
   label = "Bench press";
+  TORSO_REF = "horizontal"; // shown as the bench angle: 0 = flat
   MESSAGES = {
     hidden: "Show your arm and hip from the side",
     position: "Hold the bar over your chest",

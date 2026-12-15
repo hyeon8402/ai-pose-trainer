@@ -9,6 +9,7 @@ import {
   PushUpCounter,
   SquatCounter,
   calculateAngle,
+  torsoAngle,
 } from "../js/exercises.js";
 
 const FPS = 30;
@@ -305,4 +306,54 @@ test("recorded mp4 gets its full duration in the header", () => {
 test("mp4 fix leaves other files alone", () => {
   const junk = new Uint8Array([1, 2, 3, 4, 5]);
   assert.deepEqual(fixMp4Duration(junk.buffer), junk);
+});
+
+// ---- per-rep information --------------------------------------------------------
+test("torso angle: picture, phone tilt and 3D front view", () => {
+  const rad = (d) => (d * Math.PI) / 180;
+  // upright torso in the picture, phone upright
+  assert.equal(Math.round(torsoAngle([100, 100, 1], [100, 300, 1])), 0);
+  // the same picture taken with the phone rolled 10 degrees: really leaning 10 degrees
+  const rolled = [Math.sin(rad(10)), -Math.cos(rad(10)), 0];
+  assert.equal(Math.round(torsoAngle([100, 100, 1], [100, 300, 1], rolled)), 10);
+  // front view: leaning back 20 degrees away from the camera (only visible in 3D)
+  const sh = [100, 100, 1, 0, -0.5 * Math.cos(rad(20)), 0.5 * Math.sin(rad(20))];
+  const hip = [100, 300, 1, 0, 0, 0];
+  assert.equal(Math.round(torsoAngle(sh, hip)), 20);
+  // ...and the phone itself leans back 20 degrees, looking up: torso really upright
+  const lookingUp = [0, -Math.cos(rad(20)), Math.sin(rad(20))];
+  assert.equal(Math.round(torsoAngle(sh, hip, lookingUp)), 0);
+});
+
+test("each rep records its range of motion and torso movement", () => {
+  const c = new ChestPressCounter();
+  const clock = new Clock(c, pressLandmarks);
+  for (let k = 0; k < 10; k++) clock.frame(170, { torso: 100 }); // leaning back 10 deg
+  clock.rep(170, 80, { torso: 100 });
+  const rep = c.lastRep;
+  assert.equal(rep.full, true);
+  assert.ok(Math.abs(rep.topAngle - 170) < 2, `top ${rep.topAngle}`);
+  assert.ok(rep.minAngle > 78 && rep.minAngle < 92, `bottom ${rep.minAngle}`);
+  assert.ok(Math.abs(rep.range - (rep.topAngle - rep.minAngle)) < 1e-9);
+  assert.ok(Math.abs(rep.torso - 10) < 1, `torso ${rep.torso}`);
+  assert.ok(rep.torsoSway < 1, `sway ${rep.torsoSway}`);
+
+  // second rep rocking the torso back and forth
+  const angles = [...ramp(170, 80), ...ramp(80, 170)];
+  angles.forEach((a, i) => clock.frame(a, { torso: i < angles.length / 2 ? 100 : 120 }));
+  assert.equal(c.count, 2);
+  assert.ok(c.lastRep.torsoSway > 10, `sway ${c.lastRep.torsoSway}`);
+  const s = c.summary();
+  assert.ok(s.avgRange > 70);
+  assert.ok(s.maxTorsoSway > 10);
+});
+
+test("bench angle is shown from horizontal", () => {
+  const c = new BenchPressCounter();
+  const clock = new Clock(c, pressLandmarks);
+  clock.rep(175, 80, { torso: 0 }); // flat
+  assert.ok(c.lastRep.torso < 2, `flat ${c.lastRep.torso}`);
+  for (let k = 0; k < 10; k++) clock.frame(175, { torso: 30, arm: 115 });
+  clock.rep(175, 80, { torso: 30, arm: 115 }); // 30 degree incline
+  assert.ok(Math.abs(c.lastRep.torso - 30) < 2, `incline ${c.lastRep.torso}`);
 });

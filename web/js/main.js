@@ -71,6 +71,12 @@ const el = {
   formWarnings: $("form-warnings"),
   angle: $("angle"),
   fps: $("fps"),
+  range: $("range"),
+  bottom: $("bottom"),
+  torso: $("torso"),
+  torsoLabel: $("torso-label"),
+  sway: $("sway"),
+  tilt: $("tilt"),
 };
 const ctx = el.canvas.getContext("2d");
 
@@ -93,6 +99,7 @@ const app = {
   flashTimer: null,
   statusTimer: null,
   rec: null, // { recorder, chunks, canvas, ctx, start, type }
+  orientation: null, // { beta, gamma } from the phone's tilt sensor
 };
 app.counter = new EXERCISES[app.exerciseName]();
 
@@ -205,6 +212,7 @@ async function enableCamera() {
   el.btnCamera.disabled = true;
   el.btnCamera.textContent = "불러오는 중...";
 
+  startTiltSensor(); // needs the tap on iPhone, so start it here
   // Audio can only start after a tap, so prepare it here.
   try {
     app.audio = app.audio || new (window.AudioContext || window.webkitAudioContext)();
@@ -268,6 +276,57 @@ async function flipCamera() {
   } finally {
     el.btnFlip.disabled = false;
   }
+}
+
+// ---- 폰 기울기 센서 ---------------------------------------------------------------
+// 폰이 얼마나 기울어져 세워졌는지 알아야 몸통(등받이) 각도를 '진짜 수직' 기준으로 잴 수 있어요.
+
+/** iPhone needs permission from a tap; Android just starts sending. */
+async function startTiltSensor() {
+  if (!("DeviceOrientationEvent" in window)) return;
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === "function") {
+      const answer = await DeviceOrientationEvent.requestPermission();
+      if (answer !== "granted") return;
+    }
+  } catch (_error) {
+    return;
+  }
+  window.addEventListener("deviceorientation", (event) => {
+    if (event.beta === null || event.gamma === null) return;
+    app.orientation = { beta: event.beta, gamma: event.gamma };
+  });
+}
+
+/**
+ * True "up" in camera coordinates (x right, y down, z away from the camera), from the
+ * W3C device orientation angles. Device axes: x to the right of the screen, y to its top,
+ * z out of the screen toward the user.
+ */
+function upInCamera() {
+  const o = app.orientation;
+  if (!o) return null;
+  const rad = Math.PI / 180;
+  const b = o.beta * rad;
+  const g = o.gamma * rad;
+  const ux = -Math.cos(b) * Math.sin(g);
+  const uy = Math.sin(b);
+  const uz = Math.cos(b) * Math.cos(g);
+  // The camera picture follows the screen when the phone is turned sideways.
+  const a = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * rad;
+  const sx = ux * Math.cos(a) - uy * Math.sin(a); // toward the right of the picture
+  const sy = ux * Math.sin(a) + uy * Math.cos(a); // toward the top of the picture
+  // The back camera looks out of the back (-z); the selfie camera looks at the user (+z)
+  // and its raw picture is left-right swapped compared with the screen.
+  return app.facing === "environment" ? [sx, -sy, -uz] : [-sx, -sy, uz];
+}
+
+/** How far the phone is tilted: sideways in the picture, and forward/back. */
+function phoneTilt(up) {
+  const deg = 180 / Math.PI;
+  const side = Math.atan2(up[0], -up[1]) * deg; // 0 = picture is level
+  const pitch = Math.asin(Math.max(-1, Math.min(1, up[2]))) * deg; // + = camera looks up
+  return { side, pitch };
 }
 
 // ---- session -----------------------------------------------------------------
@@ -463,6 +522,12 @@ function drawRecordingFrame(state, now) {
   r.fillStyle = "#ff5b5b";
   r.fillText(`● ${fmtTime(now - app.rec.start)}`, w - 3 * u, 9.5 * u);
   r.textAlign = "left";
+  const info = lastRepLine();
+  if (info) {
+    r.font = font(3.4, 600);
+    r.fillStyle = "#d3d8e2";
+    r.fillText(`마지막: ${info}`, 3 * u, 19 * u + 1.5 * u);
+  }
   const message = ko(state.feedback || "");
   if (message) {
     r.font = font(4.5);
@@ -498,6 +563,9 @@ function loop() {
   drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
 
   const now = nowMs / 1000;
+  const up = upInCamera();
+  app.counter.setUp(up);
+  app.up = up;
   let state;
   if (app.running && now >= app.runStart) {
     state = app.counter.update(landmarks, now);
@@ -509,6 +577,7 @@ function loop() {
       angle: null,
       feedback: app.running ? "Get ready..." : "Press Start",
       feedbackOk: true,
+      torso: null,
     };
   }
   render(state, now);
@@ -530,6 +599,39 @@ function render(state, now) {
   setText(el.formWarnings, attempts.filter((a) => a.full && a.formIssue).length);
   setText(el.angle, state.angle === null ? "-" : `${Math.round(state.angle)}\u00b0`);
   setText(el.fps, app.fps ? Math.round(app.fps) : "-");
+
+  // 마지막 반복의 정보
+  const last = app.counter.lastRep;
+  const deg = (v) => (v === null || v === undefined ? "-" : `${Math.round(v)}\u00b0`);
+  setText(el.range, last && last.range !== null ? `${deg(last.range)}` : "-");
+  setText(el.bottom, last ? deg(last.minAngle) : "-");
+  setText(el.sway, last ? deg(last.torsoSway) : "-");
+  setText(el.torsoLabel, torsoLabel());
+  setText(el.torso, deg(state.torso));
+  if (app.up) {
+    const t = phoneTilt(app.up);
+    setText(el.tilt, `좌우 ${Math.round(t.side)}\u00b0 · 앞뒤 ${Math.round(t.pitch)}\u00b0`);
+  } else {
+    setText(el.tilt, "센서 없음");
+  }
+}
+
+function torsoLabel() {
+  const horizontal = app.counter.TORSO_REF === "horizontal";
+  const name = app.exerciseName === "Bench press" ? "벤치 각도" : horizontal ? "몸통(수평 기준)" : "몸통(수직 기준)";
+  return app.up ? name : `${name}*`;
+}
+
+/** One line about the last rep, for the recording. */
+function lastRepLine() {
+  const last = app.counter.lastRep;
+  if (!last) return "";
+  const parts = [];
+  if (last.range !== null) parts.push(`가동 ${Math.round(last.range)}\u00b0`);
+  if (last.minAngle !== null) parts.push(`최저 ${Math.round(last.minAngle)}\u00b0`);
+  if (last.torso !== null) parts.push(`몸통 ${Math.round(last.torso)}\u00b0`);
+  if (last.torsoSway !== null) parts.push(`흔들림 ${Math.round(last.torsoSway)}\u00b0`);
+  return `${last.full ? "" : "(덜 내려감) "}${parts.join(" · ")}`;
 }
 
 // ---- wiring ------------------------------------------------------------------
