@@ -3,6 +3,12 @@ import test from "node:test";
 
 import {
   FATIGUE,
+  GROUPS,
+  cumulativeByDay,
+  groupTotals,
+  periodRange,
+  periodTotals,
+  weekStart,
   effort,
   estimate1RM,
   exerciseHistory,
@@ -167,4 +173,38 @@ test("every built-in exercise has its two photos", async () => {
   for (const e of EXERCISES) {
     for (const n of [0, 1]) assert.ok(existsSync(new URL(`../${e.img}-${n}.jpg`, import.meta.url)), `${e.id}-${n}`);
   }
+});
+
+test("period statistics: weeks start on Monday, groups, running totals, averages", () => {
+  // Wednesday 2026-12-16 15:00 local
+  const wed = new Date(2026, 11, 16, 15).getTime();
+  const mon = new Date(2026, 11, 14).getTime();
+  assert.equal(weekStart(wed), mon);
+  assert.equal(weekStart(new Date(2026, 11, 20, 23).getTime()), mon); // Sunday belongs to the same week
+  assert.deepEqual(periodRange(wed, "month"), [new Date(2026, 11, 1).getTime(), new Date(2027, 0, 1).getTime()]);
+
+  const at = (y, m, d, h) => new Date(y, m, d, h).getTime();
+  const wk = (id, t, ex) => ({ id, start: t, end: t + H, note: "", exercises: ex });
+  const workouts = [
+    wk("lastMon", at(2026, 11, 7, 18), [{ exId: "bench", sets: [set(50, 10), set(50, 10)] }]), // 1000
+    wk("mon", at(2026, 11, 14, 18), [{ exId: "bench", sets: [set(60, 10)] }, { exId: "squat", sets: [set(100, 5)] }]),
+    wk("tue", at(2026, 11, 15, 18), [{ exId: "crunch", sets: [set(null, 20)] }, { exId: "treadmill", sets: [{ ...set(null, null), sec: 600 }] }]),
+  ];
+  const [start, end] = periodRange(wed, "week");
+  const totals = groupTotals(workouts, [], start, end);
+  assert.equal(totals["가슴"], 600);
+  assert.equal(totals["하체"], 500);
+  assert.equal(totals["코어"], 0); // bodyweight crunches have no kg volume
+  assert.equal(groupTotals(workouts, [], start, end, "reps")["코어"], 20);
+  assert.equal(groupTotals(workouts, [], start, end, "sets")["코어"], 1);
+  assert.deepEqual(Object.keys(totals), GROUPS); // cardio is left out
+
+  assert.deepEqual(cumulativeByDay(workouts, [], start, 7), [1100, 1100, 1100, 1100, 1100, 1100, 1100]);
+  assert.deepEqual(cumulativeByDay(workouts, [], start, 7, "volume", "가슴").slice(0, 2), [600, 600]);
+  const prev = cumulativeByDay(workouts, [], weekStart(wed, -1), 7);
+  assert.equal(prev[0], 1000);
+
+  const weeks = periodTotals(workouts, [], wed, "week", 3);
+  assert.deepEqual(weeks.map((w) => w.value), [0, 1000, 1100]);
+  assert.equal(periodTotals(workouts, [], wed, "month", 2)[1].value, 2100);
 });

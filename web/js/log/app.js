@@ -6,7 +6,13 @@
 import { bodyMapSvg, fatigueColor } from "./body.js";
 import {
   FATIGUE,
+  GROUPS,
+  METRICS,
+  cumulativeByDay,
   dayKey,
+  groupTotals,
+  periodRange,
+  periodTotals,
   estimate1RM,
   exerciseHistory,
   isWorkSet,
@@ -24,7 +30,7 @@ const view = $("view");
 const sheet = $("sheet");
 const sheetBody = $("sheet-body");
 
-const TITLES = { workout: "운동", history: "기록", stats: "통계", fatigue: "근육 피로도" };
+const TITLES = { workout: "운동", history: "기록", stats: "통계", exercise: "종목별 기록" };
 const SET_TYPES = ["normal", "warmup", "drop", "failure"];
 const TYPE_LABEL = { warmup: "W", drop: "D", failure: "F" };
 const TYPE_NAME = { normal: "일반", warmup: "워밍업", drop: "드롭", failure: "실패" };
@@ -39,6 +45,7 @@ const state = {
   pickPart: null, // set from settings.lastPick at start
   managePart: "전체",
   pickedMuscle: null,
+  st: { unit: "week", metric: "volume", group: "전체", periods: 6, radar: 7, fatigueAt: 0 },
   rest: null, // { end, total }
   persisted: false,
 };
@@ -120,7 +127,7 @@ function setTab(tab) {
 }
 
 function render() {
-  const renderers = { workout: renderWorkout, history: renderHistory, stats: renderStats, fatigue: renderFatigue };
+  const renderers = { workout: renderWorkout, history: renderHistory, stats: renderStats, exercise: renderExerciseStats };
   view.innerHTML = renderers[state.tab]();
   if (state.tab === "workout") tickElapsed();
 }
@@ -171,7 +178,7 @@ function renderNoWorkout() {
     <h3>몸 상태</h3>
     ${tired.length ? `<div class="chips-line">${tired.map(([m, f]) => `<span class="chip" style="background:${fatigueColor(f.percent)};color:#14100a">${MUSCLES[m].name} ${Math.round(f.percent)}%</span>`).join("")}</div><span class="muted small-text">아직 회복 중인 부위예요</span>` : `<span class="muted small-text">모든 부위가 회복됐어요</span>`}
     ${fresh.length && fresh.length < Object.keys(MUSCLES).length ? `<div class="chips-line">${fresh.map((n) => `<span class="chip good">${n}</span>`).join("")}</div><span class="muted small-text">회복된 부위예요</span>` : ""}
-    <button class="btn small" type="button" data-goto="fatigue">피로도 지도 보기</button>
+    <button class="btn small" type="button" data-goto="stats">피로도 지도 보기</button>
   </section>` : ""}
   ${last ? `<section class="card"><h3>지난 운동</h3>${workoutCardBody(last)}</section>` : `
   <section class="card empty">아직 기록이 없어요.<br>운동 시작을 누르고 종목을 추가해 보세요.</section>`}`;
@@ -946,10 +953,10 @@ function renderHistory() {
 }
 
 // ---- stats tab ------------------------------------------------------------------
-function renderStats() {
+function renderExerciseStats() {
   const finished = state.data.workouts.filter((w) => w.end);
   const usedIds = [...new Set(finished.flatMap((w) => w.exercises.map((e) => e.exId)))];
-  if (!usedIds.length) return `<section class="card empty">운동을 기록하면 종목별 그래프가 여기에 나와요.</section>${weeklyCard()}`;
+  if (!usedIds.length) return `<section class="card empty">운동을 기록하면 종목별 그래프가 여기에 나와요.</section>`;
   if (!state.statsEx || !usedIds.includes(state.statsEx)) state.statsEx = usedIds[0];
   const exercise = exOf(state.statsEx);
   const kind = exercise?.kind ?? "weight";
@@ -980,8 +987,7 @@ function renderStats() {
       .join("")}</div>
     ${lineChart(hist, state.statsMetric)}
     ${kind === "weight" ? `<p class="legend">추정 1RM은 한 번에 들 수 있는 최대 무게를 세트 기록으로 계산한 값이에요 (Epley·Brzycki 평균, RIR 반영). 실제로 1RM을 시도할 땐 보조자와 함께 하세요.</p>` : ""}
-  </section>
-  ${weeklyCard()}`;
+  </section>`;
 }
 
 function lineChart(rows, key) {
@@ -1020,54 +1026,238 @@ function lineChart(rows, key) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="기록 그래프">${grid}<path class="line" d="${path}"/>${dots}${labels}</svg>`;
 }
 
-/** Hard sets per muscle over the last 7 days (primary = 1, secondary = 0.5). */
-function weeklyCard() {
-  const since = Date.now() - 7 * 24 * 3600 * 1000;
-  const counts = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
-  for (const w of state.data.workouts) {
-    if (!w.end || w.start < since) continue;
-    for (const entry of w.exercises) {
-      const exercise = exOf(entry.exId);
-      if (!exercise) continue;
-      const n = entry.sets.filter(isWorkSet).length;
-      exercise.primary.forEach((m) => (counts[m] += n));
-      exercise.secondary.forEach((m) => (counts[m] += n * 0.5));
-    }
-  }
-  const rows = Object.entries(counts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  if (!rows.length) return "";
-  const max = Math.max(20, ...rows.map(([, n]) => n));
-  return `<section class="card"><h3>최근 7일 부위별 세트</h3>
-    <div class="bars">${rows
-      .map(([m, n]) => `<div class="bar-row"><span>${MUSCLES[m].name}</span><div class="bar"><div style="width:${(n / max) * 100}%"></div></div><b>${fmt(n)}</b></div>`)
-      .join("")}</div>
-    <p class="legend">보조로 쓴 근육은 0.5세트로 셌어요. 흔히 부위당 주 10~20세트를 권해요.</p></section>`;
+// ---- statistics tab (fatigue map, this week, trend, periods, muscles used) ------------
+const UNIT = { volume: "kg", sets: "세트", reps: "회" };
+const short = (v) => (v >= 10000 ? `${fmt(v / 1000, 0)}k` : v >= 1000 ? `${fmt(v / 1000, 1)}k` : fmt(v, 0));
+const amount = (v, metric = state.st.metric) => `${Math.round(v).toLocaleString("ko-KR")}${UNIT[metric]}`;
+const verb = { volume: "들었어요", sets: "했어요", reps: "했어요" };
+function moreLess(diff, metric = state.st.metric) {
+  if (Math.abs(diff) < 0.5) return `<b>똑같이</b> ${verb[metric]}`;
+  return diff > 0
+    ? `<b class="up">${amount(diff, metric)} 더</b> ${verb[metric]}`
+    : `<b class="down">${amount(-diff, metric)} 덜</b> ${verb[metric]}`;
+}
+function seg(name, options, current) {
+  return `<div class="seg" role="group">${options
+    .map(([v, t]) => `<button type="button" data-st="${name}" data-v="${v}" class="${String(v) === String(current) ? "on" : ""}">${t}</button>`)
+    .join("")}</div>`;
 }
 
-// ---- fatigue tab ----------------------------------------------------------------
-function renderFatigue() {
-  const fatigue = muscleFatigue(state.data.workouts, Date.now(), exList());
-  const list = Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent);
+function renderStats() {
+  const st = state.st;
+  const list = exList();
+  const now = Date.now();
+  const week = st.unit === "week";
+  const unitName = week ? "주" : "달";
+  const [curStart, curEnd] = periodRange(now, st.unit, 0);
+  const [prevStart, prevEnd] = periodRange(now, st.unit, -1);
+  const cur = groupTotals(state.data.workouts, list, curStart, curEnd, st.metric);
+  const prev = groupTotals(state.data.workouts, list, prevStart, prevEnd, st.metric);
+
+  // running totals: this period so far vs the previous one up to the same day
+  const days = week ? 7 : 31;
+  const curRun = cumulativeByDay(state.data.workouts, list, curStart, days, st.metric, st.group);
+  const prevRun = cumulativeByDay(state.data.workouts, list, prevStart, days, st.metric, st.group);
+  const today = Math.min(days - 1, Math.floor((now - curStart) / 86400000));
+  const prevDays = Math.round((prevEnd - prevStart) / 86400000);
+  const sameDayPrev = prevRun[Math.min(today, prevDays - 1)];
+  const dayName = week ? `${["월", "화", "수", "목", "금", "토", "일"][today]}요일` : `${today + 1}일`;
+
+  const series = periodTotals(state.data.workouts, list, now, st.unit, st.periods, st.metric, st.group);
+  const past = series.slice(0, -1);
+  const average = past.length ? past.reduce((a, b) => a + b.value, 0) / past.length : 0;
+  const groupLabel = st.group === "전체" ? "" : `${st.group} `;
+
+  return `
+  ${fatigueCard()}
+  <section class="card controls">
+    <div class="row">
+      <select class="pill green" id="st-group" aria-label="부위">${["전체", ...GROUPS].map((g) => `<option ${g === st.group ? "selected" : ""}>${g}</option>`).join("")}</select>
+      <select class="pill blue" id="st-metric" aria-label="기준">${Object.entries(METRICS).map(([k, t]) => `<option value="${k}" ${k === st.metric ? "selected" : ""}>${t} 추이</option>`).join("")}</select>
+      <span class="grow"></span>
+      ${seg("unit", [["week", "주별"], ["month", "월별"]], st.unit)}
+    </div>
+  </section>
+  <section class="card">
+    <h2>이번 ${unitName}에</h2>
+    ${groupBars(cur, prev)}
+    <div class="chart-legend"><span><i class="c-cur"></i>이번 ${unitName}</span><span><i class="c-prev"></i>지난${unitName}</span></div>
+  </section>
+  <section class="card">
+    <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(curRun[today])}</b> ${verb[st.metric]}<br>
+      <span class="muted">지난${unitName} ${dayName}보다 ${moreLess(curRun[today] - sameDayPrev)}</span></p>
+    ${runChart(curRun, prevRun, today, week, prevDays)}
+    <div class="chart-legend"><span><i class="c-cur line"></i>이번 ${unitName}</span><span><i class="c-prev line"></i>지난${unitName}</span></div>
+  </section>
+  <section class="card">
+    <div class="row between"><h2>기간별</h2>${seg("periods", [[3, "3"], [6, "6"], [9, "9"], [12, "12"]], st.periods)}</div>
+    <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(series[series.length - 1].value)}</b> ${verb[st.metric]}<br>
+      <span class="muted">지난 ${past.length}${week ? "주" : "개월"} 평균보다 ${moreLess(series[series.length - 1].value - average)}</span></p>
+    ${periodChart(series, average, week)}
+    <div class="chart-legend"><span><i class="c-avg"></i>평균</span></div>
+  </section>
+  ${radarCard()}`;
+}
+
+function fatigueCard() {
+  const st = state.st;
+  const at = Date.now() + st.fatigueAt * 3600 * 1000;
+  const fatigue = muscleFatigue(state.data.workouts, at, exList());
   const picked = state.pickedMuscle && fatigue[state.pickedMuscle];
-  const detail = picked
-    ? `<div class="row between"><b>${MUSCLES[state.pickedMuscle].name}</b><span>${Math.round(picked.percent)}% · ${recoverText(picked)}</span></div>`
-    : `<span class="muted small-text">부위를 누르면 자세히 볼 수 있어요</span>`;
+  const d = new Date(at);
+  const label = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${d.getHours()}시`;
+  const list = Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent);
   return `
   <section class="card">
-    ${bodyMapSvg(fatigue)}
+    <h2>근육 피로도</h2>
+    <div id="fatigue-map">${bodyMapSvg(fatigue)}</div>
     <div class="fatigue-legend">${[["회복", 10], ["보통", 40], ["피로", 70], ["매우 피로", 95]]
       .map(([t, p]) => `<span><i style="background:${fatigueColor(p)}"></i>${t}</span>`)
       .join("")}</div>
-    ${detail}
-  </section>
-  <section class="card">
-    <h3>부위별 상태</h3>
-    <div class="bars">${list
-      .map(([m, f]) => `<div class="bar-row"><span>${MUSCLES[m].name}</span><div class="bar"><div style="width:${Math.min(100, f.percent)}%;background:${fatigueColor(f.percent)}"></div></div><b>${Math.round(f.percent)}%</b></div>`)
-      .join("")}</div>
-    <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 22시간마다 피로가 절반으로 줄어든다고 보고, 주 근육은 1세트, 보조 근육은 0.5세트로 세요. RIR이 낮을수록(힘들게 할수록) 더 쌓여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>
+    <p class="time-label"><b id="fatigue-when">${label}</b> <span class="muted small-text" id="fatigue-rel">${relText(st.fatigueAt)}</span></p>
+    <input type="range" class="time-slider" id="fatigue-time" min="-168" max="72" step="1" value="${st.fatigueAt}" aria-label="피로도를 볼 시간">
+    <div class="row between small-text muted"><span>7일 전</span><button class="btn small" type="button" data-st="fatigueAt" data-v="0">지금</button><span>3일 뒤</span></div>
+    <div id="fatigue-detail">${picked
+      ? `<div class="row between"><b>${MUSCLES[state.pickedMuscle].name}</b><span>${Math.round(picked.percent)}% · ${recoverText(picked)}</span></div>`
+      : `<span class="muted small-text">그림에서 부위를 누르면 자세히 볼 수 있어요</span>`}</div>
+    <details class="tips"><summary>부위별 상태</summary>
+      <div class="bars" id="fatigue-bars">${fatigueBars(list)}</div>
+      <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 22시간마다 피로가 절반으로 줄어든다고 보고, 주 근육은 1세트, 보조 근육은 0.5세트로 세요. RIR이 낮을수록(힘들게 할수록) 더 쌓여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>
+    </details>
   </section>`;
 }
+const relText = (h) => (h === 0 ? "지금" : h < 0 ? `${-h >= 24 ? `${Math.floor(-h / 24)}일 ` : ""}${-h % 24 ? `${-h % 24}시간 ` : ""}전` : `${h >= 24 ? `${Math.floor(h / 24)}일 ` : ""}${h % 24 ? `${h % 24}시간 ` : ""}뒤 (예상)`);
+const fatigueBars = (list) =>
+  list
+    .map(([m, f]) => `<div class="bar-row"><span>${MUSCLES[m].name}</span><div class="bar"><div style="width:${Math.min(100, f.percent)}%;background:${fatigueColor(f.percent)}"></div></div><b>${Math.round(f.percent)}%</b></div>`)
+    .join("");
+
+/** Moving the time slider: redraw only the map and labels (keeps the slider under the finger). */
+function onFatigueTime(hours) {
+  state.st.fatigueAt = hours;
+  const at = Date.now() + hours * 3600 * 1000;
+  const fatigue = muscleFatigue(state.data.workouts, at, exList());
+  const d = new Date(at);
+  $("fatigue-map").innerHTML = bodyMapSvg(fatigue);
+  $("fatigue-when").textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${d.getHours()}시`;
+  $("fatigue-rel").textContent = relText(hours);
+  $("fatigue-bars").innerHTML = fatigueBars(Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent));
+  const picked = state.pickedMuscle && fatigue[state.pickedMuscle];
+  if (picked) $("fatigue-detail").innerHTML = `<div class="row between"><b>${MUSCLES[state.pickedMuscle].name}</b><span>${Math.round(picked.percent)}% · ${recoverText(picked)}</span></div>`;
+}
+
+/** Bars per body group: this period next to the previous one. */
+function groupBars(cur, prev) {
+  const W = 340;
+  const H = 170;
+  const top = 22;
+  const base = 130;
+  const max = Math.max(1, ...GROUPS.flatMap((g) => [cur[g], prev[g]]));
+  const step = W / GROUPS.length;
+  const bars = GROUPS.map((g, i) => {
+    const x = i * step + step / 2;
+    const hCur = ((base - top) * cur[g]) / max;
+    const hPrev = ((base - top) * prev[g]) / max;
+    return `<rect class="b-prev" x="${x - 13}" y="${base - hPrev}" width="12" height="${Math.max(hPrev, prev[g] ? 2 : 0)}" rx="3"/>
+      <rect class="b-cur" x="${x + 1}" y="${base - hCur}" width="12" height="${Math.max(hCur, cur[g] ? 2 : 0)}" rx="3"/>
+      ${cur[g] ? `<text class="v" x="${x}" y="${base - Math.max(hCur, hPrev) - 6}" text-anchor="middle">${short(cur[g])}</text>` : ""}
+      <text class="g" x="${x}" y="${base + 22}" text-anchor="middle">${g}</text>`;
+  }).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="부위별 비교"><line class="axis" x1="0" x2="${W}" y1="${base}" y2="${base}"/>${bars}</svg>`;
+}
+
+/** Running totals by day: this period (up to today) and the previous one. */
+function runChart(cur, prev, today, week, prevDays) {
+  const W = 340;
+  const H = 180;
+  const pad = { l: 8, r: 8, t: 14, b: 30 };
+  const n = cur.length;
+  const max = Math.max(1, ...cur.slice(0, today + 1), ...prev.slice(0, prevDays));
+  const x = (i) => pad.l + (i / (n - 1)) * (W - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
+  const path = (arr, upto) => arr.slice(0, upto + 1).map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const labels = week
+    ? ["월", "화", "수", "목", "금", "토", "일"].map((d, i) => `<text class="g" x="${x(i)}" y="${H - 8}" text-anchor="middle">${d}</text>`).join("")
+    : [1, 8, 15, 22, 29].map((d) => `<text class="g" x="${x(d - 1)}" y="${H - 8}" text-anchor="middle">${d}일</text>`).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="누적 추이">
+    <line class="axis" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/>
+    <path class="l-prev" d="${path(prev, prevDays - 1)}"/>
+    <path class="l-cur" d="${path(cur, today)}"/>
+    <circle class="d-cur" cx="${x(today)}" cy="${y(cur[today])}" r="4.5"/>
+    ${labels}</svg>`;
+}
+
+/** Totals per week or month with a dashed average line (average of the earlier periods). */
+function periodChart(series, average, week) {
+  const W = 340;
+  const H = 190;
+  const base = 140;
+  const top = 18;
+  const max = Math.max(1, average, ...series.map((p) => p.value));
+  const step = W / series.length;
+  const bw = Math.min(26, step * 0.5);
+  const y = (v) => base - ((base - top) * v) / max;
+  const label = (p) => {
+    const d = new Date(p.start);
+    if (!week) return [`${d.getMonth() + 1}월`, ""];
+    // week of the month by its Thursday (ISO style), e.g. "12월 3W"
+    const thu = new Date(p.start + 3 * 86400000);
+    return [`${thu.getMonth() + 1}월`, `${Math.ceil(thu.getDate() / 7)}W`];
+  };
+  const bars = series.map((p, i) => {
+    const x = i * step + step / 2;
+    const [a, b] = label(p);
+    const last = i === series.length - 1;
+    return `<rect class="${last ? "b-cur" : "b-past"}" x="${x - bw / 2}" y="${y(p.value)}" width="${bw}" height="${Math.max(base - y(p.value), p.value ? 2 : 0)}" rx="4"/>
+      ${p.value ? `<text class="v" x="${x}" y="${y(p.value) - 6}" text-anchor="middle">${short(p.value)}</text>` : ""}
+      <text class="g" x="${x}" y="${base + 20}" text-anchor="middle">${a}</text>
+      ${b ? `<text class="g" x="${x}" y="${base + 38}" text-anchor="middle">${b}</text>` : ""}`;
+  }).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="기간별 합계">
+    <line class="axis" x1="0" x2="${W}" y1="${base}" y2="${base}"/>${bars}
+    ${average ? `<line class="avg" x1="0" x2="${W}" y1="${y(average)}" y2="${y(average)}"/>` : ""}</svg>`;
+}
+
+/** Hexagon of sets per body group: this period, and the period just before it. */
+function radarCard() {
+  const days = state.st.radar;
+  const now = Date.now();
+  const list = exList();
+  const DAY = 86400000;
+  const all = days === 0;
+  const first = Math.min(now, ...state.data.workouts.map((w) => w.start));
+  const start = all ? first : now - days * DAY;
+  const cur = groupTotals(state.data.workouts, list, start, now + 1, "sets");
+  const prev = all ? null : groupTotals(state.data.workouts, list, start - days * DAY, start, "sets");
+  const max = Math.max(1, ...GROUPS.map((g) => cur[g]), ...(prev ? GROUPS.map((g) => prev[g]) : []));
+  const C = 150;
+  const R = 100;
+  const pt = (i, v) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / GROUPS.length;
+    return [C + Math.cos(a) * R * v, C + Math.sin(a) * R * v];
+  };
+  const poly = (vals) => vals.map((v, i) => pt(i, v).map((n) => n.toFixed(1)).join(",")).join(" ");
+  const rings = [0.25, 0.5, 0.75, 1].map((r) => `<polygon class="ring" points="${poly(GROUPS.map(() => r))}"/>`).join("");
+  const spokes = GROUPS.map((_, i) => `<line class="ring" x1="${C}" y1="${C}" x2="${pt(i, 1)[0]}" y2="${pt(i, 1)[1]}"/>`).join("");
+  const labels = GROUPS.map((g, i) => {
+    const [x, y] = pt(i, 1.22);
+    return `<text class="g big" x="${x}" y="${y + 5}" text-anchor="middle">${g}</text><text class="v" x="${x}" y="${y + 21}" text-anchor="middle">${fmt(cur[g], 0)}세트</text>`;
+  }).join("");
+  const total = GROUPS.reduce((a, g) => a + cur[g], 0);
+  return `
+  <section class="card">
+    <h2>사용 근육</h2>
+    ${seg("radar", [[7, "7일"], [30, "30일"], [90, "90일"], [0, "전체기간"]], days)}
+    ${total ? `<svg class="chart radar" viewBox="-10 -10 320 330" role="img" aria-label="부위별 세트 균형">${rings}${spokes}
+      ${prev ? `<polygon class="r-prev" points="${poly(GROUPS.map((g) => prev[g] / max))}"/>` : ""}
+      <polygon class="r-cur" points="${poly(GROUPS.map((g) => cur[g] / max))}"/>
+      ${labels}</svg>
+      <div class="chart-legend"><span><i class="c-radar"></i>${all ? "전체 기간" : `최근 ${days}일`}</span>${prev ? `<span><i class="c-rprev"></i>그 전 ${days}일</span>` : ""}</div>
+      <p class="legend">부위별 완료 세트 수예요 (워밍업 제외). 한쪽으로 치우쳤는지 보기 좋아요.</p>`
+      : `<p class="muted small-text">이 기간에 기록한 세트가 없어요.</p>`}
+  </section>`;
+}
+
 function recoverText(f) {
   if (f.percent < FATIGUE.recoveredBelow) return "회복됨";
   const h = Math.ceil(f.hoursToRecover);
@@ -1256,6 +1446,13 @@ view.addEventListener("click", (event) => {
     persist(true);
     return render();
   }
+  const stBtn = t.closest("[data-st]");
+  if (stBtn) {
+    const key = stBtn.dataset.st;
+    const v = stBtn.dataset.v;
+    state.st[key] = key === "unit" ? v : Number(v);
+    return render();
+  }
   const metric = t.closest("[data-metric]");
   if (metric) {
     state.statsMetric = metric.dataset.metric;
@@ -1270,9 +1467,13 @@ view.addEventListener("click", (event) => {
 });
 view.addEventListener("input", (event) => {
   if (event.target.closest("[data-si]")) onWorkoutInput(event.target);
+  if (event.target.id === "fatigue-time") onFatigueTime(Number(event.target.value));
 });
 view.addEventListener("change", (event) => {
-  if (event.target.id === "stats-ex") {
+  if (event.target.id === "st-group" || event.target.id === "st-metric") {
+    state.st[event.target.id === "st-group" ? "group" : "metric"] = event.target.value;
+    render();
+  } else if (event.target.id === "stats-ex") {
     state.statsEx = event.target.value;
     render();
   } else if (event.target.closest("[data-si]")) {

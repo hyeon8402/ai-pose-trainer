@@ -166,3 +166,103 @@ export function workoutSummary(workout, custom = []) {
   const end = workout.end || Date.now();
   return { sets, volume, minutes: Math.max(0, Math.round((end - workout.start) / 60000)), muscles: [...muscles] };
 }
+
+// ---- period statistics (the 통계 tab) -----------------------------------------------
+
+/** The six body groups the statistics use, in display order. */
+export const GROUPS = ["등", "어깨", "팔", "가슴", "하체", "코어"];
+const PART_GROUP = { 등: "등", 어깨: "어깨", 팔: "팔", 가슴: "가슴", 하체: "하체", 복근: "코어" };
+export const partGroup = (part) => PART_GROUP[part] ?? null; // cardio has no group
+
+export const METRICS = { volume: "볼륨", sets: "세트", reps: "횟수" };
+
+/** What one finished work set adds for a metric. */
+export function setAmount(set, metric) {
+  if (metric === "sets") return 1;
+  if (metric === "reps") return set.reps > 0 ? set.reps : 0;
+  return setVolume(set);
+}
+
+/** Monday 00:00 (local) of the week containing ms, shifted by `offset` weeks. */
+export function weekStart(ms, offset = 0) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
+  return d.getTime();
+}
+
+/** First day 00:00 of the month containing ms, shifted by `offset` months. */
+export function monthStart(ms, offset = 0) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth() + offset, 1).getTime();
+}
+
+/** [start, end) of the week or month `offset` periods away from the one holding `now`. */
+export function periodRange(now, unit, offset = 0) {
+  return unit === "month"
+    ? [monthStart(now, offset), monthStart(now, offset + 1)]
+    : [weekStart(now, offset), weekStart(now, offset + 1)];
+}
+
+/** Calls fn(set, exercise, time) for every finished work set with start <= time < end. */
+function eachSet(workouts, list, start, end, fn) {
+  for (const w of workouts) {
+    if (!w.end) continue;
+    for (const entry of w.exercises) {
+      const exercise = findExercise(entry.exId, list);
+      if (!exercise) continue;
+      for (const s of entry.sets) {
+        if (!isWorkSet(s)) continue;
+        const t = s.doneAt || w.start;
+        if (t >= start && t < end) fn(s, exercise, t);
+      }
+    }
+  }
+}
+
+/** Totals per body group between start and end. `group` limits to one group ("전체" = all). */
+export function groupTotals(workouts, list, start, end, metric = "volume") {
+  const totals = Object.fromEntries(GROUPS.map((g) => [g, 0]));
+  eachSet(workouts, list, start, end, (s, exercise) => {
+    const g = partGroup(exercise.part);
+    if (g) totals[g] += setAmount(s, metric);
+  });
+  return totals;
+}
+
+const inGroup = (exercise, group) => group === "전체" || partGroup(exercise.part) === group;
+
+/** Running total for each day from `start` for `days` days (e.g. Mon..Sun). */
+export function cumulativeByDay(workouts, list, start, days, metric = "volume", group = "전체") {
+  const daily = new Array(days).fill(0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + days);
+  eachSet(workouts, list, start, end.getTime(), (s, exercise, t) => {
+    if (!inGroup(exercise, group)) return;
+    const d = new Date(t);
+    const s0 = new Date(start);
+    const index = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - s0) / 86400000);
+    if (index >= 0 && index < days) daily[index] += setAmount(s, metric);
+  });
+  let sum = 0;
+  return daily.map((v) => (sum += v));
+}
+
+/** Totals for the last `count` weeks or months (oldest first), ending with the current one. */
+export function periodTotals(workouts, list, now, unit, count, metric = "volume", group = "전체") {
+  const out = [];
+  for (let offset = -(count - 1); offset <= 0; offset++) {
+    const [start, end] = periodRange(now, unit, offset);
+    let value = 0;
+    eachSet(workouts, list, start, end, (s, exercise) => {
+      if (inGroup(exercise, group)) value += setAmount(s, metric);
+    });
+    out.push({ start, end, value });
+  }
+  return out;
+}
+
+/** Hard sets per body group (primary muscles' group = 1) over [start, end), for the radar. */
+export function groupSets(workouts, list, start, end) {
+  return groupTotals(workouts, list, start, end, "sets");
+}
