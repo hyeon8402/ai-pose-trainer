@@ -247,3 +247,22 @@ test("partFor works out the body part from the main muscle", async () => {
   assert.equal(partFor([], "유산소"), "유산소");
   for (const e of EXERCISES) if (e.part !== "유산소") assert.equal(partFor(e.primary, e.eq), e.part, e.id);
 });
+
+test("GitHub backup helpers: base64 of Korean text, change fingerprint, token kept out of the log", async () => {
+  const { toBase64, hashText, ghConfig, saveGhConfig, forgetGh } = await import("../js/log/ghbackup.js");
+  const text = '{"name":"벤치프레스 💪"}';
+  assert.equal(Buffer.from(toBase64(text), "base64").toString("utf8"), text);
+  const big = "가".repeat(100000);
+  assert.equal(Buffer.from(toBase64(big), "base64").toString("utf8"), big);
+  assert.equal(hashText("abc"), hashText("abc"));
+  assert.notEqual(hashText("abc"), hashText("abd"));
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.equal(ghConfig(storage).repo, "hyeon8402/workout-backup");
+  saveGhConfig({ token: "t", repo: "a/b" }, storage);
+  assert.equal(ghConfig(storage).token, "t");
+  forgetGh(storage);
+  assert.equal(ghConfig(storage).token, undefined);
+  assert.equal(ghConfig(storage).repo, "a/b");
+  assert.ok(!mem.has("workout-log-v1"), "the token lives under its own key");
+});

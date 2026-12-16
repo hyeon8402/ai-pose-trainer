@@ -25,6 +25,7 @@ import {
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
 import { askToKeep, backupMedia, backupText, dayPart, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
+import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
 const view = $("view");
@@ -450,6 +451,7 @@ function finishEdit(silent = false) {
     }
   }
   persist(true);
+  ghAutoBackup("기록 수정");
   if (!silent) {
     toast("기록을 고쳤어요");
     render();
@@ -802,6 +804,7 @@ function finishWorkout(makeRoutine = false) {
   persist(true);
   render();
   window.scrollTo(0, 0);
+  ghAutoBackup(`${workoutTitle(w).replace(/<[^>]+>/g, "")} 완료`);
 }
 
 /** Start a new (planned) workout from a past one, with its sets filled in. */
@@ -1699,6 +1702,8 @@ function showExercise(id) {
 }
 
 sheetBody.addEventListener("click", (event) => {
+  const gh = event.target.closest("[data-ghsha]");
+  if (gh) return ghRestore(gh.dataset.ghsha);
   const st = event.target.closest("[data-settype]");
   if (st && state.typeTarget) {
     const { ei, si } = state.typeTarget;
@@ -1954,6 +1959,16 @@ sheetBody.addEventListener("click", (event) => {
       toast(`기본 휴식 시간을 ${restText(t)}(으)로 바꿨어요`);
     },
     export: exportBackup,
+    "gh-connect": ghConnect,
+    "gh-push": () => ghAutoBackup("직접 백업", { loud: true }),
+    "gh-restore": ghRestoreList,
+    "gh-off": () => {
+      if (!confirm("이 폰에서 GitHub 연결을 끊을까요? 저장소에 있는 백업은 그대로 남아요.")) return;
+      forgetGh();
+      renderGhBox();
+      toast("연결을 끊었어요");
+    },
+    settings: openSettings,
     import: () => $("import-file").click(),
     "wipe": wipeAll,
   };
@@ -2527,6 +2542,7 @@ function openSettings() {
         </button>
       </div>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <div class="gh-box" id="gh-box"></div>
 
       <div class="backup-danger-zone">
         <button class="btn small danger wipe-btn" type="button" data-sheet="wipe">
@@ -2535,6 +2551,7 @@ function openSettings() {
         </button>
       </div>
     </section>`);
+  renderGhBox();
   initWheels((t) => {
     state.data.settings.restSeconds = t;
     const label = $("rest-value");
@@ -2556,20 +2573,133 @@ async function exportBackup() {
   toast("백업 파일을 저장했어요 (다운로드 폴더)");
 }
 
+/** Put a backup's text (and photos) into the app, asking whether to merge or replace. */
+async function applyBackup(text, media) {
+  const merge = confirm("지금 기록에 합칠까요?\n확인: 합치기 (같은 기록은 한 번만)\n취소: 백업으로 통째로 바꾸기");
+  if (!merge && !confirm("지금 기록을 모두 지우고 백업으로 바꿀까요? 되돌릴 수 없어요.")) return false;
+  state.data = restoreBackup(text, state.data, { merge });
+  await importMedia(media ?? backupMedia(text));
+  persist(true);
+  closeSheet();
+  render();
+  toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록)`);
+  return true;
+}
+
 async function importBackup(file) {
   if (!file) return;
   try {
-    const text = await file.text();
-    const merge = confirm("지금 기록에 합칠까요?\n확인: 합치기 (같은 기록은 한 번만)\n취소: 백업으로 통째로 바꾸기");
-    if (!merge && !confirm("지금 기록을 모두 지우고 백업으로 바꿀까요? 되돌릴 수 없어요.")) return;
-    state.data = restoreBackup(text, state.data, { merge });
-    await importMedia(backupMedia(text));
-    persist(true);
-    closeSheet();
-    render();
-    toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록)`);
+    await applyBackup(await file.text());
   } catch (error) {
     toast(error.message || "불러오지 못했어요", 4000);
+  }
+}
+
+// ---- GitHub 자동 백업 (private repo; see ghbackup.js) ----------------------------
+let ghBusy = false;
+/** Back up to GitHub if it is set up. Quiet on success unless asked; a failure is retried later. */
+async function ghAutoBackup(label, { loud = false } = {}) {
+  if (!ghReady() || ghBusy) return;
+  if (!navigator.onLine) {
+    saveGhConfig({ pending: true });
+    if (loud) toast("인터넷이 연결되면 백업할게요");
+    return;
+  }
+  ghBusy = true;
+  try {
+    const media = await exportMedia();
+    const dataText = backupText(state.data, {});
+    const mediaText = Object.keys(media).length ? JSON.stringify(media) : null;
+    await pushBackup({ dataText, mediaText, label });
+    toast(loud ? "GitHub에 백업했어요" : "☁ GitHub 자동 백업 완료", loud ? 2500 : 1600);
+  } catch (error) {
+    saveGhConfig({ pending: true, lastError: error.message || "백업 실패" });
+    toast(`GitHub 백업 실패: ${error.message || "알 수 없는 오류"} · 다음에 다시 시도해요`, 4500);
+  } finally {
+    ghBusy = false;
+    if ($("gh-box")) renderGhBox();
+  }
+}
+
+const agoText = (t) => {
+  if (!t) return "아직 없음";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "방금";
+  if (m < 60) return `${m}분 전`;
+  if (m < 60 * 24) return `${Math.round(m / 60)}시간 전`;
+  return `${Math.round(m / 1440)}일 전`;
+};
+
+function renderGhBox() {
+  const box = $("gh-box");
+  if (!box) return;
+  const c = ghConfig();
+  const ready = ghReady(c);
+  box.innerHTML = `
+    <div class="gh-head">
+      <span class="gh-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></span>
+      <div class="grow"><b>GitHub 자동 백업</b><span class="muted small-text">${ready ? esc(c.repo) + " (비공개)" : "운동을 마칠 때마다 내 비공개 저장소에 저장"}</span></div>
+      <span class="backup-badge ${ready ? (c.pending ? "local" : "safe") : "local"}">${ready ? (c.pending ? "다시 시도 대기" : "연결됨") : "꺼짐"}</span>
+    </div>
+    ${ready
+      ? `<p class="gh-status">마지막 백업: <b>${agoText(c.lastAt)}</b>${c.lastError && c.pending ? `<br><span class="gh-err">${esc(c.lastError)}</span>` : ""}</p>
+         <div class="backup-actions">
+           <button class="btn primary" type="button" data-sheet="gh-push">지금 백업</button>
+           <button class="btn" type="button" data-sheet="gh-restore">불러오기</button>
+         </div>
+         <button class="btn small gh-off" type="button" data-sheet="gh-off">연결 해제 (이 폰에서 열쇠 지우기)</button>`
+      : `<label class="gh-field"><span>저장소</span><input type="text" id="gh-repo" value="${esc(c.repo || DEFAULT_REPO)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+         <label class="gh-field"><span>열쇠 (토큰)</span><input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+         <button class="btn primary" type="button" data-sheet="gh-connect">연결 확인</button>
+         <p class="legend">열쇠는 저장소 하나에만 쓰기 권한이 있는 "Fine-grained token"으로 만들어 주세요. 이 폰 브라우저에만 저장되고, 백업 파일에는 들어가지 않아요.</p>`}`;
+}
+
+async function ghConnect() {
+  const repo = $("gh-repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
+  const token = $("gh-token").value.trim();
+  if (!token) return toast("열쇠(토큰)를 붙여 넣어 주세요");
+  const c = { ...ghConfig(), repo, token };
+  toast("연결 확인 중...", 8000);
+  try {
+    await checkRepo(c);
+  } catch (error) {
+    return toast(error.message || "연결하지 못했어요", 5000);
+  }
+  saveGhConfig({ repo, token, lastError: null, mediaHash: null });
+  renderGhBox();
+  await ghAutoBackup("첫 백업", { loud: true });
+}
+
+async function ghRestoreList() {
+  let list;
+  try {
+    toast("백업 목록을 가져오는 중...", 8000);
+    list = await listBackups(30);
+  } catch (error) {
+    return toast(error.message || "목록을 가져오지 못했어요", 5000);
+  }
+  toast("목록을 가져왔어요", 800);
+  const when = (d) => new Date(d).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  openSheet(`
+    <div class="sheet-grip"></div>
+    <div class="sheet-head-card"><div class="grow"><span class="eyebrow">GITHUB BACKUPS</span><h2>어느 백업으로 불러올까요?</h2>
+      <small class="muted">${esc(ghConfig().repo)} · 최근 ${list.length}개</small></div>
+      <button class="sheet-close-x" type="button" data-sheet="settings" aria-label="닫기">✕</button></div>
+    ${list.length
+      ? `<div class="action-sheet-group gh-list">${list.map((b, i) => `<button class="btn action-sheet-item" type="button" data-ghsha="${esc(b.sha)}">
+          <span class="act-label"><b>${when(b.date)}</b>${i === 0 ? ' <span class="backup-badge safe">최신</span>' : ""}<br><small class="muted">${esc(b.message.replace(/^백업: /, ""))}</small></span><span class="act-chev">›</span></button>`).join("")}</div>`
+      : `<p class="muted">아직 백업이 없어요.</p>`}`);
+}
+
+async function ghRestore(sha) {
+  try {
+    toast("백업을 받는 중...", 8000);
+    const text = await fetchFile(DATA_PATH, sha);
+    if (!text) return toast("그 백업을 찾지 못했어요", 4000);
+    const mediaText = await fetchFile(MEDIA_PATH);
+    await applyBackup(text, mediaText ? JSON.parse(mediaText) : {});
+  } catch (error) {
+    toast(error.message || "불러오지 못했어요", 5000);
   }
 }
 
@@ -2930,6 +3060,11 @@ const endRowDrag = (event) => {
 };
 view.addEventListener("pointerup", endRowDrag);
 view.addEventListener("pointercancel", endRowDrag);
+
+// a GitHub backup that failed (no signal at the gym) is retried later
+const retryGh = () => ghConfig().pending && ghAutoBackup("밀린 백업");
+window.addEventListener("online", retryGh);
+setTimeout(retryGh, 4000);
 
 // save right away when leaving the page
 document.addEventListener("visibilitychange", () => {

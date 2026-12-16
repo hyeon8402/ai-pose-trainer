@@ -2248,3 +2248,19 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   font-size: 0.66rem;
   opacity: 0.85;
 }
+
+/* ---- GitHub 자동 백업 (settings) ---- */
+.gh-box { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); }
+.gh-head { display: flex; align-items: center; gap: 10px; }
+.gh-head .grow { display: grid; gap: 2px; min-width: 0; }
+.gh-head .grow .small-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: #1b202c; color: #f3f5f9; flex: none; }
+.gh-status { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.gh-status b { color: var(--text); }
+.gh-err { color: #f87171; font-size: 0.8rem; }
+.gh-field { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.gh-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 0.95rem; }
+.gh-off { justify-self: center; background: none; border: 0; color: var(--muted); font-size: 0.78rem; }
+.gh-list .act-label { line-height: 1.35; }
+.gh-field input, .gh-field input[type="password"] { background: #1b202c; border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text); border-radius: 12px; }
+.gh-box .backup-actions .btn { white-space: nowrap; }
