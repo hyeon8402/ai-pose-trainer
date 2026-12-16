@@ -134,7 +134,8 @@ function persist(now = false) {
 let toastTimer = null;
 function toast(message, ms = 2500) {
   const el = $("toast");
-  state.undoSet = null; // only the toast right after a deleted set can undo it
+  state.undoSet = null; // only the toast right after a deletion can undo it
+  state.undoFn = null;
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toastTimer);
@@ -196,13 +197,14 @@ function renderOverview(w) {
       const e = exOf(entry.exId);
       const done = entry.sets.filter((x) => x.done).length;
       const muscles = e ? [...e.primary, ...e.secondary].slice(0, 3).map((m) => MUSCLES[m]?.name ?? m).join(", ") : "";
-      return `<div class="ov-row ${done && done === entry.sets.length ? "all" : ""}" data-ei="${ei}">
+      return `<div class="ov-swipe" data-ei="${ei}"><span class="swipe-hint del">빼기</span><span class="swipe-hint info">정보</span>
+      <div class="ov-row ${done && done === entry.sets.length ? "all" : ""}" data-ei="${ei}">
         <button type="button" class="ov-main" data-action="${w.planned ? "info" : "focus"}">
           <span class="ov-thumb">${thumb(e)}${done ? `<b class="badge">${done}</b>` : ""}</span>
           <span class="ov-text"><b>${esc(exName(entry.exId))}</b><small>${esc(muscles)}</small></span>
         </button>
         <button type="button" class="more drag-handle" data-action="ex-menu" aria-label="누르면 메뉴, 누른 채 끌면 순서 이동">⋯</button>
-      </div>`;
+      </div></div>`;
     })
     .join("");
   return `
@@ -220,7 +222,7 @@ function renderOverview(w) {
   </section>
   ${w.exercises.length
     ? `<section class="card ov-card">
-         <div class="row between"><h3>운동 목록</h3><span class="muted small-text">${w.planned ? "⋯로 순서 변경·삭제" : "항목을 눌러 세트 입력"}</span></div>
+         <div class="row between"><h3>운동 목록</h3><span class="muted small-text">${w.planned ? "⋯ 끌기 순서 · → 빼기 · ← 정보" : "눌러서 세트 입력 · → 빼기 · ← 정보"}</span></div>
          <div class="ov-list">${rows}</div>
        </section>`
     : `<section class="card empty">'운동 추가'로 오늘 할 운동을 골라 보세요.</section>`}
@@ -2637,6 +2639,14 @@ view.addEventListener("click", (event) => {
 }, { capture: true });
 // tap the toast after deleting a set to put it back
 $("toast").addEventListener("click", () => {
+  if (state.undoFn) {
+    const fn = state.undoFn;
+    state.undoFn = null;
+    fn();
+    persist(true);
+    render();
+    return toast("되돌렸어요");
+  }
   const u = state.undoSet;
   if (!u) return;
   state.undoSet = null;
@@ -2708,12 +2718,71 @@ view.addEventListener("touchcancel", () => {
   rowSwipe = null;
 });
 
+// ---- swipe an exercise in the list: → takes it out, ← shows its info ----------
+let ovSwipe = null;
+view.addEventListener("touchstart", (event) => {
+  const row = event.target.closest(".ov-swipe .ov-row");
+  ovSwipe = row && !event.target.closest(".drag-handle") ? { row, x: event.touches[0].clientX, y: event.touches[0].clientY, dx: 0, on: false, dead: false } : null;
+}, { passive: true });
+view.addEventListener("touchmove", (event) => {
+  const g = ovSwipe;
+  if (!g || g.dead) return;
+  const dx = event.touches[0].clientX - g.x;
+  const dy = event.touches[0].clientY - g.y;
+  if (!g.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (g.dead = true);
+    if (Math.abs(dx) < 12) return;
+    g.on = true;
+    g.row.classList.add("swiping");
+  }
+  event.preventDefault();
+  g.dx = Math.max(-140, Math.min(140, dx));
+  g.row.style.transform = `translateX(${g.dx}px)`;
+  const wrap = g.row.parentElement;
+  wrap.classList.toggle("dir-del", g.dx > 0);
+  wrap.classList.toggle("dir-info", g.dx < 0);
+  wrap.classList.toggle("go-del", g.dx >= SWIPE_AT);
+  wrap.classList.toggle("go-info", g.dx <= -SWIPE_AT);
+}, { passive: false });
+const endOvSwipe = () => {
+  const g = ovSwipe;
+  ovSwipe = null;
+  if (!g || !g.on) return;
+  g.row.classList.remove("swiping");
+  g.row.style.transform = "";
+  g.row.parentElement.classList.remove("dir-del", "dir-info", "go-del", "go-info");
+  swipeClickBlock = Date.now() + 400;
+  if (Math.abs(g.dx) < SWIPE_AT) return;
+  const w = cur();
+  const ei = Number(g.row.dataset.ei);
+  const entry = w?.exercises[ei];
+  if (!entry) return;
+  if (g.dx < 0) return showExercise(entry.exId);
+  if (entry.sets.some((x) => x.done) && !confirm(`${exName(entry.exId)}에 완료한 세트가 있어요. 그래도 뺄까요?`)) return;
+  w.exercises.splice(ei, 1);
+  if (state.focus !== null && state.focus >= w.exercises.length) state.focus = null;
+  navigator.vibrate?.(25);
+  persist(true);
+  render();
+  toast(`${exName(entry.exId)}을(를) 뺐어요 · 여기를 누르면 되돌려요`, 4500);
+  state.undoFn = () => w.exercises.splice(Math.min(ei, w.exercises.length), 0, entry);
+};
+view.addEventListener("touchend", endOvSwipe);
+view.addEventListener("touchcancel", () => {
+  if (ovSwipe?.on) {
+    ovSwipe.row.style.transform = "";
+    ovSwipe.row.classList.remove("swiping");
+    ovSwipe.row.parentElement.classList.remove("dir-del", "dir-info", "go-del", "go-info");
+  }
+  ovSwipe = null;
+});
+
 // ---- drag ⋯ on the exercise list to change the order ----------------------------
 let rowDrag = null;
 view.addEventListener("pointerdown", (event) => {
   const handle = event.target.closest(".ov-row .drag-handle");
   if (!handle) return;
-  const row = handle.closest(".ov-row");
+  const row = handle.closest(".ov-swipe");
   rowDrag = { row, handle, id: event.pointerId, y: event.clientY, on: false, from: Number(row.dataset.ei), to: Number(row.dataset.ei) };
 });
 view.addEventListener("pointermove", (event) => {
@@ -2724,7 +2793,7 @@ view.addEventListener("pointermove", (event) => {
     if (Math.abs(dy) < 8) return;
     g.on = true;
     g.handle.setPointerCapture?.(event.pointerId);
-    g.rows = [...g.row.parentElement.querySelectorAll(".ov-row")];
+    g.rows = [...g.row.parentElement.querySelectorAll(".ov-swipe")];
     g.mids = g.rows.map((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
     g.h = g.row.getBoundingClientRect().height + 2;
     g.row.classList.add("dragging");

@@ -1772,3 +1772,18 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .ov-row { transition: transform 0.15s ease; }
 .ov-row.dragging { transition: none; position: relative; z-index: 5; background: #1b202c; border-radius: 14px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); outline: 1px solid rgba(255, 90, 60, 0.5); }
 .ov-row.dragging .drag-handle { color: #ff7b63; cursor: grabbing; }
+
+/* ---- exercise list: → 빼기, ← 정보 (the whole card slides over a hint) ---- */
+.ov-swipe { position: relative; border-radius: 14px; transition: transform 0.15s ease; }
+.ov-swipe > .ov-row { position: relative; z-index: 1; transition: transform 0.18s ease; touch-action: pan-y; }
+.ov-swipe > .ov-row.swiping { transition: none; }
+.ov-swipe .swipe-hint { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 16px; font-size: 0.85rem; font-weight: 800; opacity: 0; border-radius: 14px; }
+.ov-swipe .swipe-hint.del { justify-content: flex-start; background: rgba(248, 113, 113, 0.14); color: #f87171; }
+.ov-swipe .swipe-hint.info { justify-content: flex-end; background: rgba(96, 165, 250, 0.14); color: #60a5fa; }
+.ov-swipe.dir-del .swipe-hint.del, .ov-swipe.dir-info .swipe-hint.info { opacity: 1; }
+.ov-swipe.go-del .swipe-hint.del { background: #f87171; color: #2a0909; }
+.ov-swipe.go-info .swipe-hint.info { background: #60a5fa; color: #06162a; }
+.ov-swipe.dragging { transition: none; z-index: 5; }
+.ov-swipe.dragging > .ov-row { background: #222838; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); outline: 1px solid rgba(255, 90, 60, 0.5); }
+.ov-swipe.dragging .drag-handle { color: #ff7b63; cursor: grabbing; }
+.ov-card { overflow: hidden; } /* a swiped row must not widen the page */
