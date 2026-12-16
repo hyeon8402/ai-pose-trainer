@@ -190,6 +190,13 @@ function renderWorkout() {
   return renderOverview(w);
 }
 
+/** " 2/3" when the same exercise is in today's list more than once (which one this is). */
+function dupTag(w, ei) {
+  const id = w.exercises[ei].exId;
+  const all = w.exercises.flatMap((x, i) => (x.exId === id ? [i] : []));
+  return all.length > 1 ? `<span class="dup-tag">${all.indexOf(ei) + 1}/${all.length}</span>` : "";
+}
+
 /** Today's list: picked exercises before starting, progress while working out. */
 function renderOverview(w) {
   const rows = w.exercises
@@ -201,7 +208,7 @@ function renderOverview(w) {
       <div class="ov-row ${done && done === entry.sets.length ? "all" : ""}" data-ei="${ei}">
         <button type="button" class="ov-main" data-action="${w.planned ? "info" : "focus"}">
           <span class="ov-thumb">${thumb(e)}${done ? `<b class="badge">${done}</b>` : ""}</span>
-          <span class="ov-text"><b>${esc(exName(entry.exId))}</b><small>${esc(muscles)}</small></span>
+          <span class="ov-text"><b>${esc(exName(entry.exId))}${dupTag(w, ei)}</b><small>${esc(muscles)}</small></span>
         </button>
         <button type="button" class="more drag-handle" data-action="ex-menu" aria-label="누르면 메뉴, 누른 채 끌면 순서 이동">⋯</button>
       </div></div>`;
@@ -285,7 +292,7 @@ function renderFocus(w, i) {
   <section class="focus" data-ei="${i}">
     <button type="button" class="focus-pic" data-action="info">${thumb(e, "thumb focus-img")}</button>
     <div class="focus-name">
-      <h2>${esc(exName(entry.exId))}</h2>${camera}
+      <h2>${esc(exName(entry.exId))}${dupTag(w, i)}</h2>${camera}
       <button class="btn small icon" type="button" data-action="info" aria-label="운동 정보">ⓘ</button>
     </div>
     ${kind !== "time" ? `<div class="vol">볼륨 <b>${fmt(volume, 0)}</b>kg ${diff === null ? "" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▴" : "▾"}${fmt(Math.abs(diff), 0)}kg</span> <small class="muted">지난번 ${fmt(last.volume, 0)}kg 대비</small>`}</div>` : ""}
@@ -728,7 +735,7 @@ function finishWorkout(makeRoutine = false) {
   w.end = Date.now();
   if (makeRoutine) {
     state.data.routines = state.data.routines || [];
-    state.data.routines.push({ id: newId(), name: w.title || `${dateText(w.start)} 루틴`, exIds: [...new Set(w.exercises.map((e) => e.exId))], lastUsed: Date.now() });
+    state.data.routines.push({ id: newId(), name: w.title || `${dateText(w.start)} 루틴`, exIds: w.exercises.map((e) => e.exId), lastUsed: Date.now() });
     toast("루틴도 만들었어요");
   }
   stopRest();
@@ -1107,7 +1114,7 @@ function openPicker(target = "workout", keep = []) {
       <button class="to-top" type="button" id="pick-top" aria-label="맨 위로" hidden>↑</button>
     </div>
     <div class="pick-bottom"><button class="btn primary pick-add" type="button" data-sheet="add-selected" id="pick-add" hidden></button>
-      <button class="btn pick-undo" type="button" data-sheet="pick-undo" id="pick-undo" hidden aria-label="선택 모두 취소">↺</button></div>`, "tall");
+      <button class="btn pick-undo" type="button" data-sheet="pick-undo" id="pick-undo" hidden aria-label="마지막 선택 취소">↺</button></div>`, "tall");
   renderPickFilters();
   renderPickList();
   $("pick-scroll").addEventListener("scroll", (e) => ($("pick-top").hidden = e.target.scrollTop < 400));
@@ -1166,10 +1173,13 @@ function renderPickList() {
   $("pick-list").innerHTML = list.length
     ? list
         .map((e) => {
-          const order = state.pickSelected.indexOf(e.id);
+          // the same exercise can be picked more than once (e.g. bench for upper and lower chest):
+          // every place it takes in the order shows as its own number
+          const orders = state.pickSelected.flatMap((id, i) => (id === e.id ? [i] : []));
+          const order = orders.length ? orders[0] : -1;
           return `<div class="pick-row ${order >= 0 ? "picked" : ""}" data-pick="${esc(e.id)}">
             <button type="button" class="fav ${isFavorite(e.id) ? "on" : ""}" data-fav="${esc(e.id)}" aria-label="좋아하는 운동">${isFavorite(e.id) ? "♥" : "♡"}</button>
-            <span class="pick-thumb">${thumb(e)}${order >= 0 ? `<b class="pick-order">${order + 1}</b>` : ""}</span>
+            <span class="pick-thumb">${thumb(e)}${orders.length ? `<span class="pick-orders">${orders.map((i) => `<b class="pick-order" data-unpick="${i}" title="눌러서 이 순서 빼기">${i + 1}</b>`).join("")}</span>` : ""}</span>
             <span class="pick-text"><b>${esc(e.name)}${e.camera ? `<span class="cam-badge" title="AI 카메라 지원"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>` : ""}</b>
               <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
               <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small></span>
@@ -1190,16 +1200,17 @@ function renderPickAdd() {
   btn.textContent = state.pickTarget === "routine" ? `루틴에 ${n}개 담기` : `＋ ${n} 운동 추가`;
 }
 
+/** Tap an exercise: it goes to the end of the order — again if it is already there. */
 function togglePick(id) {
-  const i = state.pickSelected.indexOf(id);
-  if (i >= 0) state.pickSelected.splice(i, 1);
-  else state.pickSelected.push(id);
+  const before = state.pickSelected.filter((x) => x === id).length;
+  state.pickSelected.push(id);
+  if (before) toast(`${exName(id)}을(를) 한 번 더 담았어요 (${before + 1}번째) · 숫자를 누르면 빠져요`);
   renderPickList();
 }
 
 function addSelected() {
   if (state.pickTarget === "routine") {
-    for (const id of state.pickSelected) if (!state.routineDraft.exIds.includes(id)) state.routineDraft.exIds.push(id);
+    state.routineDraft.exIds.push(...state.pickSelected);
     state.pickSelected = [];
     return openRoutineEditor();
   }
@@ -1655,6 +1666,11 @@ sheetBody.addEventListener("click", (event) => {
     return renderPickList();
   }
   if (event.target.id === "pick-top") return $("pick-scroll").scrollTo({ top: 0, behavior: "smooth" });
+  const unpick = event.target.closest("[data-unpick]");
+  if (unpick) {
+    state.pickSelected.splice(Number(unpick.dataset.unpick), 1);
+    return renderPickList();
+  }
   const pickRow = event.target.closest("[data-pick]");
   if (pickRow && !event.target.closest("[data-edit]")) return togglePick(pickRow.dataset.pick);
   const part = event.target.closest("[data-part]");
@@ -1758,7 +1774,7 @@ sheetBody.addEventListener("click", (event) => {
     "delete-exercise": deleteExercise,
     "add-selected": addSelected,
     "pick-undo": () => {
-      state.pickSelected = [];
+      state.pickSelected.pop(); // one step back: the last pick
       renderPickList();
     },
     "finish-ok": () => {

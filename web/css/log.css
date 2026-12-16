@@ -1790,3 +1790,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 /* list swipe flipped to match the set rows: → 정보 (hint on the left), ← 빼기 (hint on the right) */
 .ov-swipe .swipe-hint.info { justify-content: flex-start; }
 .ov-swipe .swipe-hint.del { justify-content: flex-end; }
+
+/* ---- same exercise picked more than once: one number per place in the order ---- */
+.pick-orders { position: absolute; right: -6px; top: -6px; display: flex; gap: 3px; }
+.pick-orders .pick-order { position: static; cursor: pointer; box-shadow: 0 0 0 2px #12161f; }
+.dup-tag { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 90, 60, 0.16); color: #ff7b63; font-size: 0.72rem; font-weight: 800; vertical-align: middle; }
