@@ -413,14 +413,23 @@ function renderEdit() {
   const d = new Date(w.start);
   const hm = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
   return `
-  <section class="card">
-    <div class="row between"><h2>${workoutTitle(w)}</h2><button class="btn small" type="button" data-action="rename-workout">이름 ✎</button></div>
-    <span class="muted small-text">${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${hm(w.start)}~${hm(w.end)}</span>
+  <section class="card edit-hero-card">
+    <div class="row between">
+      <div>
+        <span class="eyebrow">EDIT WORKOUT</span>
+        <h2>${workoutTitle(w)}</h2>
+      </div>
+      <button class="btn small edit-rename-btn" type="button" data-action="rename-workout">이름 수정 ✎</button>
+    </div>
+    <div class="edit-time-pill">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. · ${hm(w.start)} ~ ${hm(w.end)}</span>
+    </div>
     <div class="stars">${[1, 2, 3, 4, 5].map((v) => `<button type="button" class="${(w.rating ?? 0) >= v ? "on" : ""}" data-action="rate" data-v="${v}" aria-label="${v}점">★</button>`).join("")}</div>
     <textarea id="w-note" rows="2" maxlength="500" placeholder="운동을 마치며 느낀 점을 메모해 보세요.">${esc(w.note ?? "")}</textarea>
   </section>
   ${w.exercises.map((entry, ei) => renderExerciseCard(w, entry, ei, prs)).join("")}
-  <p class="legend">✓를 끈 세트는 '수정 완료'를 누르면 빠져요.</p>
+  <p class="legend edit-tip">✓ 체크를 해제한 세트는 '수정 완료'를 누르면 기록에서 제외됩니다.</p>
   <div class="bottom-action two">
     <button class="btn add-routine" type="button" data-action="pick">＋ 운동 추가</button>
     <button class="btn free" type="button" data-action="edit-done">✓ 수정 완료</button>
@@ -574,17 +583,49 @@ function openRoutineEditor(id) {
   }
   const d = state.routineDraft;
   openSheet(`
-    <div class="row between"><h2>${d.id ? "루틴 수정" : "새 루틴"}</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
-    <input type="text" id="routine-name" placeholder="루틴 이름 (예: 가슴·삼두 날)" maxlength="30" value="${esc(d.name)}">
+    <div class="sheet-grip"></div>
+    <div class="sheet-head-card">
+      <div class="grow">
+        <span class="eyebrow">${d.id ? "ROUTINE EDITOR" : "NEW ROUTINE"}</span>
+        <h2>${d.id ? "루틴 수정" : "새 루틴 만들기"}</h2>
+      </div>
+      <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="routine-field-box">
+      <label class="routine-field-label" for="routine-name">루틴 이름</label>
+      <input type="text" id="routine-name" placeholder="예: 가슴·삼두 날, 하체 루틴" maxlength="30" value="${esc(d.name)}">
+    </div>
+    <div class="row between">
+      <span class="routine-sec-lbl">구성 운동</span>
+      <span class="count-pill">${d.exIds.length}종목</span>
+    </div>
     <div class="routine-list">${d.exIds.length
-      ? d.exIds.map((exId, i) => `<div class="routine-item">${thumb(exOf(exId))}<span class="grow">${i + 1}. ${esc(exName(exId))}</span>
-          <button class="btn small" type="button" data-rmove="${i}:-1" ${i === 0 ? "disabled" : ""} aria-label="위로">↑</button>
-          <button class="btn small" type="button" data-rmove="${i}:1" ${i === d.exIds.length - 1 ? "disabled" : ""} aria-label="아래로">↓</button>
-          <button class="btn small danger" type="button" data-rremove="${i}" aria-label="빼기">✕</button></div>`).join("")
-      : `<p class="muted small-text">아직 담은 운동이 없어요.</p>`}</div>
-    <button class="btn" type="button" data-sheet="routine-pick">＋ 운동 추가</button>
-    <button class="btn primary" type="button" data-sheet="routine-save">저장</button>
-    ${d.id ? `<button class="btn small danger" type="button" data-sheet="routine-delete">루틴 삭제</button>` : ""}`);
+      ? d.exIds.map((exId, i) => {
+          const exObj = exOf(exId);
+          const mTxt = exObj ? exObj.primary.map((m) => MUSCLES[m]?.name ?? m).join(" · ") : "";
+          return `<div class="routine-item">
+            <span class="r-num">${i + 1}</span>
+            ${thumb(exObj)}
+            <div class="grow r-meta">
+              <b>${esc(exName(exId))}</b>
+              ${mTxt ? `<small class="muted">${esc(mTxt)}</small>` : ""}
+            </div>
+            <div class="r-ctrls">
+              <button class="btn small r-act" type="button" data-rmove="${i}:-1" ${i === 0 ? "disabled" : ""} aria-label="위로">↑</button>
+              <button class="btn small r-act" type="button" data-rmove="${i}:1" ${i === d.exIds.length - 1 ? "disabled" : ""} aria-label="아래로">↓</button>
+              <button class="btn small danger r-act r-del" type="button" data-rremove="${i}" aria-label="빼기">✕</button>
+            </div>
+          </div>`;
+        }).join("")
+      : `<div class="routine-empty-box">아직 담은 운동이 없어요.<br><small class="muted">아래 '＋ 운동 추가'로 종목을 담아 보세요.</small></div>`}</div>
+    <button class="btn add-custom routine-pick-btn" type="button" data-sheet="routine-pick"><span>+</span> 운동 추가</button>
+    <button class="btn primary routine-save-btn" type="button" data-sheet="routine-save">루틴 저장</button>
+    ${d.id ? `<button class="btn danger action-sheet-danger" type="button" data-sheet="routine-delete">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span>루틴 삭제</span>
+    </button>` : ""}`);
 }
 
 function saveRoutine() {
@@ -651,17 +692,20 @@ function renderExerciseCard(w, entry, ei, prs, bare = false) {
   const hint = entry.sets.length ? '<p class="swipe-tip">세트를 → 밀면 추가, ← 밀면 삭제</p>' : "";
   if (bare) return `<div class="sets focus-sets" data-ei="${ei}">${header}${rows}${hint}</div>`;
   return `
-  <section class="card" data-ei="${ei}">
+  <section class="card edit-ex-card" data-ei="${ei}">
     <div class="ex-head">
       <button class="thumb-btn" type="button" data-show="${esc(entry.exId)}" aria-label="운동 모습 보기">${thumb(exercise)}</button>
-      <h3>${esc(exName(entry.exId))} <span class="muted small-text">${esc(muscles)}</span></h3>
+      <div class="grow ex-head-txt">
+        <h3>${esc(exName(entry.exId))}</h3>
+        ${muscles ? `<small class="muted">${esc(muscles)}</small>` : ""}
+      </div>
       ${camera}
-      <button class="btn small" type="button" data-action="remove-exercise" aria-label="종목 삭제">✕</button>
+      <button class="btn small icon ex-del-btn" type="button" data-action="remove-exercise" aria-label="종목 삭제">✕</button>
     </div>
     <div class="sets">${header}${rows}</div>
-    <div class="row">
-      <button class="btn small grow" type="button" data-action="add-set">+ 세트</button>
-      <button class="btn small" type="button" data-action="remove-set" ${entry.sets.length ? "" : "disabled"}>− 세트</button>
+    <div class="ex-card-actions">
+      <button class="btn small ex-set-btn add" type="button" data-action="add-set">＋ 세트 추가</button>
+      <button class="btn small ex-set-btn del" type="button" data-action="remove-set" ${entry.sets.length ? "" : "disabled"}>− 세트 삭제</button>
     </div>
   </section>`;
 }
@@ -721,11 +765,25 @@ function askFinish() {
     return render();
   }
   openSheet(`
-    <h2 style="text-align:center">⚑ 운동 완료</h2>
-    <p class="muted" style="text-align:center">기록이 저장되고 결과 화면으로 넘어가요.<br>✓를 누르지 않은 세트는 빠져요.</p>
-    <label class="row between toggle-line"><span>이 운동으로 루틴 만들기</span><input type="checkbox" id="make-routine"></label>
-    <div class="row"><button class="btn grow" type="button" data-sheet="close">취소</button>
-      <button class="btn primary grow" type="button" data-sheet="finish-ok">확인</button></div>`);
+    <div class="sheet-grip"></div>
+    <div class="finish-hero">
+      <span class="finish-ic">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+      </span>
+      <h2>운동 완료</h2>
+      <p class="muted">기록이 저장되고 결과 화면으로 넘어가요.<br>✓를 누르지 않은 세트는 제외됩니다.</p>
+    </div>
+    <label class="finish-routine-card">
+      <div class="grow">
+        <b>이 운동으로 루틴 만들기</b>
+        <small class="muted">오늘 구성한 종목 순서를 내 루틴에 저장</small>
+      </div>
+      <input type="checkbox" id="make-routine">
+    </label>
+    <div class="finish-actions">
+      <button class="btn finish-cancel" type="button" data-sheet="close">취소</button>
+      <button class="btn primary finish-ok" type="button" data-sheet="finish-ok">저장 및 완료</button>
+    </div>`);
 }
 
 function finishWorkout(makeRoutine = false) {
@@ -1179,10 +1237,11 @@ function renderPickList() {
           const order = orders.length ? orders[0] : -1;
           return `<div class="pick-row ${order >= 0 ? "picked" : ""}" data-pick="${esc(e.id)}">
             <button type="button" class="fav ${isFavorite(e.id) ? "on" : ""}" data-fav="${esc(e.id)}" aria-label="좋아하는 운동">${isFavorite(e.id) ? "♥" : "♡"}</button>
-            <span class="pick-thumb">${thumb(e)}${orders.length ? `<span class="pick-orders">${orders.map((i) => `<b class="pick-order" data-unpick="${i}" title="눌러서 이 순서 빼기">${i + 1}</b>`).join("")}</span>` : ""}</span>
+            <span class="pick-thumb">${thumb(e)}</span>
             <span class="pick-text"><b>${esc(e.name)}${e.camera ? `<span class="cam-badge" title="AI 카메라 지원"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>` : ""}</b>
               <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
-              <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small></span>
+              <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small>
+              ${orders.length ? `<span class="pick-orders">${orders.map((i) => `<b class="pick-order" data-unpick="${i}" title="눌러서 이 순서 빼기">#${i + 1} <i>✕</i></b>`).join("")}</span>` : ""}</span>
             <button type="button" class="more" data-edit="${esc(e.id)}" aria-label="수정·폴더·숨기기">⋯</button>
           </div>`;
         })
@@ -1263,10 +1322,16 @@ function renderManageFilters() {
   const f = manageFolder();
   $("folder-bar").innerHTML = f
     ? `<div class="folder-bar">
-        <span class="grow"><b>📁 ${esc(f.name)}</b> <small class="muted">${f.exIds.length}개 담음 · 운동을 눌러 넣고 빼요</small></span>
-        <button type="button" class="chip ${state.folderOnly ? "on" : ""}" data-sheet="folder-only">담은 것만</button>
-        <button class="btn small icon" type="button" data-sheet="rename-folder" aria-label="폴더 이름 바꾸기">✎</button>
-        <button class="btn small icon danger" type="button" data-sheet="delete-folder" aria-label="폴더 삭제">🗑</button>
+        <span class="folder-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <div class="grow folder-info">
+          <div class="folder-title-line"><b>${esc(f.name)}</b><span class="folder-cnt">${f.exIds.length}종목</span></div>
+          <small class="muted">목록을 탭해 폴더에 담거나 뺍니다</small>
+        </div>
+        <div class="folder-acts">
+          <button type="button" class="chip folder-filter-btn ${state.folderOnly ? "on" : ""}" data-sheet="folder-only">담은 것만</button>
+          <button class="btn small icon folder-ic-btn" type="button" data-sheet="rename-folder" aria-label="폴더 이름 바꾸기">✎</button>
+          <button class="btn small icon danger folder-ic-btn" type="button" data-sheet="delete-folder" aria-label="폴더 삭제">🗑</button>
+        </div>
       </div>`
     : "";
 }
@@ -1294,7 +1359,7 @@ function renderManageList() {
           const tags = [e.mine ? "커스텀" : "", e.edited ? "수정됨" : "", e.hidden ? "숨김" : ""].filter(Boolean);
           const inF = folder?.exIds.includes(e.id);
           return `<div class="pick-row ${folder ? "" : "plain"} ${inF ? "picked" : ""}" ${folder ? `data-fx="${esc(e.id)}"` : `data-edit="${esc(e.id)}"`}>
-            ${folder ? `<span class="fx-check ${inF ? "on" : ""}">${inF ? "✓" : ""}</span>` : ""}
+            ${folder ? `<span class="fx-check ${inF ? "on" : ""}">${inF ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ""}</span>` : ""}
             <span class="pick-thumb">${thumb(e)}</span>
             <span class="pick-text"><b>${esc(e.name)}${e.camera ? `<span class="cam-badge" title="AI 카메라 지원"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>` : ""}</b>
               <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
@@ -1605,14 +1670,32 @@ function showExercise(id) {
   if (!e) return;
   const names = (list) => list.map((m) => MUSCLES[m]?.name ?? m).join(", ") || "-";
   openSheet(`
-    <div class="row between"><h2>${esc(e.name)}</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
-    ${thumb(e, "thumb hero")}
-    <div class="stat-grid" style="grid-template-columns:1fr 1fr">
-      <div class="stat"><b style="font-size:.95rem">${names(e.primary)}</b><span>주로 쓰는 근육</span></div>
-      <div class="stat"><b style="font-size:.95rem">${names(e.secondary)}</b><span>보조 근육</span></div>
+    <div class="sheet-grip"></div>
+    <div class="sheet-head-card">
+      <div class="grow">
+        <span class="eyebrow">EXERCISE GUIDE · ${esc(e.eq ?? "기타")}</span>
+        <h2>${esc(e.name)}</h2>
+      </div>
+      <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
-    <button class="btn small" type="button" data-edit="${esc(e.id)}">이 운동 수정 · 사진 넣기</button>
-    ${e.img && !mediaUrl(e.id) ? `<p class="legend">사진: free-exercise-db (퍼블릭 도메인)</p>` : ""}`);
+    <div class="ex-hero-frame">${thumb(e, "thumb hero")}</div>
+    <div class="ex-muscle-grid">
+      <div class="ex-m-card primary">
+        <span class="ex-m-tag"><i class="dot-pri"></i>주동근 · 주로 쓰는 근육</span>
+        <b>${esc(names(e.primary))}</b>
+      </div>
+      <div class="ex-m-card secondary">
+        <span class="ex-m-tag"><i class="dot-sec"></i>보조근 · 보조 근육</span>
+        <b>${esc(names(e.secondary))}</b>
+      </div>
+    </div>
+    <button class="btn ex-edit-btn" type="button" data-edit="${esc(e.id)}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      <span>이 운동 수정 · 사진 등록</span>
+    </button>
+    ${e.img && !mediaUrl(e.id) ? `<p class="legend ex-credit">사진 출처: free-exercise-db (퍼블릭 도메인)</p>` : ""}`);
 }
 
 sheetBody.addEventListener("click", (event) => {

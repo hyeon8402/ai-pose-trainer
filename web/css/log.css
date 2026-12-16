@@ -1795,3 +1795,456 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .pick-orders { position: absolute; right: -6px; top: -6px; display: flex; gap: 3px; }
 .pick-orders .pick-order { position: static; cursor: pointer; box-shadow: 0 0 0 2px #12161f; }
 .dup-tag { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 90, 60, 0.16); color: #ff7b63; font-size: 0.72rem; font-weight: 800; vertical-align: middle; }
+
+/* ==== UI POLISH 5 ==== */
+/* 1. Routine Editor Sheet (20-루틴수정): labeled name box, structured numbered exercise cards, dashed add & separated danger delete */
+.routine-field-box {
+  display: grid;
+  gap: 6px;
+}
+.routine-field-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding-left: 2px;
+}
+.routine-sec-lbl {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.routine-list {
+  display: grid;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.routine-item {
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 8px 10px;
+  gap: 10px;
+}
+.r-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(255, 90, 60, 0.16);
+  color: #ff7b63;
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.r-meta {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.r-meta b {
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-meta small {
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.btn.small.r-act {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  background: #222836;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.82rem;
+  font-weight: 800;
+  justify-content: center;
+}
+.btn.small.r-act.r-del {
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.22);
+}
+.routine-empty-box {
+  padding: 20px 12px;
+  text-align: center;
+  border-radius: 14px;
+  background: rgba(24, 29, 40, 0.5);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.routine-pick-btn {
+  width: 100%;
+  min-height: 44px;
+}
+.routine-save-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* 2. Folder Management Bar & Check Circle (21-운동종류폴더관리) */
+.folder-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255, 90, 60, 0.14), rgba(24, 29, 40, 0.92));
+  border: 1px solid rgba(255, 90, 60, 0.3);
+}
+.folder-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 90, 60, 0.18);
+  color: #ff7b63;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.folder-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.folder-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.folder-title-line b {
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-cnt {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 90, 60, 0.2);
+  color: #ff7b63;
+  flex: none;
+}
+.folder-info small {
+  font-size: 0.74rem;
+}
+.folder-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.folder-filter-btn {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.btn.small.icon.folder-ic-btn {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 9px;
+  font-size: 0.9rem;
+}
+.fx-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 13, 18, 0.45);
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  transition: all 0.15s ease;
+}
+.fx-check.on {
+  background: linear-gradient(135deg, #ff5a3c, #d9381e);
+  border-color: transparent;
+  box-shadow: 0 3px 10px rgba(255, 90, 60, 0.35);
+}
+
+/* 3. Exercise Guide Modal (22-운동정보창) */
+.ex-hero-frame {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #fff;
+}
+.ex-hero-frame .thumb.hero {
+  border-radius: 0;
+  display: block;
+}
+.ex-muscle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ex-m-card {
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: grid;
+  gap: 5px;
+}
+.ex-m-card.primary {
+  border-color: rgba(255, 90, 60, 0.28);
+  background: linear-gradient(145deg, rgba(255, 90, 60, 0.1), #181d28);
+}
+.ex-m-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.dot-pri, .dot-sec {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.dot-pri { background: #ff5a3c; }
+.dot-sec { background: #fbbf24; }
+.ex-m-card b {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.35;
+}
+.btn.ex-edit-btn {
+  width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.ex-credit {
+  text-align: center;
+  margin: -2px 0 0;
+}
+
+/* 4. Workout Complete Confirmation Sheet (23-운동완료확인) */
+.finish-hero {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 2px 0 4px;
+}
+.finish-ic {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: rgba(255, 90, 60, 0.15);
+  border: 1px solid rgba(255, 90, 60, 0.32);
+  color: #ff7b63;
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+.finish-hero h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.finish-hero p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.finish-routine-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.finish-routine-card b {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+.finish-routine-card small {
+  display: block;
+  font-size: 0.76rem;
+  margin-top: 1px;
+}
+#make-routine {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: #262d3d;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  position: relative;
+  flex: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+#make-routine::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+#make-routine:checked {
+  background: linear-gradient(135deg, #ff5a3c, #d9381e);
+  border-color: transparent;
+}
+#make-routine:checked::after {
+  transform: translateX(20px);
+  background: #fff;
+}
+.finish-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.finish-actions .btn {
+  min-height: 48px;
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+/* 5. Edit Workout Screen (24-기록수정) */
+.edit-hero-card {
+  gap: 10px;
+}
+.edit-hero-card h2 {
+  font-size: 1.18rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+.btn.small.edit-rename-btn {
+  background: #1b202c;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.8rem;
+}
+.edit-time-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #1b202c;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.edit-ex-card .ex-head-txt {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.edit-ex-card .ex-head-txt h3 {
+  font-size: 1rem;
+  font-weight: 800;
+}
+.edit-ex-card .ex-head-txt small {
+  font-size: 0.76rem;
+}
+.btn.small.icon.ex-del-btn {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.22);
+  color: #f87171;
+  font-size: 0.88rem;
+}
+.ex-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 2px;
+}
+.btn.small.ex-set-btn {
+  justify-content: center;
+  min-height: 38px;
+  border-radius: 11px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.btn.small.ex-set-btn.add {
+  color: #ff7b63;
+  background: rgba(255, 90, 60, 0.1);
+  border-color: rgba(255, 90, 60, 0.24);
+}
+.btn.small.ex-set-btn.del {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.08);
+  border-color: rgba(251, 191, 36, 0.2);
+}
+.edit-tip {
+  text-align: center;
+  margin: 0;
+}
+
+/* 6. Exercise Picker Multi-Select Order Chips (16-같은운동여러번선택): moved below metadata so thumbnail stays clean */
+.pick-text .pick-orders {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.pick-text .pick-orders .pick-order {
+  position: static;
+  width: auto;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff5a3c, #d9381e);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 2px 6px rgba(255, 90, 60, 0.3);
+  cursor: pointer;
+}
+.pick-text .pick-orders .pick-order i {
+  font-style: normal;
+  font-size: 0.66rem;
+  opacity: 0.85;
+}
