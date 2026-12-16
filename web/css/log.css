@@ -1478,3 +1478,291 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .type-txt b { font-size: 1rem; }
 .type-txt small { font-size: 0.8rem; color: var(--muted); }
 .type-opt.on .type-txt b { color: #ff7b63; }
+
+/* ==== UI POLISH 4 ==== */
+/* 1. Action Bottom Sheets (ex-menu, workout-menu, wmenu): grip handle, header card with X close, grouped icon rows */
+.sheet-grip {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  justify-self: center;
+  margin: -4px 0 2px;
+}
+.sheet-head-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.sheet-head-card .thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+}
+.sheet-head-card h2 {
+  margin: 1px 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.sheet-close-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #1b202c;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.action-move-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.btn.action-move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.action-sheet-group {
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  overflow: hidden;
+  display: grid;
+}
+.btn.action-sheet-item {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.btn.action-sheet-item + .btn.action-sheet-item {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.act-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.act-ic.accent {
+  background: rgba(255, 90, 60, 0.16);
+  color: #ff7b63;
+}
+.act-ic.info {
+  background: rgba(96, 165, 250, 0.15);
+  color: #60a5fa;
+}
+.act-ic.good {
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+}
+.act-label {
+  flex: 1;
+}
+.act-chev {
+  color: var(--muted);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.btn.action-sheet-danger {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  color: #f87171;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.94rem;
+  font-weight: 800;
+}
+
+/* 2. Focus Screen (05-운동중): unclip PR badge inside swipe-wrap & de-emphasize add/remove set buttons now that swipe exists */
+.swipe-wrap {
+  padding: 4px 0 0;
+  border-radius: 12px;
+}
+.set-type.is-pr::after {
+  top: -5px;
+  right: -5px;
+  font-size: 0.68rem;
+}
+.focus-btns {
+  gap: 7px;
+}
+.focus-btns .link-btn.red,
+.focus-btns .link-btn.yellow {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(24, 29, 40, 0.65);
+  border-color: rgba(255, 255, 255, 0.06);
+  opacity: 0.88;
+}
+.focus-btns .link-btn.green,
+.focus-btns .link-btn.next-ex {
+  min-height: 46px;
+  font-size: 0.92rem;
+}
+
+/* 3. Overview List (09-운동전목록): ensure last exercise row clears the bottom floating action bar */
+.log-main:has(.ov-card) {
+  padding-bottom: 36px;
+}
+
+/* 4. Set Type Sheet (13-세트타입창): crisp normal badge border & compact vertical rhythm */
+.type-badge.normal {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+}
+.type-opt {
+  padding: 10px 4px;
+}
+
+/* 5. Rest Control Bar (.rest-ctl) & Active Timer Bar (#rest-bar): unified tactile stepper */
+.bottom-action.rest-ctl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  background: #141923;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+.rest-info {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.rest-eyebrow {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ff7b63;
+}
+.rest-sub {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rest-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #0d1017;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rest-ctl .round.step-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #1b2130;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  display: grid;
+  place-items: center;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.rest-ctl .round.step-btn:active {
+  transform: scale(0.93);
+  background: rgba(255, 90, 60, 0.2);
+  color: #ff7b63;
+}
+.rest-ctl b.rest-val {
+  flex: none;
+  min-width: 54px;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  padding: 0 4px;
+}
+.rest-ctl b.rest-val small {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-left: 1px;
+}
+.rest-ctl .round.go.rest-start-btn {
+  width: auto;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #ff5a3c 0%, #d9381e 100%);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-shadow: 0 6px 16px rgba(255, 90, 60, 0.34);
+  white-space: nowrap;
+}
+
+/* Active running rest bar (#rest-bar) matching pill buttons */
+.rest-bar {
+  left: 12px;
+  right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  border-radius: 16px;
+  padding: 9px 12px;
+  background: #141923;
+  border: 1px solid rgba(255, 90, 60, 0.32);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+}
+.rest-bar [data-rest="-15"],
+.rest-bar [data-rest="15"] {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #1b2130;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rest-bar [data-rest="skip"] {
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: rgba(255, 90, 60, 0.15);
+  border: 1px solid rgba(255, 90, 60, 0.32);
+  color: #ff7b63;
+  font-size: 0.8rem;
+  font-weight: 800;
+}

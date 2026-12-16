@@ -309,11 +309,23 @@ function renderFocus(w, i) {
     <a class="btn small yt" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${exName(entry.exId)} 자세`)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾기</a>
   </section>
   <div class="bottom-action rest-ctl">
-    <span class="muted small-text">휴식 시간</span>
-    <b>${restOf(entry)}<small>초</small></b>
-    <button class="round" type="button" data-action="rest-minus" aria-label="10초 줄이기">−</button>
-    <button class="round" type="button" data-action="rest-plus" aria-label="10초 늘리기">＋</button>
-    <button class="round go" type="button" data-action="rest-go" aria-label="지금 휴식 시작">▶</button>
+    <div class="rest-info">
+      <span class="rest-eyebrow">REST TIMER</span>
+      <span class="rest-sub">세트 간 휴식</span>
+    </div>
+    <div class="rest-stepper" role="group" aria-label="휴식 시간 조절">
+      <button class="round step-btn" type="button" data-action="rest-minus" aria-label="10초 줄이기">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <b class="rest-val">${restOf(entry)}<small>초</small></b>
+      <button class="round step-btn" type="button" data-action="rest-plus" aria-label="10초 늘리기">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+    <button class="round go rest-start-btn" type="button" data-action="rest-go" aria-label="지금 휴식 시작">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <span>시작</span>
+    </button>
   </div>`;
 }
 
@@ -326,6 +338,8 @@ function renderResult() {
   }
   const finished = state.data.workouts.filter((x) => x.end).sort((a, b) => a.start - b.start);
   const nth = finished.indexOf(w) + 1;
+  const [wkStart, wkEnd] = periodRange(w.start, "week", 0);
+  const weekCount = finished.filter((x) => x.start >= wkStart && x.start < wkEnd).length;
   const sum = workoutSummary(w, exList());
   const prs = personalRecords(state.data.workouts, w);
   const reps = w.exercises.flatMap((e) => e.sets.filter(isWorkSet)).reduce((a, x) => a + (x.reps || 0), 0);
@@ -361,7 +375,7 @@ function renderResult() {
       <div><b>${sum.sets}<small>세트</small></b><span>완료 세트</span></div>
       <div><b>${w.exercises.length}<small>종목</small></b><span>수행 종목</span></div>
       <div><b>${reps}<small>회</small></b><span>총 반복</span></div>
-      <div><b>${nth}<small>회차</small></b><span>누적 운동</span></div>
+      <div><b>${weekCount}<small>회</small></b><span>이번 주 운동</span></div>
     </div>
   </section>
   <section class="card">
@@ -809,21 +823,68 @@ function onWorkoutClick(target) {
       return render();
     case "rest-go":
       return restOf(entry) ? startRest(restOf(entry)) : toast("휴식 시간을 먼저 정해 주세요");
-    case "ex-menu":
+    case "ex-menu": {
       state.menuEi = ei;
+      const exObj = exOf(entry.exId);
+      const mNames = exObj ? [...exObj.primary, ...exObj.secondary].slice(0, 3).map((m) => MUSCLES[m]?.name ?? m).join(", ") : "";
       return openSheet(`
-        <h2>${esc(exName(entry.exId))}</h2>
-        <button class="btn" type="button" data-sheet="ex-up" ${ei === 0 ? "disabled" : ""}>↑ 위로</button>
-        <button class="btn" type="button" data-sheet="ex-down" ${ei === w.exercises.length - 1 ? "disabled" : ""}>↓ 아래로</button>
-        <button class="btn" type="button" data-sheet="ex-info">운동 정보</button>
-        <button class="btn danger" type="button" data-sheet="ex-remove">오늘 운동에서 빼기</button>
-        <button class="btn small" type="button" data-sheet="close">닫기</button>`);
+        <div class="sheet-grip"></div>
+        <div class="sheet-head-card">
+          ${thumb(exObj)}
+          <div class="grow">
+            <span class="eyebrow">EXERCISE OPTIONS · ${ei + 1} / ${w.exercises.length}</span>
+            <h2>${esc(exName(entry.exId))}</h2>
+            ${mNames ? `<small class="muted">${esc(mNames)}</small>` : ""}
+          </div>
+          <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="action-move-row">
+          <button class="btn action-move-btn" type="button" data-sheet="ex-up" ${ei === 0 ? "disabled" : ""}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            <span>위로 이동</span>
+          </button>
+          <button class="btn action-move-btn" type="button" data-sheet="ex-down" ${ei === w.exercises.length - 1 ? "disabled" : ""}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            <span>아래로 이동</span>
+          </button>
+        </div>
+        <div class="action-sheet-group">
+          <button class="btn action-sheet-item" type="button" data-sheet="ex-info">
+            <span class="act-ic info"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
+            <span class="act-label">운동 자세 · 타겟 근육 정보</span>
+            <span class="act-chev">›</span>
+          </button>
+        </div>
+        <button class="btn danger action-sheet-danger" type="button" data-sheet="ex-remove">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>오늘 운동에서 빼기</span>
+        </button>`);
+    }
     case "workout-menu":
       return openSheet(`
-        <h2>${workoutTitle(w)}</h2>
-        <button class="btn" type="button" data-sheet="rename-workout">이름 바꾸기</button>
-        <button class="btn danger" type="button" data-sheet="cancel-workout">운동 취소 (기록 지우기)</button>
-        <button class="btn small" type="button" data-sheet="close">닫기</button>`);
+        <div class="sheet-grip"></div>
+        <div class="sheet-head-card">
+          <div class="grow">
+            <span class="eyebrow">SESSION MENU</span>
+            <h2>${workoutTitle(w)}</h2>
+          </div>
+          <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="action-sheet-group">
+          <button class="btn action-sheet-item" type="button" data-sheet="rename-workout">
+            <span class="act-ic info"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span>
+            <span class="act-label">운동 이름 바꾸기</span>
+            <span class="act-chev">›</span>
+          </button>
+        </div>
+        <button class="btn danger action-sheet-danger" type="button" data-sheet="cancel-workout">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>운동 취소 (기록 지우기)</span>
+        </button>`);
     case "rename-workout":
       return renameWorkout();
     case "rate": {
@@ -2469,12 +2530,37 @@ view.addEventListener("click", (event) => {
     state.menuWid = wm.dataset.wmenu;
     const w = state.data.workouts.find((x) => x.id === state.menuWid);
     return openSheet(`
-      <h2>${w ? workoutTitle(w) : "기록"}</h2>
-      <button class="btn" type="button" data-sheet="w-repeat">▶ 이 기록으로 운동 시작</button>
-      <button class="btn" type="button" data-sheet="w-edit">✎ 기록 수정</button>
-      <button class="btn" type="button" data-sheet="w-result">결과 보기</button>
-      <button class="btn danger" type="button" data-sheet="w-delete">🗑 기록 삭제</button>
-      <button class="btn small" type="button" data-sheet="close">닫기</button>`);
+      <div class="sheet-grip"></div>
+      <div class="sheet-head-card">
+        <div class="grow">
+          <span class="eyebrow">WORKOUT RECORD</span>
+          <h2>${w ? workoutTitle(w) : "기록"}</h2>
+        </div>
+        <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="action-sheet-group">
+        <button class="btn action-sheet-item" type="button" data-sheet="w-repeat">
+          <span class="act-ic accent"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg></span>
+          <span class="act-label">이 기록으로 운동 시작</span>
+          <span class="act-chev">›</span>
+        </button>
+        <button class="btn action-sheet-item" type="button" data-sheet="w-edit">
+          <span class="act-ic info"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span>
+          <span class="act-label">기록 수정</span>
+          <span class="act-chev">›</span>
+        </button>
+        <button class="btn action-sheet-item" type="button" data-sheet="w-result">
+          <span class="act-ic good"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+          <span class="act-label">완료 결과 보기</span>
+          <span class="act-chev">›</span>
+        </button>
+      </div>
+      <button class="btn danger action-sheet-danger" type="button" data-sheet="w-delete">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        <span>기록 삭제</span>
+      </button>`);
   }
   const del = t.closest("[data-delete]");
   if (del && confirm("이 운동 기록을 지울까요? 되돌릴 수 없어요.")) {
