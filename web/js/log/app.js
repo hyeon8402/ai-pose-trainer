@@ -197,7 +197,7 @@ function renderOverview(w) {
       const e = exOf(entry.exId);
       const done = entry.sets.filter((x) => x.done).length;
       const muscles = e ? [...e.primary, ...e.secondary].slice(0, 3).map((m) => MUSCLES[m]?.name ?? m).join(", ") : "";
-      return `<div class="ov-swipe" data-ei="${ei}"><span class="swipe-hint del">빼기</span><span class="swipe-hint info">정보</span>
+      return `<div class="ov-swipe" data-ei="${ei}"><span class="swipe-hint info">정보</span><span class="swipe-hint del">빼기</span>
       <div class="ov-row ${done && done === entry.sets.length ? "all" : ""}" data-ei="${ei}">
         <button type="button" class="ov-main" data-action="${w.planned ? "info" : "focus"}">
           <span class="ov-thumb">${thumb(e)}${done ? `<b class="badge">${done}</b>` : ""}</span>
@@ -222,7 +222,7 @@ function renderOverview(w) {
   </section>
   ${w.exercises.length
     ? `<section class="card ov-card">
-         <div class="row between"><h3>운동 목록</h3><span class="muted small-text">${w.planned ? "⋯ 끌기 순서 · → 빼기 · ← 정보" : "눌러서 세트 입력 · → 빼기 · ← 정보"}</span></div>
+         <div class="row between"><h3>운동 목록</h3><span class="muted small-text">${w.planned ? "⋯ 끌기 순서 · → 정보 · ← 빼기" : "눌러서 세트 입력 · → 정보 · ← 빼기"}</span></div>
          <div class="ov-list">${rows}</div>
        </section>`
     : `<section class="card empty">'운동 추가'로 오늘 할 운동을 골라 보세요.</section>`}
@@ -2718,7 +2718,7 @@ view.addEventListener("touchcancel", () => {
   rowSwipe = null;
 });
 
-// ---- swipe an exercise in the list: → takes it out, ← shows its info ----------
+// ---- swipe an exercise in the list: ← takes it out, → shows its info ----------
 let ovSwipe = null;
 view.addEventListener("touchstart", (event) => {
   const row = event.target.closest(".ov-swipe .ov-row");
@@ -2739,10 +2739,10 @@ view.addEventListener("touchmove", (event) => {
   g.dx = Math.max(-140, Math.min(140, dx));
   g.row.style.transform = `translateX(${g.dx}px)`;
   const wrap = g.row.parentElement;
-  wrap.classList.toggle("dir-del", g.dx > 0);
-  wrap.classList.toggle("dir-info", g.dx < 0);
-  wrap.classList.toggle("go-del", g.dx >= SWIPE_AT);
-  wrap.classList.toggle("go-info", g.dx <= -SWIPE_AT);
+  wrap.classList.toggle("dir-info", g.dx > 0);
+  wrap.classList.toggle("dir-del", g.dx < 0);
+  wrap.classList.toggle("go-info", g.dx >= SWIPE_AT);
+  wrap.classList.toggle("go-del", g.dx <= -SWIPE_AT);
 }, { passive: false });
 const endOvSwipe = () => {
   const g = ovSwipe;
@@ -2757,7 +2757,7 @@ const endOvSwipe = () => {
   const ei = Number(g.row.dataset.ei);
   const entry = w?.exercises[ei];
   if (!entry) return;
-  if (g.dx < 0) return showExercise(entry.exId);
+  if (g.dx > 0) return showExercise(entry.exId); // → 정보, ← 빼기 (same sides as the set rows: ← removes)
   if (entry.sets.some((x) => x.done) && !confirm(`${exName(entry.exId)}에 완료한 세트가 있어요. 그래도 뺄까요?`)) return;
   w.exercises.splice(ei, 1);
   if (state.focus !== null && state.focus >= w.exercises.length) state.focus = null;

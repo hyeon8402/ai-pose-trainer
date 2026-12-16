@@ -1787,3 +1787,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .ov-swipe.dragging > .ov-row { background: #222838; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); outline: 1px solid rgba(255, 90, 60, 0.5); }
 .ov-swipe.dragging .drag-handle { color: #ff7b63; cursor: grabbing; }
 .ov-card { overflow: hidden; } /* a swiped row must not widen the page */
+/* list swipe flipped to match the set rows: → 정보 (hint on the left), ← 빼기 (hint on the right) */
+.ov-swipe .swipe-hint.info { justify-content: flex-start; }
+.ov-swipe .swipe-hint.del { justify-content: flex-end; }
