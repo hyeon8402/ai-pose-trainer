@@ -1249,6 +1249,7 @@ function startRest(seconds = state.data.settings.restSeconds) {
   if (!seconds) return;
   unlockAudio();
   state.rest = { end: Date.now() + seconds * 1000, total: seconds, alerted: false };
+  playRestSound(seconds);
   $("rest-bar").hidden = false;
   document.body.classList.add("resting");
   clearInterval(restTimer);
@@ -1257,6 +1258,7 @@ function startRest(seconds = state.data.settings.restSeconds) {
 }
 function stopRest() {
   state.rest = null;
+  stopRestSound();
   clearInterval(restTimer);
   $("rest-bar").hidden = true;
   $("rest-bar").classList.remove("over");
@@ -1270,14 +1272,15 @@ function tickRest() {
   $("rest-progress").style.width = `${Math.max(0, Math.min(100, (1 - left / r.total) * 100))}%`;
   $("rest-bar").classList.toggle("over", left < 0);
   const whole = Math.ceil(left);
+  // when the background sound file is playing it already holds the ticks and the alarm
   if (left > 0 && whole <= 3 && r.ticked !== whole && !r.alerted) {
     r.ticked = whole;
-    tick();
+    if (!r.bg) tick();
   }
   if (left <= 0 && !r.alerted) {
     r.alerted = true;
     if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
-    beep();
+    if (!r.bg) beep();
   }
   if (left < -120) stopRest(); // forgotten timer: hide it after two minutes
 }
@@ -1336,6 +1339,88 @@ function beep() {
   }
   playNotes(notes);
 }
+// ---- alarm that still rings with the screen off or in another app ---------------------
+// A phone stops a page's timers in the background, but keeps playing its sound. So when a
+// rest starts, the page makes one sound file: silence for the whole rest, then the 3·2·1
+// ticks and the alarm, and starts playing it. It rings on time even if the page is asleep.
+const restSound = new Audio();
+let restSoundUrl = null;
+
+function buildAlarmWav(secondsLeft, level) {
+  const rate = 8000;
+  const end = Math.max(0, secondsLeft);
+  const n = Math.ceil((end + 2.4) * rate);
+  const buf = new ArrayBuffer(44 + n);
+  const v = new DataView(buf);
+  const text = (at, str) => [...str].forEach((ch, i) => v.setUint8(at + i, ch.charCodeAt(0)));
+  text(0, "RIFF");
+  v.setUint32(4, 36 + n, true);
+  text(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true); // 8-bit
+  text(36, "data");
+  v.setUint32(40, n, true);
+  const pcm = new Uint8Array(buf, 44);
+  pcm.fill(128); // silence
+  const drive = 0.6 + level * 1.4; // louder levels are driven harder (clipped, brighter)
+  const tone = (at, f, len, amp) => {
+    if (at < 0) return;
+    const start = Math.round(at * rate);
+    const count = Math.round(len * rate);
+    for (let i = 0; i < count && start + i < n; i += 1) {
+      const t = i / rate;
+      const fade = Math.min(1, i / 40, (count - i) / 40);
+      let x = Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(2 * Math.PI * 3 * f * t);
+      x = Math.max(-1, Math.min(1, x * drive)) * amp * fade;
+      pcm[start + i] = Math.round(128 + x * 127);
+    }
+  };
+  for (const k of [3, 2, 1]) if (end - k >= 0.2) tone(end - k, 1046, 0.09, 0.6 * level);
+  for (let r = 0; r < 3; r += 1) [880, 1175, 1568].forEach((f, i) => tone(end + r * 0.7 + i * 0.16, f, 0.14, level));
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+function playRestSound(secondsLeft) {
+  stopRestSound();
+  const level = alarmLevel();
+  if (!level || !state.data.settings.bgAlarm || !state.rest) return;
+  try {
+    restSoundUrl = URL.createObjectURL(buildAlarmWav(secondsLeft, level));
+    restSound.src = restSoundUrl;
+    restSound.volume = 1;
+    const rest = state.rest;
+    restSound.play().then(
+      () => {
+        if (state.rest === rest) rest.bg = true;
+      },
+      () => {
+        if (state.rest === rest) rest.bg = false; // could not play: the page beeps instead
+      },
+    );
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: "휴식 타이머", artist: "AI 운동 기록" });
+      navigator.mediaSession.setActionHandler("pause", () => stopRest());
+      navigator.mediaSession.setActionHandler("stop", () => stopRest());
+    }
+  } catch (_error) {
+    /* the page beeps instead */
+  }
+}
+
+function stopRestSound() {
+  if (state.rest) state.rest.bg = false;
+  restSound.pause();
+  restSound.removeAttribute("src");
+  restSound.load();
+  if (restSoundUrl) URL.revokeObjectURL(restSoundUrl);
+  restSoundUrl = null;
+}
+
 /** 3, 2, 1 seconds left: one short tick each. */
 const tick = () => playNotes([[0, 1046, 0.09]], 0.6);
 
@@ -1348,6 +1433,8 @@ $("rest-bar").addEventListener("click", (event) => {
   state.rest.end += delta * 1000;
   state.rest.total = Math.max(5, state.rest.total + delta);
   state.rest.alerted = state.rest.end <= Date.now();
+  if (!state.rest.alerted) playRestSound((state.rest.end - Date.now()) / 1000);
+  else stopRestSound();
   tickRest();
 });
 
@@ -2244,6 +2331,10 @@ sheetBody.addEventListener("input", (event) => {
     persist(true);
     render();
   }
+  if (event.target.id === "set-bg-alarm") {
+    state.data.settings.bgAlarm = event.target.checked;
+    persist(true);
+  }
   if (event.target.id === "set-alarm") {
     const v = event.target.value;
     state.data.settings.sound = v !== "off";
@@ -2765,6 +2856,8 @@ function openSettings() {
           .map(([v, n]) => `<option value="${v}" ${(state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : "off") === v ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn small" type="button" data-sheet="alarm-test">▶ 듣기</button></span></div>
       <p class="legend">폰의 미디어 볼륨을 따라가요. 소리가 작으면 폰 옆 볼륨 버튼으로 미디어 볼륨도 올려 주세요.</p>
+      <label class="row between setting-line"><span>화면이 꺼져도 알림</span><input type="checkbox" id="set-bg-alarm" ${state.data.settings.bgAlarm !== false ? "checked" : ""}></label>
+      <p class="legend">휴식하는 동안 조용한 소리를 틀어 두는 방식이라, 화면이 꺼지거나 다른 앱에 있어도 알림이 울려요. 다른 앱에서 듣던 음악이 휴식 동안 멈추거나 작아질 수 있어요. 그게 불편하면 꺼 주세요.</p>
       <button class="btn manage-ex-btn" type="button" data-sheet="manage">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/><path d="M21 9v6"/><line x1="6.5" y1="12" x2="17.5" y2="12"/></svg>
         <span>운동 종류 · 폴더 관리</span>
