@@ -85,6 +85,8 @@ const active = () => state.data.workouts.find((w) => w.end === null) || null;
 /** The workout the set rows belong to: the one being edited, else today's. */
 const cur = () => (state.editId ? state.data.workouts.find((w) => w.id === state.editId) : active()) || null;
 const restOf = (entry) => entry?.rest ?? state.data.settings.restSeconds;
+/** Rest after one set: the set's own time if it has one, else the exercise's. */
+const restAfter = (entry, set) => (typeof set?.rest === "number" ? set.rest : restOf(entry));
 const PART_ICON = { 가슴: "🫁", 등: "🔙", 어깨: "🤷", 팔: "💪", 하체: "🦵", 복근: "🧱", 유산소: "🏃" };
 
 /** Picture of an exercise: the user's own photo/GIF, else the two built-in photos taking turns. */
@@ -691,7 +693,7 @@ function renderExerciseCard(w, entry, ei, prs, bare = false) {
           ${s.cam?.score != null ? `title="카메라 점수 ${s.cam.score}점"` : ""}>${label}${s.cam?.score != null ? '<i class="cam-dot"></i>' : ""}</button>
         ${inputs}${rir}
         <button class="check" type="button" data-action="toggle-done" aria-label="세트 완료" aria-pressed="${s.done}">✓</button>
-      </div></div>`;
+      </div></div>${s.type === "warmup" ? "" : restChip(entry, s, ei, si)}`;
     })
     .join("");
   const hint = entry.sets.length ? '<p class="swipe-tip">세트를 → 밀면 추가, ← 밀면 삭제</p>' : "";
@@ -873,6 +875,7 @@ function onWorkoutClick(target) {
       const kind = exOf(entry.exId)?.kind ?? "weight";
       let skipped = 0;
       let changed = 0;
+      let lastDone = null;
       for (const x of entry.sets) {
         if (x.done) continue;
         const ok = kind === "time" ? x.sec > 0 : x.reps > 0 && (kind !== "weight" || x.kg > 0);
@@ -883,8 +886,9 @@ function onWorkoutClick(target) {
         x.done = true;
         x.doneAt = Date.now();
         changed += 1;
+        lastDone = x;
       }
-      if (changed && !state.editId) startRest(restOf(entry));
+      if (changed && !state.editId) startRest(restAfter(entry, lastDone));
       if (skipped) toast(`${skipped}세트는 무게·횟수가 비어 있어서 남겨 뒀어요`);
       persist(true);
       return render();
@@ -894,6 +898,26 @@ function onWorkoutClick(target) {
       entry.rest = Math.max(0, Math.min(600, restOf(entry) + (action === "rest-plus" ? 10 : -10)));
       persist();
       return render();
+    case "set-rest": {
+      const s = entry?.sets[si];
+      if (!s) return;
+      const typed = target.closest(".sets")?.querySelector(`.set-row[data-si="${si}"]`);
+      if (typed) readRow(typed, s); // keep what was typed in the row
+      state.setRestTarget = { ei, si, editId: state.editId };
+      let chosen = restAfter(entry, s);
+      openSheet(`
+        <div class="row between"><h2>${setNumber(entry, si)}세트 뒤 휴식</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
+        <p class="muted small-text">이 세트를 마친 뒤 쉴 시간이에요. 위아래로 끌어서 정해요. 0분 00초는 휴식 없이 바로 다음 세트예요.</p>
+        ${durationWheels(chosen)}
+        <div class="row">
+          <button class="btn grow" type="button" data-sheet="set-rest-after">이 세트부터 끝까지</button>
+          <button class="btn primary grow" type="button" data-sheet="set-rest-one">이 세트만</button>
+        </div>
+        ${typeof s.rest === "number" ? `<button class="btn grow" type="button" data-sheet="set-rest-clear" style="width:100%;margin-top:8px">기본값(${restText(restOf(entry))})으로 되돌리기</button>` : ""}`);
+      initWheels((t) => (chosen = t));
+      state.restChoice = () => chosen;
+      return;
+    }
     case "rest-go":
       return restOf(entry) ? startRest(restOf(entry)) : toast("휴식 시간을 먼저 정해 주세요");
     case "ex-menu": {
@@ -1008,7 +1032,7 @@ function onWorkoutClick(target) {
         }
         s.done = true;
         s.doneAt = Date.now();
-        if (s.type !== "warmup" && !state.editId) startRest(restOf(entry));
+        if (s.type !== "warmup" && !state.editId) startRest(restAfter(entry, s));
         if (navigator.vibrate) navigator.vibrate(20);
       } else {
         s.done = false;
@@ -1064,6 +1088,35 @@ function tickElapsed() {
   };
   update();
   elapsedTimer = setInterval(update, 1000);
+}
+
+// ---- rest after each set ----------------------------------------------------------
+/** The number shown for a set (warm-ups are not counted), as in the set rows. */
+function setNumber(entry, si) {
+  return entry.sets.slice(0, si + 1).filter((x) => x.type !== "warmup").length || si + 1;
+}
+function restChip(entry, s, ei, si) {
+  const t = restAfter(entry, s);
+  const own = typeof s.rest === "number";
+  return `<button type="button" class="set-rest${own ? " own" : ""}${t ? "" : " off"}" data-action="set-rest" data-ei="${ei}" data-si="${si}" aria-label="${si + 1}번째 세트 뒤 휴식 ${restText(t)}${own ? " (이 세트만 따로 정함)" : ""}, 눌러서 바꾸기">⏱ ${t ? clock(t) : "휴식 없음"}</button>`;
+}
+function applySetRest(mode) {
+  const target = state.setRestTarget;
+  state.setRestTarget = null;
+  const w = cur();
+  const entry = target && w ? w.exercises[target.ei] : null;
+  const t = state.restChoice?.() ?? 0;
+  closeSheet();
+  if (!entry || !entry.sets[target.si]) return;
+  const sets = mode === "after" ? entry.sets.slice(target.si) : [entry.sets[target.si]];
+  for (const s of sets) {
+    if (mode === "clear") delete s.rest;
+    else s.rest = t;
+  }
+  // a rest that is counting down right now for this set follows the new time
+  persist(true);
+  render();
+  if (mode === "after" && sets.length > 1) toast(`${setNumber(entry, target.si)}세트부터 끝까지 휴식 ${restText(t)}`);
 }
 
 // ---- rest timer -----------------------------------------------------------------
@@ -1946,6 +1999,9 @@ sheetBody.addEventListener("click", (event) => {
       render();
       openExerciseForm(id, from);
     },
+    "set-rest-one": () => applySetRest("one"),
+    "set-rest-after": () => applySetRest("after"),
+    "set-rest-clear": () => applySetRest("clear"),
     "rest-apply": () => {
       const t = state.restChoice?.() ?? 0;
       closeSheet();

@@ -266,3 +266,14 @@ test("GitHub backup helpers: base64 of Korean text, change fingerprint, token ke
   assert.equal(ghConfig(storage).repo, "a/b");
   assert.ok(!mem.has("workout-log-v1"), "the token lives under its own key");
 });
+
+test("a set keeps its own rest time, and bad values are dropped", () => {
+  const data = normalize({
+    workouts: [{ id: "w", start: 1, end: 2, exercises: [{ exId: "squat", rest: 90, sets: [{ reps: 5, rest: 120 }, { reps: 5 }, { reps: 5, rest: -3 }, { reps: 5, rest: 0 }] }] }],
+  });
+  const sets = data.workouts[0].exercises[0].sets;
+  assert.equal(sets[0].rest, 120);
+  assert.equal("rest" in sets[1], false);
+  assert.equal("rest" in sets[2], false);
+  assert.equal(sets[3].rest, 0);
+});
