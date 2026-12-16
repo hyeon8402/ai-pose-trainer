@@ -1,0 +1,266 @@
+// Motion-sensor math for the AI PT sensor (M5StickC Plus2 on the wrist or the bar).
+//
+// The sensor sends raw accelerometer (g) and gyroscope (°/s) samples at 100 Hz.
+// From those we work out:
+//   - which way is up, whatever way the sensor is strapped on (gravity estimate:
+//     gyro-propagated, pulled gently towards the accelerometer when the sensor is calm)
+//   - vertical acceleration → vertical speed (integrated, reset to 0 whenever the
+//     sensor is still, which removes drift — "zero-velocity update")
+//   - reps: an eccentric (moving the other way) followed by a concentric (the lifting
+//     direction) that travels far enough; for each rep its mean/peak lifting speed,
+//     range of motion and timing, like a bar-speed (VBT) tracker
+//
+// Pure functions and a class with no browser APIs, so node --test can check it.
+
+export const SVC_UUID = "6e5a1000-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
+export const DATA_UUID = "6e5a1001-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
+export const STATUS_UUID = "6e5a1002-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
+export const CTRL_UUID = "6e5a1003-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
+export const SAMPLE_MS = 10;
+const G = 9.80665;
+
+/**
+ * One BLE notification → samples. DataView over:
+ * u8 version, u8 n, u16 seq, u32 t0 ms, then n × 6 × i16 (ax ay az mg, gx gy gz 0.1°/s).
+ */
+export function parsePacket(view) {
+  if (view.byteLength < 8 || view.getUint8(0) !== 1) return null;
+  const n = view.getUint8(1);
+  if (view.byteLength < 8 + n * 12) return null;
+  const seq = view.getUint16(2, true);
+  const t0 = view.getUint32(4, true);
+  const samples = [];
+  for (let i = 0; i < n; i++) {
+    const o = 8 + i * 12;
+    const r = (k) => view.getInt16(o + k * 2, true);
+    samples.push({
+      t: (t0 + i * SAMPLE_MS) / 1000,
+      a: [r(0) / 1000, r(1) / 1000, r(2) / 1000],
+      g: [r(3) / 10, r(4) / 10, r(5) / 10],
+    });
+  }
+  return { seq, samples };
+}
+
+/** [battery %, charging, firmware version] */
+export function parseStatus(view) {
+  return { battery: view.getUint8(0), charging: view.byteLength > 1 && view.getUint8(1) === 1, fw: view.byteLength > 2 ? view.getUint8(2) : 0 };
+}
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => Math.hypot(a[0], a[1], a[2]);
+const unit = (a) => {
+  const n = norm(a) || 1;
+  return [a[0] / n, a[1] / n, a[2] / n];
+};
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+export const DEFAULTS = {
+  direction: 1, // +1: the lift is upward (press, squat, curl); -1: downward (pulldown, pushdown)
+  moveSpeed: 0.08, // m/s — faster than this counts as moving
+  minTravel: 0.08, // m — a concentric shorter than this is not a rep
+  minConcentric: 0.2, // s
+  stillGyro: 12, // °/s — calmer than this (and…)
+  stillAcc: 0.03, // g — …accelerating less than this, for…)
+  stillTime: 0.3, // s — …this long counts as still: speed is 0 there
+};
+
+/**
+ * Finds reps in a stream of (time, speed) — speed already signed so + is the lifting
+ * direction. An eccentric (−) then a concentric (+) that travels far enough = one rep.
+ */
+export class RepDetector {
+  constructor(o) {
+    this.o = o;
+    this.phase = "idle";
+    this.ecc = null;
+    this.con = null;
+    this.z = 0;
+    this.t = null;
+    this.reps = [];
+  }
+
+  push(t, v) {
+    const o = this.o;
+    const dt = this.t === null ? 0 : t - this.t;
+    this.t = t;
+    this.z += v * dt;
+    let done = null;
+    if (this.phase !== "con" && v < -o.moveSpeed) {
+      if (this.phase !== "ecc") this.ecc = { start: t };
+      this.phase = "ecc";
+    }
+    if (v > o.moveSpeed && this.phase !== "con") {
+      this.con = { start: t, sum: 0, n: 0, peak: 0, z0: this.z, eccTime: this.ecc ? t - this.ecc.start : null };
+      this.phase = "con";
+    }
+    if (this.phase === "con") {
+      this.con.sum += Math.max(0, v);
+      this.con.n += 1;
+      this.con.peak = Math.max(this.con.peak, v);
+      if (v < o.moveSpeed * 0.4) {
+        const time = t - this.con.start;
+        const travel = this.z - this.con.z0;
+        if (time >= o.minConcentric && travel >= o.minTravel) {
+          done = {
+            meanVelocity: this.con.sum / this.con.n,
+            peakVelocity: this.con.peak,
+            travelCm: travel * 100,
+            concentric: time,
+            eccentric: this.con.eccTime,
+            at: t,
+          };
+          this.reps.push(done);
+        }
+        this.phase = "idle";
+        this.ecc = this.con = null;
+      }
+    }
+    return done;
+  }
+}
+
+/**
+ * Turns raw samples into vertical speed and reps.
+ *
+ * Accelerometer bias and small orientation errors make integrated speed drift. Two
+ * fixes: speed is 0 whenever the sensor is still, and once a movement ends (still
+ * again) its speed is re-worked with the drift spread evenly over it (it must end at 0),
+ * and that movement's reps are counted again from the corrected speed. Reps show up
+ * live as they happen and get their final numbers when the sensor rests (e.g. at the
+ * top between reps, or at the end of the set).
+ */
+export class ImuProcessor {
+  constructor(options = {}) {
+    this.o = { ...DEFAULTS, ...options };
+    this.up = null;
+    this.bias = 0; // accelerometer offset along "up", g
+    this.reset();
+  }
+
+  reset() {
+    this.t = null;
+    this.v = 0; // live vertical speed, m/s (+ = the lifting direction)
+    this.calmFor = 0;
+    this.still = true;
+    this.seg = null; // samples of the movement going on: { t: [], a: [] }
+    this.live = new RepDetector(this.o);
+    this.final = []; // reps whose movement has ended (corrected numbers)
+    this.pendingEcc = null; // a lowering that ended in a pause, waiting for its lift
+    this.ref = this.up ? [...this.up] : null;
+    this.tilt = 0;
+    this.accV = 0;
+  }
+
+  /** Start counting a new set (keeps the orientation estimate). */
+  startSet() {
+    this.reset();
+  }
+
+  /** Reps so far: corrected ones, then the live ones of the movement still going on. */
+  get reps() {
+    return [...this.final, ...this.live.reps].map((r, i) => ({ ...r, n: i + 1 }));
+  }
+
+  /** Feed one sample { t (s), a [g], g [°/s] }. Returns "rep" when a live rep appears, "settled" when numbers were corrected. */
+  push(s) {
+    const o = this.o;
+    const dt = this.t === null ? SAMPLE_MS / 1000 : Math.min(0.1, Math.max(0.001, s.t - this.t));
+    this.t = s.t;
+    const aN = norm(s.a);
+    const gyroMag = norm(s.g);
+
+    // 1. which way is up
+    if (!this.up) this.up = unit(s.a);
+    else {
+      const w = s.g.map((x) => ((x * Math.PI) / 180) * dt);
+      const c = cross(w, this.up);
+      this.up = unit(this.up.map((x, i) => x - c[i]));
+      const calm = Math.abs(aN - 1) < 0.05 && gyroMag < 30;
+      const k = calm ? 0.02 : 0.002;
+      const ua = unit(s.a);
+      this.up = unit(this.up.map((x, i) => x * (1 - k) + ua[i] * k));
+    }
+    if (!this.ref) this.ref = [...this.up];
+    this.tilt = (Math.acos(Math.max(-1, Math.min(1, dot(this.up, this.ref)))) * 180) / Math.PI;
+
+    // 2. vertical acceleration (m/s², + = lifting direction) and stillness
+    // the accelerometer reads a little off (offset of a few hundredths of a g): learn
+    // that offset whenever the sensor rests, and take it away
+    const raw = dot(s.a, this.up) - 1;
+    const aUp = (raw - this.bias) * G * o.direction;
+    this.accV = aUp / G;
+    const calmNow = gyroMag < o.stillGyro && Math.abs(aUp) < o.stillAcc * G;
+    this.calmFor = calmNow ? this.calmFor + dt : 0;
+    const wasStill = this.still;
+    // calm accelerometer alone can't tell "still" from "moving at a steady speed", so a
+    // short calm only counts when the speed we have is small; a long calm always counts
+    this.still = this.calmFor >= o.stillTime * 3 || (this.calmFor >= o.stillTime && Math.abs(this.v) < 0.15);
+
+    let event = null;
+    if (this.still) {
+      this.bias += (raw - this.bias) * 0.05;
+      if (!wasStill && this.seg) event = this.settle();
+      this.v = 0;
+      this.seg = null;
+      this.live = new RepDetector(o);
+    } else {
+      if (!this.seg) this.seg = { t: [], a: [] };
+      this.seg.t.push(s.t);
+      this.seg.a.push(aUp);
+      this.v += aUp * dt;
+      if (this.live.push(s.t, this.v)) event = "rep";
+    }
+    return event;
+  }
+
+  /** A movement just ended: redo its speed without drift and recount its reps. */
+  settle() {
+    const { t, a } = this.seg;
+    const n = t.length;
+    if (n < 5) return null;
+    const v = new Array(n);
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      acc += a[i] * (i ? t[i] - t[i - 1] : SAMPLE_MS / 1000);
+      v[i] = acc;
+    }
+    const span = t[n - 1] - t[0] || 1;
+    const drift = v[n - 1] / span; // it ended still, so the true speed there is 0
+    const det = new RepDetector(this.o);
+    for (let i = 0; i < n; i++) det.push(t[i], v[i] - drift * (t[i] - t[0]));
+    det.push(t[n - 1] + 0.01, 0); // close a concentric that ran into the stop
+    // a pause at the bottom splits the lowering and the lifting into two movements:
+    // give the lifting rep the lowering time that came just before it
+    for (const r of det.reps) {
+      const start = r.at - r.concentric;
+      if (r.eccentric == null && this.pendingEcc && start - this.pendingEcc.end < 1.5) r.eccentric = this.pendingEcc.dur;
+    }
+    this.pendingEcc = det.phase === "ecc" && det.ecc ? { dur: t[n - 1] - det.ecc.start, end: t[n - 1] } : null;
+    this.final.push(...det.reps);
+    return "settled";
+  }
+
+  /** Numbers for the set so far. */
+  summary() {
+    const r = this.reps;
+    if (!r.length) return { reps: 0 };
+    const v = r.map((x) => x.meanVelocity);
+    const best = Math.max(...v);
+    return {
+      reps: r.length,
+      meanVelocity: v.reduce((a, b) => a + b, 0) / v.length,
+      bestVelocity: best,
+      lastVelocity: v[v.length - 1],
+      velocityLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
+      avgTravelCm: r.reduce((a, x) => a + x.travelCm, 0) / r.length,
+    };
+  }
+}
+
+/** Raw samples → CSV text (for sending a recorded set to be looked at). */
+export function samplesCsv(samples) {
+  const lines = ["t_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps"];
+  for (const s of samples) lines.push([s.t.toFixed(3), ...s.a.map((x) => x.toFixed(3)), ...s.g.map((x) => x.toFixed(1))].join(","));
+  return lines.join("\n");
+}

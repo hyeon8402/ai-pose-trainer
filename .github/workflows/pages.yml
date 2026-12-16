@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "web/**"
+      - "firmware/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch: # lets you run it manually from the Actions tab
 
@@ -24,13 +25,46 @@ jobs:
         working-directory: web
         run: node --test
 
-  # Uploading and deploying are separate jobs on purpose: running them in one job can
-  # intermittently fail with 'No artifacts named "github-pages" were found'.
-  build:
-    needs: test
+  # The M5StickC Plus2 sensor program, built here so the install page can flash it
+  # from the browser (ESP Web Tools). Its .bin files are added to the site under sensor/fw/.
+  firmware:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/m5stick-imu/platformio.ini') }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          pip install -q platformio
+          pio run -d firmware/m5stick-imu
+      - name: Collect the parts to flash
+        run: |
+          out=firmware/m5stick-imu/.pio/build/m5stickc-plus2
+          mkdir -p fw
+          cp $out/bootloader.bin $out/partitions.bin $out/firmware.bin fw/
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin fw/
+          ls -l fw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sensor-firmware
+          path: fw
+
+  # Uploading and deploying are separate jobs on purpose: running them in one job can
+  # intermittently fail with 'No artifacts named "github-pages" were found'.
+  build:
+    needs: [test, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: sensor-firmware
+          path: web/sensor/fw
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

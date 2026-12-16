@@ -1,0 +1,16 @@
+{
+  "name": "AI PT 운동 센서 (M5StickC Plus2)",
+  "version": "1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "fw/bootloader.bin", "offset": 4096 },
+        { "path": "fw/partitions.bin", "offset": 32768 },
+        { "path": "fw/boot_app0.bin", "offset": 57344 },
+        { "path": "fw/firmware.bin", "offset": 65536 }
+      ]
+    }
+  ]
+}

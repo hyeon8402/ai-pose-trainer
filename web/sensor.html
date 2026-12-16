@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <title>AI PT 센서</title>
+  <style>
+    :root { --bg: #0b0d12; --card: #131720; --card2: #1b202c; --line: rgba(255,255,255,.07); --text: #f3f5f9; --muted: #8b95a5; --acc: #ff5a3c; --acc2: #d9381e; --acct: #ff7b63; --good: #34d399; --warn: #fbbf24; --bad: #f87171; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) fixed; color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Noto Sans KR", sans-serif; }
+    header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(11,13,18,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    header h1 { flex: 1; margin: 0; font-size: 1.2rem; }
+    main { display: grid; gap: 12px; padding: 4px 16px 40px; max-width: 520px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px; display: grid; gap: 10px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .grow { flex: 1; min-width: 0; }
+    .btn { border: 1px solid var(--line); background: var(--card2); color: var(--text); border-radius: 14px; padding: 11px 14px; font: inherit; font-weight: 700; text-decoration: none; text-align: center; cursor: pointer; }
+    .btn.primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); border: 0; color: #fff; box-shadow: 0 6px 18px rgba(255,90,60,.3); }
+    .btn.small { padding: 7px 11px; font-size: .85rem; border-radius: 11px; }
+    .btn:disabled { opacity: .45; }
+    .icon { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 800; background: var(--card2); color: var(--muted); border: 1px solid var(--line); }
+    .pill.on { background: rgba(52,211,153,.14); color: var(--good); border-color: rgba(52,211,153,.35); }
+    .muted { color: var(--muted); }
+    small { font-size: .8rem; }
+    .eyebrow { font-size: .7rem; font-weight: 800; letter-spacing: .08em; color: var(--acct); }
+    select, input { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .seg button { border: 1px solid var(--line); background: var(--card2); color: var(--muted); border-radius: 12px; padding: 9px; font: inherit; font-weight: 700; }
+    .seg button.on { background: rgba(255,90,60,.16); color: var(--acct); border-color: rgba(255,90,60,.45); }
+    .big { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 8px; text-align: center; }
+    .big div { background: var(--card2); border-radius: 14px; padding: 10px 4px; display: grid; gap: 2px; }
+    .big b { font-size: 1.6rem; line-height: 1.1; }
+    .big b small { font-size: .8rem; color: var(--muted); margin-left: 2px; }
+    .big span { font-size: .72rem; color: var(--muted); }
+    .big .reps b { font-size: 2.6rem; color: var(--acct); }
+    canvas { width: 100%; height: 150px; background: #0e1118; border-radius: 14px; border: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    th { color: var(--muted); font-weight: 600; font-size: .75rem; text-align: center; padding: 4px; }
+    td { text-align: center; padding: 6px 4px; border-top: 1px solid var(--line); }
+    .note { margin: 0; font-size: .8rem; color: var(--muted); }
+    .warn { color: var(--warn); }
+    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
+    ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="btn icon" href="index.html" aria-label="운동 기록으로">‹</a>
+    <h1>센서</h1>
+    <span class="pill" id="conn-pill">연결 안 됨</span>
+  </header>
+  <main>
+    <section class="card" id="no-bt" hidden>
+      <b class="warn">이 브라우저는 블루투스 연결을 못 해요</b>
+      <p class="note">안드로이드 폰의 <b>크롬</b>이나 PC 크롬·엣지에서 열어 주세요. 아이폰 사파리는 웹 블루투스를 지원하지 않아요.</p>
+    </section>
+
+    <section class="card">
+      <div class="row"><div class="grow"><span class="eyebrow">AI PT SENSOR</span><div id="dev-line"><b>M5StickC Plus2</b> <span class="muted">연결 안 됨</span></div></div></div>
+      <button class="btn primary" type="button" id="btn-connect">센서 연결</button>
+      <div class="row" id="dev-actions" hidden>
+        <button class="btn small grow" type="button" id="btn-beep">삐 소리 (찾기)</button>
+        <button class="btn small grow" type="button" id="btn-disconnect">연결 끊기</button>
+        <button class="btn small grow" type="button" id="btn-off">센서 끄기</button>
+      </div>
+      <p class="note">처음이면 센서에 프로그램을 먼저 넣어 주세요 → <a href="sensor/install.html" style="color:var(--acct)">센서 설치 페이지</a> (PC 크롬)</p>
+    </section>
+
+    <section class="card">
+      <div class="row"><b class="grow">운동</b><select id="ex-select" class="grow"></select></div>
+      <div class="seg" id="dir-seg">
+        <button type="button" data-dir="1" class="on">위로 들기 (프레스·스쿼트·컬)</button>
+        <button type="button" data-dir="-1">아래로 당기기 (풀다운·푸시다운)</button>
+      </div>
+      <p class="note">센서를 <b>손목</b>(덤벨·머신·바벨)이나 <b>바벨</b>에 단단히 붙여요. 위아래로 움직이는 운동만 잴 수 있어요. 로우·플라이처럼 옆으로 움직이는 운동은 아직 안 돼요.</p>
+    </section>
+
+    <section class="card">
+      <div class="big">
+        <div class="reps"><b id="v-reps">0</b><span>반복</span></div>
+        <div><b id="v-last">-<small>m/s</small></b><span>마지막 속도</span></div>
+        <div><b id="v-loss">-<small>%</small></b><span>속도 저하</span></div>
+      </div>
+      <canvas id="graph" width="900" height="300"></canvas>
+      <div class="row"><span class="muted grow" id="live-line">센서를 연결하면 실시간 속도가 그려져요</span></div>
+      <div class="row">
+        <button class="btn grow" type="button" id="btn-reset">새 세트</button>
+        <button class="btn grow" type="button" id="btn-csv" disabled>원본 데이터 저장 (CSV)</button>
+      </div>
+    </section>
+
+    <section class="card" id="result" hidden>
+      <b>반복별 기록</b>
+      <table><thead><tr><th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th></tr></thead><tbody id="rep-rows"></tbody></table>
+      <div class="row"><input type="number" id="kg" inputmode="decimal" placeholder="kg" style="width:90px">
+        <button class="btn primary grow" type="button" id="btn-save">운동 기록에 저장</button></div>
+      <p class="note">속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요.</p>
+    </section>
+
+    <section class="card">
+      <b>사용법</b>
+      <ol class="steps">
+        <li>센서 옆 전원 버튼을 눌러 켜요 (화면에 WAITING…)</li>
+        <li><b>센서 연결</b> → 목록에서 <b>AI PT Sensor</b> 선택</li>
+        <li>센서를 손목이나 바에 붙이고, 시작 전 1초 가만히 있어요</li>
+        <li>운동하면 반복이 세어지고 속도가 나와요</li>
+        <li>세트가 끝나면 kg 넣고 <b>운동 기록에 저장</b></li>
+      </ol>
+      <p class="note">센서 앞 버튼: 짧게 = 화면 켜기/끄기, 2초 = 전원 끄기. 5분 동안 연결이 없으면 스스로 꺼져요.</p>
+    </section>
+  </main>
+  <div id="toast" hidden></div>
+  <script type="module" src="js/sensor.js"></script>
+</body>
+</html>

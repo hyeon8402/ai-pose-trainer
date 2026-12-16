@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d12">
+  <title>AI PT 센서 설치</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    body { margin: 0; background: #0b0d12; color: #f3f5f9; font: 15px/1.55 system-ui, -apple-system, "Noto Sans KR", sans-serif; }
+    main { max-width: 560px; margin: 0 auto; padding: 24px 18px 48px; display: grid; gap: 14px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .eyebrow { font-size: .72rem; font-weight: 800; letter-spacing: .08em; color: #ff7b63; }
+    .card { background: #131720; border: 1px solid rgba(255,255,255,.07); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
+    ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+    .muted { color: #8b95a5; font-size: .85rem; }
+    a { color: #ff7b63; }
+    esp-web-install-button button[slot="activate"] { width: 100%; border: 0; border-radius: 14px; padding: 14px; font: inherit; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ff5a3c, #d9381e); box-shadow: 0 6px 18px rgba(255,90,60,.3); cursor: pointer; }
+    .warn { color: #fbbf24; }
+    code { background: #1b202c; padding: 1px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div><span class="eyebrow">AI PT SENSOR</span><h1>M5StickC Plus2에 센서 프로그램 넣기</h1></div>
+    <section class="card">
+      <ol>
+        <li><b>PC</b>에서 크롬이나 엣지로 이 페이지를 열어요. 폰에서는 안 돼요.</li>
+        <li>M5StickC Plus2를 USB-C 케이블로 PC에 꽂아요. 충전만 되는 케이블은 안 돼요. 데이터 케이블을 쓰세요.</li>
+        <li>아래 <b>설치</b> 버튼 → 목록에서 <code>USB Single Serial</code> 또는 <code>CH9102</code>/<code>COM 포트</code> 고르기 → <b>Install</b>.</li>
+        <li>1분쯤 기다리면 끝. 센서 화면에 <b>AI PT SENSOR · WAITING…</b>이 뜨면 성공이에요.</li>
+      </ol>
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">설치</button>
+        <span slot="unsupported" class="warn">이 브라우저는 USB 설치를 못 해요. PC의 크롬이나 엣지로 열어 주세요.</span>
+        <span slot="not-allowed" class="warn">https 주소에서만 돼요.</span>
+      </esp-web-install-button>
+      <p class="muted">기존 M5StickC 프로그램(UIFlow 등)은 지워지고 센서 프로그램으로 바뀌어요. 나중에 M5Burner로 원래대로 되돌릴 수 있어요.</p>
+    </section>
+    <section class="card">
+      <b>목록에 아무것도 안 뜨면</b>
+      <ul class="muted" style="margin:0;padding-left:18px">
+        <li>케이블을 바꿔 보세요 (데이터 케이블인지).</li>
+        <li>윈도우는 USB 드라이버가 필요할 수 있어요: WCH 홈페이지의 <b>CH343SER</b> (CH9102용) 드라이버를 설치하고 다시 꽂아요.</li>
+        <li>설치 중 멈추면 센서의 전원 버튼을 길게 눌러 껐다가 다시 시도해요.</li>
+      </ul>
+    </section>
+    <p class="muted"><a href="../sensor.html">← 센서 연결 화면으로</a> · 설치가 끝나면 폰의 운동 앱 → 운동 중 화면의 <b>센서</b> 버튼으로 연결해요.</p>
+  </main>
+</body>
+</html>

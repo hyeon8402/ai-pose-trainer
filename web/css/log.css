@@ -2264,3 +2264,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .gh-list .act-label { line-height: 1.35; }
 .gh-field input, .gh-field input[type="password"] { background: #1b202c; border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text); border-radius: 12px; }
 .gh-box .backup-actions .btn { white-space: nowrap; }
+.sensor-inline-btn { color: #60a5fa !important; border-color: rgba(96, 165, 250, 0.4) !important; background: rgba(96, 165, 250, 0.1) !important; }
