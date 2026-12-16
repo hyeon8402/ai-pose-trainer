@@ -2266,8 +2266,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .gh-box .backup-actions .btn { white-space: nowrap; }
 .sensor-inline-btn { color: #60a5fa !important; border-color: rgba(96, 165, 250, 0.4) !important; background: rgba(96, 165, 250, 0.1) !important; }
 
-/* rest after each set: a small chip between set rows, tap to change */
-.set-rest { display: block; margin: 2px auto 4px; padding: 3px 12px; min-height: 28px; border: 0; border-radius: 999px; background: transparent; color: #7d8798; font: inherit; font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
-.set-rest.own { background: rgba(96, 165, 250, 0.16); color: #93c5fd; }
-.set-rest.off { color: #5d6676; }
-.set-rest:focus-visible { outline: 2px solid #9cc7ff; outline-offset: 2px; }
+/* set rows: set | kg | reps | done | ⋯  (RIR, grip and rest live in the ⋯ menu) */
+.set-row { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr) 48px 30px; }
+.set-row.time { grid-template-columns: 38px minmax(0, 2fr) 48px 30px; }
+.set-more { height: 36px; border: 0; background: transparent; color: #8b94a5; font-size: 1.25rem; font-weight: 800; letter-spacing: -1px; padding: 0; border-radius: 9px; cursor: pointer; }
+.set-more:active { background: rgba(255, 255, 255, 0.06); }
+.set-meta { display: block; margin: -2px 0 2px 44px; padding: 2px 8px; min-height: 24px; border: 0; border-radius: 999px; background: transparent; color: #93c5fd; font: inherit; font-size: 0.74rem; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer; }
+.act-val { display: block; margin-top: 2px; font-size: 0.78rem; font-weight: 500; color: var(--muted, #8b94a5); }
+.set-more:focus-visible, .set-meta:focus-visible { outline: 2px solid #9cc7ff; outline-offset: 2px; }

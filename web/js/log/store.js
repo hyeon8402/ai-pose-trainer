@@ -78,6 +78,8 @@ export function normalizeSet(s = {}) {
     rir: num(s.rir),
     done: Boolean(s.done),
     ...(typeof s.doneAt === "number" ? { doneAt: s.doneAt } : {}),
+    // grip for this set; "normal" is left out
+    ...(["wide", "narrow", "under", "neutral", "mixed"].includes(s.grip) ? { grip: s.grip } : {}),
     // rest after this set, in seconds; missing = the exercise's (or the app's) default
     ...(typeof s.rest === "number" && Number.isFinite(s.rest) && s.rest >= 0 && s.rest <= 600 ? { rest: Math.round(s.rest) } : {}),
     ...(s.cam && typeof s.cam === "object" ? { cam: normalizeCam(s.cam) } : {}),
