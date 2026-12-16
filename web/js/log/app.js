@@ -201,7 +201,7 @@ function renderOverview(w) {
           <span class="ov-thumb">${thumb(e)}${done ? `<b class="badge">${done}</b>` : ""}</span>
           <span class="ov-text"><b>${esc(exName(entry.exId))}</b><small>${esc(muscles)}</small></span>
         </button>
-        <button type="button" class="more" data-action="ex-menu" aria-label="순서·빼기">⋯</button>
+        <button type="button" class="more drag-handle" data-action="ex-menu" aria-label="누르면 메뉴, 누른 채 끌면 순서 이동">⋯</button>
       </div>`;
     })
     .join("");
@@ -838,16 +838,6 @@ function onWorkoutClick(target) {
           </div>
           <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-        <div class="action-move-row">
-          <button class="btn action-move-btn" type="button" data-sheet="ex-up" ${ei === 0 ? "disabled" : ""}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
-            <span>위로 이동</span>
-          </button>
-          <button class="btn action-move-btn" type="button" data-sheet="ex-down" ${ei === w.exercises.length - 1 ? "disabled" : ""}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            <span>아래로 이동</span>
           </button>
         </div>
         <div class="action-sheet-group">
@@ -2717,6 +2707,61 @@ view.addEventListener("touchcancel", () => {
   }
   rowSwipe = null;
 });
+
+// ---- drag ⋯ on the exercise list to change the order ----------------------------
+let rowDrag = null;
+view.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest(".ov-row .drag-handle");
+  if (!handle) return;
+  const row = handle.closest(".ov-row");
+  rowDrag = { row, handle, id: event.pointerId, y: event.clientY, on: false, from: Number(row.dataset.ei), to: Number(row.dataset.ei) };
+});
+view.addEventListener("pointermove", (event) => {
+  const g = rowDrag;
+  if (!g || event.pointerId !== g.id) return;
+  const dy = event.clientY - g.y;
+  if (!g.on) {
+    if (Math.abs(dy) < 8) return;
+    g.on = true;
+    g.handle.setPointerCapture?.(event.pointerId);
+    g.rows = [...g.row.parentElement.querySelectorAll(".ov-row")];
+    g.mids = g.rows.map((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+    g.h = g.row.getBoundingClientRect().height + 2;
+    g.row.classList.add("dragging");
+    navigator.vibrate?.(10);
+  }
+  event.preventDefault();
+  g.row.style.transform = `translateY(${dy}px)`;
+  const mid = g.mids[g.from] + dy;
+  let to = g.from;
+  while (to < g.rows.length - 1 && mid > g.mids[to + 1]) to++;
+  while (to > 0 && mid < g.mids[to - 1]) to--;
+  g.to = to;
+  // slide the others out of the way
+  g.rows.forEach((r, i) => {
+    if (r === g.row) return;
+    const shift = g.from < to && i > g.from && i <= to ? -g.h : g.from > to && i < g.from && i >= to ? g.h : 0;
+    r.style.transform = shift ? `translateY(${shift}px)` : "";
+  });
+});
+const endRowDrag = (event) => {
+  const g = rowDrag;
+  if (!g || (event && event.pointerId !== g.id)) return;
+  rowDrag = null;
+  if (!g.on) return; // a plain tap: the click opens the menu
+  g.rows.forEach((r) => (r.style.transform = ""));
+  g.row.classList.remove("dragging");
+  swipeClickBlock = Date.now() + 400; // the click after a drag must not open the menu
+  const w = cur();
+  if (!w || g.to === g.from) return;
+  const [moved] = w.exercises.splice(g.from, 1);
+  w.exercises.splice(g.to, 0, moved);
+  if (state.focus === g.from) state.focus = g.to;
+  persist(true);
+  render();
+};
+view.addEventListener("pointerup", endRowDrag);
+view.addEventListener("pointercancel", endRowDrag);
 
 // save right away when leaving the page
 document.addEventListener("visibilitychange", () => {

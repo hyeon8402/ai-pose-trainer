@@ -1766,3 +1766,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   font-size: 0.8rem;
   font-weight: 800;
 }
+
+/* ---- drag ⋯ to reorder the exercise list ---- */
+.ov-row .drag-handle { touch-action: none; cursor: grab; }
+.ov-row { transition: transform 0.15s ease; }
+.ov-row.dragging { transition: none; position: relative; z-index: 5; background: #1b202c; border-radius: 14px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); outline: 1px solid rgba(255, 90, 60, 0.5); }
+.ov-row.dragging .drag-handle { color: #ff7b63; cursor: grabbing; }
