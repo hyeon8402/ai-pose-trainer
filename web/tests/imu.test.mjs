@@ -87,3 +87,26 @@ test("touch-and-go reps (no rest between) and a biased accelerometer still count
     assert.ok(err < 0.25, `rep ${i + 1}: ${rep.meanVelocity.toFixed(3)} vs ${truth[i].toFixed(3)} m/s`);
   });
 });
+
+test("a slow 3 s negative on a weight stack (no rotation) is counted and timed", () => {
+  // the stack moves straight up and down: lower 0.4 m in 3 s (smooth), pause, lift in 0.8 s
+  let r = 7;
+  const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const move = (len, sign) => (t) => sign * 0.4 * (Math.PI / len) ** 2 / 2 * Math.cos((Math.PI * t) / len);
+  const segs = [[2, () => 0]];
+  for (let i = 0; i < 5; i++) segs.push([3, move(3, -1)], [0.3, () => 0], [0.8, move(0.8, 1)], [1, () => 0]);
+  const p = new ImuProcessor();
+  let t = 0;
+  for (const [len, a] of segs) {
+    for (let k = 0; k < Math.round(len * 100); k++) {
+      p.push({ t: t + k / 100, a: [rand() * 0.004, rand() * 0.004, 1 + a(k / 100) / 9.80665 + rand() * 0.004], g: [rand() * 0.5, rand() * 0.5, rand() * 0.5] });
+    }
+    t += len;
+  }
+  p.push({ t: t + 1, a: [0, 0, 1], g: [0, 0, 0] });
+  assert.equal(p.reps.length, 5);
+  for (const rep of p.reps) {
+    assert.ok(rep.eccentric != null && Math.abs(rep.eccentric - 3.3) < 0.5, `negative ${rep.eccentric} s (lowering 3 s + pause 0.3 s)`);
+    assert.ok(Math.abs(rep.meanVelocity - 0.5) < 0.1, `lift ${rep.meanVelocity.toFixed(2)} m/s`);
+  }
+});

@@ -63,6 +63,8 @@ export const DEFAULTS = {
   stillGyro: 12, // °/s — calmer than this (and…)
   stillAcc: 0.03, // g — …accelerating less than this, for…)
   stillTime: 0.3, // s — …this long counts as still: speed is 0 there
+  lowerStart: 0.006, // g — smoothed push the other way that marks the start of a lowering
+  maxLower: 8, // s — a lowering longer than this is not timed
 };
 
 /**
@@ -150,6 +152,9 @@ export class ImuProcessor {
     this.ref = this.up ? [...this.up] : null;
     this.tilt = 0;
     this.accV = 0;
+    this.aSm = 0; // smoothed acceleration along the lift, m/s²
+    this.lowerAt = null; // when the latest lowering began (see push)
+    this.lifts = []; // [{ at, lowerAt }] each lift's start and the lowering before it
   }
 
   /** Start counting a new set (keeps the orientation estimate). */
@@ -190,6 +195,15 @@ export class ImuProcessor {
     const raw = dot(s.a, this.up) - 1;
     const aUp = (raw - this.bias) * G * o.direction;
     this.accV = aUp / G;
+    // A slow, steady lowering (a 3 s negative on a weight stack, with no rotation at all)
+    // has almost no acceleration in the middle, so it reads like standing still and its
+    // speed is reset to 0 there: the rep is still counted from the lift, but its
+    // lowering time would be lost. So remember when the lowering began — the small
+    // push the other way at its start — and time the negative from there to the lift.
+    this.aSm += (aUp - this.aSm) * Math.min(1, dt / 0.1);
+    // (not the slowing-down at the end of a lift, which pushes the same way: wait a moment after it)
+    if (this.aSm < -o.lowerStart * G && this.lowerAt === null && !this.lifting && s.t - (this.liftEnd ?? -1e9) > 0.6) this.lowerAt = s.t;
+    if (this.lowerAt !== null && s.t - this.lowerAt > o.maxLower) this.lowerAt = null;
     const calmNow = gyroMag < o.stillGyro && Math.abs(aUp) < o.stillAcc * G;
     this.calmFor = calmNow ? this.calmFor + dt : 0;
     const wasStill = this.still;
@@ -211,7 +225,32 @@ export class ImuProcessor {
       this.v += aUp * dt;
       if (this.live.push(s.t, this.v)) event = "rep";
     }
+    // lifting now: the next push the other way starts the next lowering
+    const wasLifting = this.lifting;
+    this.lifting = !this.still && this.v > o.moveSpeed;
+    if (wasLifting && !this.lifting) {
+      this.lowerAt = null;
+      this.liftEnd = s.t;
+    }
+    if (this.lifting && !wasLifting) this.lifts.push({ at: s.t, lowerAt: this.lowerAt });
+    for (const r of this.final) this.fillLower(r);
+    for (const r of this.live.reps) this.fillLower(r);
     return event;
+  }
+
+  /** A rep whose lowering was not seen in its speed gets it from when the lowering began. */
+  fillLower(r) {
+    if (r.lowerFilled) return;
+    const start = r.at - r.concentric;
+    // the lift this rep belongs to: the one that began closest to the rep's start
+    let lift = null;
+    for (const l of this.lifts) if (!lift || Math.abs(l.at - start) < Math.abs(lift.at - start)) lift = l;
+    if (!lift || Math.abs(lift.at - start) > 0.6) return;
+    r.lowerFilled = true;
+    const from = lift.lowerAt;
+    if (from == null || start <= from || start - from > this.o.maxLower) return;
+    // the speed only saw part of a slow lowering (or none of it): use when it began
+    if (r.eccentric == null || start - from > r.eccentric) r.eccentric = start - from;
   }
 
   /** A movement just ended: redo its speed without drift and recount its reps. */
