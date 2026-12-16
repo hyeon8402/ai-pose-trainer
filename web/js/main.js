@@ -997,10 +997,11 @@ function showResult() {
     <h3>AI에게 더 물어보기</h3>
     <textarea id="ask-situation" rows="2" maxlength="300" placeholder="내 상황·목표 (예: 무릎이 가끔 시큰해요, 3달 안에 100kg 목표)"></textarea>
     <div class="save-row">
-      <button class="btn" style="flex:1" type="button" data-ask="claude">Claude로 묻기</button>
-      <button class="btn" style="flex:1" type="button" data-ask="chatgpt">ChatGPT로 묻기</button>
+      <button class="btn" style="flex:1" type="button" data-ask="claude">Claude</button>
+      <button class="btn" style="flex:1" type="button" data-ask="chatgpt">ChatGPT</button>
+      <button class="btn" style="flex:1" type="button" data-ask="gemini">Gemini</button>
     </div>
-    <p class="legend-line">측정값이 담긴 질문을 복사하고 대화를 열어요. 질문이 안 채워져 있으면 붙여 넣기 하세요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
+    <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 입력칸에 붙여 넣기만 하면 돼요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
     <button class="btn" type="button" id="close-result">닫기</button>`;
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
@@ -1036,11 +1037,16 @@ $("result-body").addEventListener("click", async (event) => {
   if (ask) {
     const text = askPrompt($("ask-situation").value.trim());
     // open the tab first (still inside the tap), then copy
-    const url = ask.dataset.ask === "claude" ? `https://claude.ai/new?q=${encodeURIComponent(text)}` : `https://chatgpt.com/?q=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener");
+    // Claude and ChatGPT take the question in the link; Gemini doesn't, so there it is pasted
+    const urls = {
+      claude: `https://claude.ai/new?q=${encodeURIComponent(text)}`,
+      chatgpt: `https://chatgpt.com/?q=${encodeURIComponent(text)}`,
+      gemini: "https://gemini.google.com/app",
+    };
+    window.open(urls[ask.dataset.ask], "_blank", "noopener");
     try {
       await navigator.clipboard.writeText(text);
-      ask.textContent = "질문 복사됨 ✓";
+      ask.textContent = ask.dataset.ask === "gemini" ? "복사됨 · 붙여넣기 ✓" : "질문 복사됨 ✓";
     } catch (_error) {
       ask.textContent = "열었어요";
     }
