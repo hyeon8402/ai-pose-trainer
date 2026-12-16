@@ -19,7 +19,7 @@ export function emptyData() {
     folders: [], // [{ id, name, exIds }] e.g. one per gym, holding what can be done there
     favorites: [], // exercise ids marked ♥ in the picker
     routines: [], // [{ id, name, exIds, lastUsed }] saved lists of exercises to start from
-    settings: { restSeconds: 90, sound: true },
+    settings: { restSeconds: 90, sound: true, alarmVolume: "high" },
   };
 }
 

@@ -1247,6 +1247,7 @@ let restTimer = null;
 let audio = null;
 function startRest(seconds = state.data.settings.restSeconds) {
   if (!seconds) return;
+  unlockAudio();
   state.rest = { end: Date.now() + seconds * 1000, total: seconds, alerted: false };
   $("rest-bar").hidden = false;
   document.body.classList.add("resting");
@@ -1268,30 +1269,76 @@ function tickRest() {
   $("rest-time").textContent = left >= 0 ? clock(Math.ceil(left)) : `+${clock(-left)}`;
   $("rest-progress").style.width = `${Math.max(0, Math.min(100, (1 - left / r.total) * 100))}%`;
   $("rest-bar").classList.toggle("over", left < 0);
+  const whole = Math.ceil(left);
+  if (left > 0 && whole <= 3 && r.ticked !== whole && !r.alerted) {
+    r.ticked = whole;
+    tick();
+  }
   if (left <= 0 && !r.alerted) {
     r.alerted = true;
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
     beep();
   }
   if (left < -120) stopRest(); // forgotten timer: hide it after two minutes
 }
-function beep() {
-  if (!state.data.settings.sound) return;
+// ---- rest alarm sound -----------------------------------------------------------
+// Phones only let a page play sound after a tap, so the sound is switched on when a rest
+// starts (always from a tap) and then plays by itself when the rest ends.
+const ALARM_LEVELS = { low: 0.35, mid: 0.7, high: 1 };
+function alarmLevel() {
+  if (!state.data.settings.sound) return 0;
+  return ALARM_LEVELS[state.data.settings.alarmVolume] ?? ALARM_LEVELS.high;
+}
+function unlockAudio() {
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    for (const [i, f] of [[0, 880], [1, 1175]]) {
+    if (audio.state === "suspended") audio.resume();
+  } catch (_error) {
+    audio = null;
+  }
+}
+/** Play notes [[startSec, freq, lengthSec], ...] at the alarm volume. */
+function playNotes(notes, scale = 1) {
+  const level = alarmLevel() * scale;
+  if (!level) return;
+  unlockAudio();
+  if (!audio) return;
+  try {
+    // a limiter lets the tones be loud without crackling
+    const limiter = audio.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.ratio.value = 12;
+    limiter.connect(audio.destination);
+    const t0 = audio.currentTime + 0.02;
+    for (const [at, f, len] of notes) {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
+      osc.type = level >= 0.9 ? "square" : "triangle"; // square sounds much louder at the same level
       osc.frequency.value = f;
-      gain.gain.value = 0.1;
-      osc.connect(gain).connect(audio.destination);
-      osc.start(audio.currentTime + i * 0.18);
-      osc.stop(audio.currentTime + i * 0.18 + 0.14);
+      // short fade in and out so each tone is a clean beep
+      gain.gain.setValueAtTime(0.0001, t0 + at);
+      gain.gain.exponentialRampToValueAtTime(level, t0 + at + 0.01);
+      gain.gain.setValueAtTime(level, t0 + at + len - 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      osc.connect(gain).connect(limiter);
+      osc.start(t0 + at);
+      osc.stop(t0 + at + len + 0.02);
     }
   } catch (_error) {
     /* no sound */
   }
 }
+/** Rest is over: three rising three-tone chirps, about two seconds. */
+function beep() {
+  const notes = [];
+  for (let r = 0; r < 3; r += 1) {
+    [880, 1175, 1568].forEach((f, i) => notes.push([r * 0.7 + i * 0.16, f, 0.14]));
+  }
+  playNotes(notes);
+}
+/** 3, 2, 1 seconds left: one short tick each. */
+const tick = () => playNotes([[0, 1046, 0.09]], 0.6);
+
 $("rest-time").addEventListener("click", openRestNow);
 $("rest-bar").addEventListener("click", (event) => {
   const b = event.target.closest("[data-rest]");
@@ -2145,6 +2192,7 @@ sheetBody.addEventListener("click", (event) => {
     "sm-rest": () => setMenuAction("sm-rest"),
     "sm-insert": () => setMenuAction("sm-insert"),
     "sm-delete": () => setMenuAction("sm-delete"),
+    "alarm-test": () => beep(),
     "set-rest-one": () => applySetRest("one"),
     "set-rest-after": () => applySetRest("after"),
     "set-rest-clear": () => applySetRest("clear"),
@@ -2196,9 +2244,12 @@ sheetBody.addEventListener("input", (event) => {
     persist(true);
     render();
   }
-  if (event.target.id === "set-sound") {
-    state.data.settings.sound = event.target.checked;
+  if (event.target.id === "set-alarm") {
+    const v = event.target.value;
+    state.data.settings.sound = v !== "off";
+    if (v !== "off") state.data.settings.alarmVolume = v;
     persist(true);
+    beep();
   }
 });
 sheetBody.addEventListener("change", (event) => {
@@ -2709,7 +2760,11 @@ function openSettings() {
       <label class="row between setting-line"><span>피로도 지도 그림</span><select id="set-body" style="width:auto">
         <option value="photo" ${state.data.settings.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
         <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
-      <label class="row between setting-line"><span>휴식 끝 알림 소리</span><input type="checkbox" id="set-sound" ${state.data.settings.sound ? "checked" : ""}></label>
+      <div class="row between setting-line"><span>휴식 끝 알림 소리</span>
+        <span class="row" style="gap:6px"><select id="set-alarm" style="width:auto">${[["off", "끔"], ["low", "작게"], ["mid", "보통"], ["high", "크게"]]
+          .map(([v, n]) => `<option value="${v}" ${(state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : "off") === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <button class="btn small" type="button" data-sheet="alarm-test">▶ 듣기</button></span></div>
+      <p class="legend">폰의 미디어 볼륨을 따라가요. 소리가 작으면 폰 옆 볼륨 버튼으로 미디어 볼륨도 올려 주세요.</p>
       <button class="btn manage-ex-btn" type="button" data-sheet="manage">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/><path d="M21 9v6"/><line x1="6.5" y1="12" x2="17.5" y2="12"/></svg>
         <span>운동 종류 · 폴더 관리</span>
