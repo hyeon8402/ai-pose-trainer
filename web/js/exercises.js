@@ -233,6 +233,7 @@ export class Exercise {
     this._formWorst = null;
     this._cut = false; // the picture jumped during this rep (edited video, person lost)
     this._away = 0; // frames seen from behind during this rep
+    this._repFrames = 0; // frames of this rep (to know what share was seen from behind)
   }
 
   update(_landmarks, _t) {
@@ -414,9 +415,11 @@ export class Exercise {
 
   /** Left-right difference of a measurement, when both sides are clearly visible. */
   _asymmetry(lm, sides, measure) {
+    const inRep = this._descending || this.stage === "down";
+    if (inRep) this._repFrames += 1;
     if (this._facingAway(lm)) {
       // seen from behind the model mixes up left and right: don't measure, it would be wrong
-      if (this._descending || this.stage === "down") this._away += 1;
+      if (inRep) this._away += 1;
       return null;
     }
     if (sides.length < 2 || sides[1].vis < 0.6) return null;
@@ -429,7 +432,7 @@ export class Exercise {
   /** True when the face is not visible: the person shows their back to the camera. */
   _facingAway(lm) {
     const face = [0, 2, 5].map((i) => lm[i]?.[2] ?? 0);
-    return face.reduce((x, y) => x + y, 0) / face.length < 0.5;
+    return face.reduce((x, y) => x + y, 0) / face.length < 0.6;
   }
 
   // ---- scoring (0..100 per rep) ------------------------------------------------
@@ -494,7 +497,9 @@ export class Exercise {
       travelCm: travel === null ? null : travel * 100,
       meanVelocity: travel !== null && concentric > 0 ? travel / concentric : null, // m/s
       peakVelocity: this._peakV || null,
-      asym: this._asymN ? this._asymSum / this._asymN : null, // left-right difference, degrees
+      // left-right difference, degrees; dropped when the back was seen for a good part of the
+      // rep (the "face" frames in between are guesses from behind and mix up the legs too)
+      asym: this._asymN && this._away < 0.15 * this._repFrames ? this._asymSum / this._asymN : null,
       formValue: this._formWorst,
     };
     this.attempts.push({
@@ -525,6 +530,7 @@ export class Exercise {
     this._formWorst = null;
     this._cut = false;
     this._away = 0;
+    this._repFrames = 0;
   }
 
   /** Remember when and where the lowest point of the rep was reached. */
@@ -566,6 +572,7 @@ export class Exercise {
           this._formWorst = null;
           this._cut = false;
           this._away = 0;
+          this._repFrames = 0;
         }
         this._noteBottom(angle);
         this._minAngle = Math.min(this._minAngle, angle);

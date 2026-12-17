@@ -619,3 +619,20 @@ test("a sudden jump of the body mid-rep (edited video) is set aside", () => {
   assert.equal(c.count, 0);
   assert.equal(c.lastRep.check, "cut");
 });
+
+test("back view with a few face-like frames: left-right difference still dropped", () => {
+  let n = 0;
+  const both = (k) => {
+    const lm = squatLandmarks(k);
+    const r = squatLandmarks(Math.min(180, k + 20));
+    [[11, 12], [23, 24], [25, 26], [27, 28]].forEach(([l, rr]) => (lm[rr] = [...r[l]]));
+    n += 1;
+    if (n % 3) [0, 2, 5].forEach((i) => (lm[i][2] = 0.1)); // face seen in only 1 frame of 3
+    return lm;
+  };
+  const c = new SquatCounter();
+  const clock = new Clock(c, both);
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3 });
+  assert.equal(c.lastRep.asym, null);
+});
