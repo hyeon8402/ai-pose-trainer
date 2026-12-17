@@ -1001,7 +1001,7 @@ function showResult() {
       <button class="btn" style="flex:1" type="button" data-ask="chatgpt">ChatGPT</button>
       <button class="btn" style="flex:1" type="button" data-ask="gemini">Gemini</button>
     </div>
-    <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 열리면 입력칸을 길게 눌러 붙여넣기 하면 돼요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
+    <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 공유 창이 뜨면 Gemini를 고르면 질문이 담겨 열려요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
     <button class="btn" type="button" id="close-result">닫기</button>`;
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
@@ -1060,7 +1060,18 @@ $("result-body").addEventListener("click", async (event) => {
     // copy FIRST, while the page still has focus — once the new tab/app opens,
     // Android Chrome refuses clipboard writes (that is why Gemini got nothing)
     const copied = copyNow(text) || await navigator.clipboard?.writeText(text).then(() => true, () => false);
-    window.open(urls[ask.dataset.ask], "_blank", "noopener");
+    // Gemini can't take the question in a link → use the phone's share sheet:
+    // pick "Gemini" there and the question arrives already typed in
+    let shared = false;
+    if (ask.dataset.ask === "gemini" && navigator.share) {
+      try {
+        await navigator.share({ text });
+        shared = true;
+      } catch (error) {
+        shared = error?.name === "AbortError"; // closed the share sheet → don't open anything
+      }
+    }
+    if (!shared) window.open(urls[ask.dataset.ask], "_blank", "noopener");
     const name = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" }[ask.dataset.ask];
     ask.textContent = !copied ? "복사 실패" : ask.dataset.ask === "gemini" ? "복사됨 · 붙여넣기" : "복사됨 ✓";
     clearTimeout(ask._reset);
