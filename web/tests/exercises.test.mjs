@@ -28,6 +28,8 @@ function squatLandmarks(kneeAngle, { lean = 0 } = {}) {
   [[11, shoulder], [23, hip], [25, knee], [27, ankle]].forEach(([i, p]) => {
     lm[i] = [p[0], p[1], 0.99];
   });
+  // the face (nose, eyes) is seen: the person faces the camera
+  [0, 2, 5].forEach((i) => (lm[i] = [shoulder[0] + 10, shoulder[1] - 40, 0.99]));
   return lm;
 }
 
@@ -570,4 +572,50 @@ test("left-right difference lowers the balance part", () => {
   const a = c.lastRep;
   assert.ok(a.asym > 12, `asym ${a.asym}`);
   assert.notEqual(a.parts.balance.status, "good");
+});
+
+test("seen from behind: left-right difference is not measured", () => {
+  const both = (k) => {
+    const lm = squatLandmarks(k);
+    const r = squatLandmarks(Math.min(180, k + 20));
+    [[11, 12], [23, 24], [25, 26], [27, 28]].forEach(([l, rr]) => (lm[rr] = [...r[l]]));
+    [0, 2, 5].forEach((i) => (lm[i][2] = 0.1)); // no face: back to the camera
+    return lm;
+  };
+  const c = new SquatCounter();
+  const clock = new Clock(c, both);
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3 });
+  assert.equal(c.lastRep.asym, null);
+  assert.ok(c.summary().backView);
+});
+
+test("a rep that takes over 6 s to come up is set aside, not counted", () => {
+  const c = new SquatCounter();
+  const clock = new Clock(c, (k) => squatLandmarks(k));
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3 });
+  assert.equal(c.count, 1);
+  // stuck at the bottom for 7 s, then standing again (e.g. a failed rep, edited video)
+  for (const k of ramp(175, 70, 3)) clock.frame(k);
+  for (let i = 0; i < 7 * FPS; i++) clock.frame(70);
+  for (const k of ramp(70, 175, 3)) clock.frame(k);
+  clock.idle(175);
+  assert.equal(c.count, 1);
+  assert.equal(c.lastRep.check, "stuck");
+  assert.equal(c.summary().reps, 1);
+  assert.equal(c.summary().checkReps, 1);
+});
+
+test("a sudden jump of the body mid-rep (edited video) is set aside", () => {
+  const c = new SquatCounter();
+  let shift = 0;
+  const clock = new Clock(c, (k) => squatLandmarks(k).map((p) => (p[2] ? [p[0] + shift, p[1], p[2]] : p)));
+  clock.idle(175);
+  for (const k of ramp(175, 70, 3)) clock.frame(k);
+  shift = 400; // scene cut: the person is somewhere else in the picture
+  for (const k of ramp(70, 175, 3)) clock.frame(k);
+  clock.idle(175);
+  assert.equal(c.count, 0);
+  assert.equal(c.lastRep.check, "cut");
 });

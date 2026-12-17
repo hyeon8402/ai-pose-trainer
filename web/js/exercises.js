@@ -98,6 +98,8 @@ export function linScore(value, full, zero) {
 /** "good" (on target), "borderline" or "error" for a 0..1 part score. */
 export const partStatus = (s) => (s === null ? null : s >= 0.8 ? "good" : s >= 0.5 ? "borderline" : "error");
 export const SCORE_WEIGHTS = { depth: 40, form: 25, tempo: 20, balance: 15 };
+const CUT_JUMP = 0.3; // metres the tracked point may not jump between two close frames (scene cut)
+const MAX_STUCK = 6; // seconds from the bottom back to the top; longer = stuck / failed (a 2-3 s pause squat still counts)
 const TORSO_SHARE = 0.29; // shoulder-to-hip length is about 29 % of body height
 
 const mean = (values) =>
@@ -229,6 +231,8 @@ export class Exercise {
     this._asymSum = 0;
     this._asymN = 0;
     this._formWorst = null;
+    this._cut = false; // the picture jumped during this rep (edited video, person lost)
+    this._away = 0; // frames seen from behind during this rep
   }
 
   update(_landmarks, _t) {
@@ -253,13 +257,15 @@ export class Exercise {
   }
 
   summary() {
-    const full = this.attempts.filter((a) => a.full);
+    const full = this.attempts.filter((a) => a.full && !a.check);
     const times = full.map((a) => a.duration);
     const depths = full.map((a) => a.minAngle);
     return {
       exercise: this.label,
       reps: full.length,
-      halfReps: this.attempts.length - full.length,
+      halfReps: this.attempts.filter((a) => !a.full).length,
+      checkReps: this.attempts.filter((a) => a.check).length,
+      backView: this.attempts.some((a) => a.backView),
       formIssueReps: full.filter((a) => a.formIssue).length,
       goodFormReps: full.filter((a) => !a.formIssue).length,
       avgRepTime: mean(times),
@@ -386,7 +392,9 @@ export class Exercise {
         const scale = (TORSO_SHARE * this.bodyHeight) / this._torsoLen; // metres per unit
         const p = coords(point).map((v) => v * scale);
         if (this._p && this._pt !== null && this._t > this._pt) {
-          const v = Math.hypot(p[0] - this._p[0], p[1] - this._p[1], p[2] - this._p[2]) / (this._t - this._pt);
+          const jump = Math.hypot(p[0] - this._p[0], p[1] - this._p[1], p[2] - this._p[2]);
+          if (jump > CUT_JUMP && this._t - this._pt < 0.2 && (this._descending || this.stage === "down")) this._cut = true;
+          const v = jump / (this._t - this._pt);
           this._speed = 0.5 * v + 0.5 * this._speed;
         }
         this._p = p;
@@ -406,11 +414,22 @@ export class Exercise {
 
   /** Left-right difference of a measurement, when both sides are clearly visible. */
   _asymmetry(lm, sides, measure) {
+    if (this._facingAway(lm)) {
+      // seen from behind the model mixes up left and right: don't measure, it would be wrong
+      if (this._descending || this.stage === "down") this._away += 1;
+      return null;
+    }
     if (sides.length < 2 || sides[1].vis < 0.6) return null;
     const [a, b] = sides.map(({ side }) => measure(side.map((i) => lm[i])));
     if (a === null || b === null) return null;
     const d = Math.abs(a - b);
     return d > SIDE_AGREEMENT ? null : d; // a big gap means one side is misread, not uneven
+  }
+
+  /** True when the face is not visible: the person shows their back to the camera. */
+  _facingAway(lm) {
+    const face = [0, 2, 5].map((i) => lm[i]?.[2] ?? 0);
+    return face.reduce((x, y) => x + y, 0) / face.length < 0.5;
   }
 
   // ---- scoring (0..100 per rep) ------------------------------------------------
@@ -491,9 +510,12 @@ export class Exercise {
       ...motion,
       full,
       formIssue: this._issue,
+      backView: this._away > 0,
+      // not trusted: the picture jumped (edited video) or the way up took too long (stuck, failed)
+      check: !full ? null : this._cut ? "cut" : concentric !== null && concentric > MAX_STUCK ? "stuck" : null,
     });
     const last = this.attempts[this.attempts.length - 1];
-    if (full) Object.assign(last, this.scoreRep(last));
+    if (full && !last.check) Object.assign(last, this.scoreRep(last));
     this._torsoMin = this._torsoMax = null;
     this._torsoSum = this._torsoN = 0;
     this._depthMin = null;
@@ -501,6 +523,8 @@ export class Exercise {
     this._peakV = 0;
     this._asymSum = this._asymN = 0;
     this._formWorst = null;
+    this._cut = false;
+    this._away = 0;
   }
 
   /** Remember when and where the lowest point of the rep was reached. */
@@ -540,6 +564,8 @@ export class Exercise {
           this._peakV = 0;
           this._asymSum = this._asymN = 0;
           this._formWorst = null;
+          this._cut = false;
+          this._away = 0;
         }
         this._noteBottom(angle);
         this._minAngle = Math.min(this._minAngle, angle);
@@ -562,10 +588,14 @@ export class Exercise {
       if (angle > up) {
         this.stage = "up";
         this._descending = false;
-        this.count += 1;
         this._record(true);
         this._peak = angle;
-        this._setSticky("Good rep!", true, 1.0);
+        if (this.lastRep.check) {
+          this._setSticky("Check this rep", false, 1.5);
+        } else {
+          this.count += 1;
+          this._setSticky("Good rep!", true, 1.0);
+        }
       }
     }
   }

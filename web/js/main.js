@@ -3,13 +3,13 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawSkeleton } from "./draw.js";
-import { EXERCISES, depthLabel } from "./exercises.js";
-import { LandmarkFilter } from "./filter.js";
-import { findExercise } from "./log/catalog.js";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
-import { fixMp4Duration } from "./mp4fix.js";
-import { PoseDetector } from "./pose.js";
+import { drawSkeleton } from "./draw.js?v=20261217d";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261217d";
+import { LandmarkFilter } from "./filter.js?v=20261217d";
+import { findExercise } from "./log/catalog.js?v=20261217d";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261217d";
+import { fixMp4Duration } from "./mp4fix.js?v=20261217d";
+import { PoseDetector } from "./pose.js?v=20261217d";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -24,6 +24,7 @@ const FEEDBACK_KO = {
   "Get into push-up position": "팔굽혀펴기 자세를 잡아 주세요",
   "Go lower": "조금 더 내려가요",
   "Good rep!": "좋아요!",
+  "Check this rep": "이 회차는 확인 필요 (안 셈)",
   "Keep your chest up": "가슴을 펴 주세요",
   "Good depth - now stand up": "충분해요, 이제 일어나요",
   "Good depth - push up": "충분해요, 이제 밀어 올려요",
@@ -941,7 +942,8 @@ function fixText(key, value) {
 function showResult() {
   const c = app.counter;
   const s = c.summary();
-  const full = c.attempts.filter((a) => a.full);
+  const full = c.attempts.filter((a) => a.full && !a.check);
+  const CHECK_KO = { cut: "장면이 갑자기 바뀜 (편집·사람 놓침)", stuck: "올라오는 데 6초 넘음 (멈춤·실패?)" };
   const logEx = findExercise(CAMERA_TO_LOG[app.exerciseName]);
   const weighted = logEx && logEx.kind === "weight";
   const lastKg = (() => {
@@ -956,7 +958,9 @@ function showResult() {
   const depthCell = (a) =>
     app.exerciseName === "Squat" && a.depth != null ? depthText(a.depth).split(" (")[0] : `${Math.round(a.minAngle)}\u00b0`;
   const rows = c.attempts
-    .map((a, i) => a.full
+    .map((a, i) => a.check
+      ? `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td colspan="5" class="r-borderline">확인 필요 · ${CHECK_KO[a.check]} — 안 셈</td></tr>`
+      : a.full
       ? `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td class="${scoreClass(a.score)}">${a.score ?? "-"}</td>
           <td class="${statusClass(a.parts?.depth.status)}">${depthCell(a)}</td>
           <td class="${statusClass(a.parts?.tempo.status)}">${a.eccentric != null ? `${n1(a.eccentric)}s` : "-"}</td>
@@ -973,7 +977,7 @@ function showResult() {
   $("result-body").innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
       <div><h2 id="result-title" tabindex="-1" autofocus>${EXERCISE_KO[app.exerciseName] ?? app.exerciseName} 세트 결과</h2>
-        <span style="color:#9aa3b2;font-size:.85rem">${s.reps}회${s.halfReps ? ` · 덜 내려간 ${s.halfReps}회` : ""} · ${fmtTime(app.lastElapsed)}</span></div>
+        <span style="color:#9aa3b2;font-size:.85rem">${s.reps}회${s.halfReps ? ` · 덜 내려간 ${s.halfReps}회` : ""}${s.checkReps ? ` · 확인 필요 ${s.checkReps}회` : ""} · ${fmtTime(app.lastElapsed)}</span></div>
       <div style="text-align:right"><div class="score-big ${scoreClass(s.avgScore)}">${s.avgScore != null ? Math.round(s.avgScore) : "-"}</div>
         <span style="color:#9aa3b2;font-size:.75rem">평균 점수</span></div>
     </div>
@@ -990,6 +994,8 @@ function showResult() {
     <h3>반복별</h3>
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
     ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
+    ${s.backView ? '<p class="legend-line">뒷모습이 찍힌 구간은 왼쪽·오른쪽을 헷갈리기 쉬워 좌우 차이를 재지 않았어요. 앞쪽 대각선 45°에서 찍으면 정확해요.</p>' : ""}
+    ${s.checkReps ? '<p class="legend-line">확인 필요 회차는 횟수·점수에서 뺐어요. 편집된 영상(장면 전환)이거나, 바닥에서 오래 멈췄거나 실패한 반복일 수 있어요.</p>' : ""}
     <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
     ${logEx && s.reps ? `<div class="save-row">
       <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${weighted ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
@@ -1029,16 +1035,19 @@ function askPrompt(situation) {
   const s = c.summary();
   const ex = EXERCISE_KO[app.exerciseName] ?? app.exerciseName;
   const r = (v, d = 0) => (v == null ? "-" : String(Math.round(v * 10 ** d) / 10 ** d));
-  const lines = c.attempts.map((a, i) => a.full
+  const lines = c.attempts.map((a, i) => a.check
+    ? `${i + 1}회: 앱이 믿기 어려워 뺀 반복 (${a.check === "cut" ? "영상 장면이 갑자기 바뀜" : "바닥에서 올라오는 데 6초 넘게 걸림, 실패했을 수 있음"})`
+    : a.full
     ? `${i + 1}회: 점수 ${a.score ?? "-"}, 가장 접힌 각도 ${r(a.minAngle)}°, 가동범위 ${r(a.range)}°${a.depth != null ? `, 앉은 깊이 ${r(a.depth)}°(0=패럴렐, 음수=더 깊음)` : ""}, 몸통 ${r(a.torso)}°, 몸통 흔들림 ${r(a.torsoSway)}°, 내려가는 시간 ${r(a.eccentric, 1)}초, 올라오는 속도 ${r(a.meanVelocity, 2)}m/s, 좌우 차이 ${r(a.asym)}°`
     : `${i + 1}회: 덜 내려가서 세지 않음 (가장 접힌 각도 ${r(a.minAngle)}°)`);
   const fixes = s.fixes.map((f) => fixText(f.key, f.value).join(": ")).join(" / ");
   return [
     `아래는 내 ${ex} 한 세트를 폰 카메라(MediaPipe 자세 인식)로 잰 값이야. 관절 각도로 추정한 참고값이라 오차가 있을 수 있어.`,
-    `- ${s.reps}회 완료${s.halfReps ? `, 덜 내려간 ${s.halfReps}회` : ""}, 평균 점수 ${r(s.avgScore)}/100 (깊이40·자세25·템포20·좌우균형15)`,
+    `- ${s.reps}회 완료${s.halfReps ? `, 덜 내려간 ${s.halfReps}회` : ""}${s.checkReps ? `, 확인 필요 ${s.checkReps}회` : ""}, 평균 점수 ${r(s.avgScore)}/100 (깊이40·자세25·템포20·좌우균형15)`,
     `- 속도 저하 ${r(s.velocityLoss)}%`,
     ...lines.map((l) => `- ${l}`),
     fixes ? `- 앱이 고르라고 한 점: ${fixes}` : "",
+    s.backView ? "- 영상 일부가 뒷모습이라 좌우 차이는 재지 않았어 (뒷모습은 좌우를 헷갈려서). 좌우 균형은 판단하지 말아 줘." : "",
     situation ? `내 상황·목표: ${situation}` : "",
     "이 값으로 내 자세에서 가장 먼저 고칠 점 2~3가지와, 다음 세트에서 해 볼 구체적인 방법을 알려 줘. 통증이 있으면 멈추고 전문가에게 확인하라는 점도 알려 줘.",
   ].filter(Boolean).join("\n");
@@ -1091,7 +1100,7 @@ $("result-body").addEventListener("click", async (event) => {
         score: s.avgScore != null ? Math.round(s.avgScore) : undefined,
         velocityLoss: s.velocityLoss != null ? Math.round(s.velocityLoss) : undefined,
         meanVelocity: (() => {
-          const v = app.counter.attempts.filter((a) => a.full && a.meanVelocity).map((a) => a.meanVelocity);
+          const v = app.counter.attempts.filter((a) => a.full && !a.check && a.meanVelocity).map((a) => a.meanVelocity);
           return v.length ? Math.round((v.reduce((x, y) => x + y, 0) / v.length) * 100) / 100 : undefined;
         })(),
       },
