@@ -558,11 +558,13 @@ test("slowing down over a set shows as velocity loss", () => {
 });
 
 test("left-right difference lowers the balance part", () => {
-  // two legs: the right knee bends 20 degrees less than the left
+  // two legs: the right knee bends 20 degrees less than the left; seen from the front
   const both = (k) => {
     const lm = squatLandmarks(k);
     const r = squatLandmarks(Math.min(180, k + 20));
     [[11, 12], [23, 24], [25, 26], [27, 28]].forEach(([l, rr]) => (lm[rr] = [...r[l]]));
+    lm[11][0] += 50; // left shoulder on the right of the picture: facing the camera
+    lm[12][0] -= 50;
     return lm;
   };
   const c = new SquatCounter();
@@ -628,6 +630,22 @@ test("back view with a few face-like frames: left-right difference still dropped
     [[11, 12], [23, 24], [25, 26], [27, 28]].forEach(([l, rr]) => (lm[rr] = [...r[l]]));
     n += 1;
     if (n % 3) [0, 2, 5].forEach((i) => (lm[i][2] = 0.1)); // face seen in only 1 frame of 3
+    return lm;
+  };
+  const c = new SquatCounter();
+  const clock = new Clock(c, both);
+  clock.idle(175);
+  timedRep(clock, 175, 70, { downStep: 3 });
+  assert.equal(c.lastRep.asym, null);
+});
+
+test("side or 45-degree view: left-right difference is not measured", () => {
+  const both = (k) => {
+    const lm = squatLandmarks(k);
+    const r = squatLandmarks(Math.min(180, k + 20));
+    [[11, 12], [23, 24], [25, 26], [27, 28]].forEach(([l, rr]) => (lm[rr] = [...r[l]]));
+    lm[11][0] += 15; // shoulders close together: seen from the side, face visible
+    lm[12][0] -= 15;
     return lm;
   };
   const c = new SquatCounter();

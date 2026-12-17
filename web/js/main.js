@@ -3,13 +3,13 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawSkeleton } from "./draw.js?v=20261217e";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261217e";
-import { LandmarkFilter } from "./filter.js?v=20261217e";
-import { findExercise } from "./log/catalog.js?v=20261217e";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261217e";
-import { fixMp4Duration } from "./mp4fix.js?v=20261217e";
-import { PoseDetector } from "./pose.js?v=20261217e";
+import { drawSkeleton } from "./draw.js?v=20261217f";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261217f";
+import { LandmarkFilter } from "./filter.js?v=20261217f";
+import { findExercise } from "./log/catalog.js?v=20261217f";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261217f";
+import { fixMp4Duration } from "./mp4fix.js?v=20261217f";
+import { PoseDetector } from "./pose.js?v=20261217f";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -994,7 +994,7 @@ function showResult() {
     <h3>반복별</h3>
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
     ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
-    ${s.backView ? '<p class="legend-line">뒷모습이 찍힌 구간은 왼쪽·오른쪽을 헷갈리기 쉬워 좌우 차이를 재지 않았어요. 앞쪽 대각선 45°에서 찍으면 정확해요.</p>' : ""}
+    ${s.backView ? '<p class="legend-line">좌우 차이는 정면에서 찍은 영상에서만 재요. 옆·대각선·뒤에서는 카메라 하나로 양쪽 다리를 정확히 비교할 수 없어서 뺐어요. 깊이·몸통·템포는 옆이나 앞쪽 대각선 45°가 가장 정확해요.</p>' : ""}
     ${s.checkReps ? '<p class="legend-line">확인 필요 회차는 횟수·점수에서 뺐어요. 편집된 영상(장면 전환)이거나, 바닥에서 오래 멈췄거나 실패한 반복일 수 있어요.</p>' : ""}
     <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
     ${logEx && s.reps ? `<div class="save-row">
@@ -1047,7 +1047,7 @@ function askPrompt(situation) {
     `- 속도 저하 ${r(s.velocityLoss)}%`,
     ...lines.map((l) => `- ${l}`),
     fixes ? `- 앱이 고르라고 한 점: ${fixes}` : "",
-    s.backView ? "- 영상 일부가 뒷모습이라 좌우 차이는 재지 않았어 (뒷모습은 좌우를 헷갈려서). 좌우 균형은 판단하지 말아 줘." : "",
+    s.backView ? "- 정면에서 찍은 영상이 아니라 좌우 차이는 재지 않았어 (카메라 하나로는 정면에서만 정확). 좌우 균형은 판단하지 말아 줘." : "",
     situation ? `내 상황·목표: ${situation}` : "",
     "이 값으로 내 자세에서 가장 먼저 고칠 점 2~3가지와, 다음 세트에서 해 볼 구체적인 방법을 알려 줘. 통증이 있으면 멈추고 전문가에게 확인하라는 점도 알려 줘.",
   ].filter(Boolean).join("\n");

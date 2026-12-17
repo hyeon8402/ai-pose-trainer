@@ -417,8 +417,10 @@ export class Exercise {
   _asymmetry(lm, sides, measure) {
     const inRep = this._descending || this.stage === "down";
     if (inRep) this._repFrames += 1;
-    if (this._facingAway(lm)) {
-      // seen from behind the model mixes up left and right: don't measure, it would be wrong
+    if (!this._isFrontal(lm)) {
+      // One camera can only compare left and right from the front: from the side, at 45
+      // degrees or from behind the near and far leg read 15-25 degrees apart even when
+      // standing still. So it is only measured when the person faces the camera.
       if (inRep) this._away += 1;
       return null;
     }
@@ -429,10 +431,18 @@ export class Exercise {
     return d > SIDE_AGREEMENT ? null : d; // a big gap means one side is misread, not uneven
   }
 
-  /** True when the face is not visible: the person shows their back to the camera. */
-  _facingAway(lm) {
-    const face = [0, 2, 5].map((i) => lm[i]?.[2] ?? 0);
-    return face.reduce((x, y) => x + y, 0) / face.length < 0.6;
+  /**
+   * True when the person faces the camera (within about 35 degrees): the face is seen, the
+   * left shoulder is on the right of the picture (mirror image) and both shoulders are far
+   * apart compared with the torso length (from the side they overlap).
+   */
+  _isFrontal(lm) {
+    const [ls, rs, lh, rh] = [lm[11], lm[12], lm[23], lm[24]];
+    if (!ls || !rs || !lh || !rh) return false;
+    const face = [0, 2, 5].map((i) => lm[i]?.[2] ?? 0).reduce((x, y) => x + y, 0) / 3;
+    const torso = Math.hypot((ls[0] + rs[0] - lh[0] - rh[0]) / 2, (ls[1] + rs[1] - lh[1] - rh[1]) / 2);
+    const width = ls[0] - rs[0]; // positive when facing the camera, negative from behind
+    return face >= 0.6 && torso > 0 && width > 0.6 * torso;
   }
 
   // ---- scoring (0..100 per rep) ------------------------------------------------
@@ -499,7 +509,7 @@ export class Exercise {
       peakVelocity: this._peakV || null,
       // left-right difference, degrees; dropped when the back was seen for a good part of the
       // rep (the "face" frames in between are guesses from behind and mix up the legs too)
-      asym: this._asymN && this._away < 0.15 * this._repFrames ? this._asymSum / this._asymN : null,
+      asym: this._asymN && this._away < 0.15 * this._repFrames ? this._asymSum / this._asymN : null, // front view only
       formValue: this._formWorst,
     };
     this.attempts.push({
