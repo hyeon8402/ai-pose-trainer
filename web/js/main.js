@@ -1001,11 +1001,26 @@ function showResult() {
       <button class="btn" style="flex:1" type="button" data-ask="chatgpt">ChatGPT</button>
       <button class="btn" style="flex:1" type="button" data-ask="gemini">Gemini</button>
     </div>
-    <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 입력칸에 붙여 넣기만 하면 돼요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
+    <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 열리면 입력칸을 길게 눌러 붙여넣기 하면 돼요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
     <button class="btn" type="button" id="close-result">닫기</button>`;
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0; // start at the score, not at the save button
+}
+
+/** Copy text synchronously (works inside the tap, before focus leaves the page). */
+function copyNow(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+  (document.querySelector("dialog[open]") ?? document.body).appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_error) { ok = false; }
+  ta.remove();
+  return ok;
 }
 
 /** A question for an AI coach with this set's numbers in it (no video, no personal data). */
@@ -1036,20 +1051,20 @@ $("result-body").addEventListener("click", async (event) => {
   const ask = event.target.closest("[data-ask]");
   if (ask) {
     const text = askPrompt($("ask-situation").value.trim());
-    // open the tab first (still inside the tap), then copy
     // Claude and ChatGPT take the question in the link; Gemini doesn't, so there it is pasted
     const urls = {
       claude: `https://claude.ai/new?q=${encodeURIComponent(text)}`,
       chatgpt: `https://chatgpt.com/?q=${encodeURIComponent(text)}`,
       gemini: "https://gemini.google.com/app",
     };
+    // copy FIRST, while the page still has focus — once the new tab/app opens,
+    // Android Chrome refuses clipboard writes (that is why Gemini got nothing)
+    const copied = copyNow(text) || await navigator.clipboard?.writeText(text).then(() => true, () => false);
     window.open(urls[ask.dataset.ask], "_blank", "noopener");
-    try {
-      await navigator.clipboard.writeText(text);
-      ask.textContent = ask.dataset.ask === "gemini" ? "복사됨 · 붙여넣기 ✓" : "질문 복사됨 ✓";
-    } catch (_error) {
-      ask.textContent = "열었어요";
-    }
+    const name = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" }[ask.dataset.ask];
+    ask.textContent = !copied ? "복사 실패" : ask.dataset.ask === "gemini" ? "복사됨 · 붙여넣기" : "복사됨 ✓";
+    clearTimeout(ask._reset);
+    ask._reset = setTimeout(() => { ask.textContent = name; }, 2500);
     return;
   }
   if (event.target.id === "save-log") {
