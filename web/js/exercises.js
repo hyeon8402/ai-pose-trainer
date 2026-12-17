@@ -374,8 +374,10 @@ export class Exercise {
    *   form: the exercise's form value this frame (worst one per rep is kept), or null
    */
   _observe({ point, shoulder, hip, asym = null, form = null }) {
-    const use3d = point && shoulder && hip && point.length >= 6 && shoulder.length >= 6 && hip.length >= 6;
-    const coords = (q) => (use3d ? [q[3], q[4], q[5]] : [q[0], q[1], 0]);
+    // Movement (distance, speed) uses the PICTURE coordinates. MediaPipe's 3D "world"
+    // coordinates are centred on the hips, so the hips never move in them and the
+    // speed read ~0 m/s. Joint angles still use 3D (calculateAngle).
+    const coords = (q) => [q[0], q[1], 0];
     if (point && shoulder && hip) {
       const [a, b] = [coords(shoulder), coords(hip)];
       const len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
