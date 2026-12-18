@@ -1114,6 +1114,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 .manage-ex-btn {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
