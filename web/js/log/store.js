@@ -96,7 +96,7 @@ function normalizeCam(cam) {
 }
 
 /** Which log exercise a camera exercise is. */
-export const CAMERA_TO_LOG = { Squat: "squat", "Push-up": "pushup", "Bench press": "bench", "Chest press": "chest-press" };
+export const CAMERA_TO_LOG = { Squat: "squat", "Hack squat": "hack-squat", "Push-up": "pushup", "Bench press": "bench", "Chest press": "chest-press" };
 
 /**
  * Add a finished camera set to the log: to today's running workout (one is started if

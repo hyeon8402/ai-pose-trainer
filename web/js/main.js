@@ -3,21 +3,21 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawLayers, drawSkeleton } from "./draw.js?v=20261218d";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218d";
-import { LandmarkFilter } from "./filter.js?v=20261218d";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218d";
-import { findExercise } from "./log/catalog.js?v=20261218d";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218d";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218d";
-import { PoseDetector } from "./pose.js?v=20261218d";
+import { drawLayers, drawSkeleton } from "./draw.js?v=20261218e";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218e";
+import { LandmarkFilter } from "./filter.js?v=20261218e";
+import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218e";
+import { findExercise } from "./log/catalog.js?v=20261218e";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218e";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218e";
+import { PoseDetector } from "./pose.js?v=20261218e";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
 
 // ---- 한글 표시 --------------------------------------------------------------------
 // exercises.js의 영어 메시지는 테스트와 맞추기 위해 그대로 두고, 화면에 보일 때만 바꿔요.
-const EXERCISE_KO = { Squat: "스쿼트", "Push-up": "팔굽혀펴기", "Bench press": "벤치프레스", "Chest press": "체스트 프레스" };
+const EXERCISE_KO = { Squat: "스쿼트", "Hack squat": "핵 스쿼트", "Push-up": "팔굽혀펴기", "Bench press": "벤치프레스", "Chest press": "체스트 프레스" };
 const FEEDBACK_KO = {
   "No person detected": "사람이 보이지 않아요",
   "Step back: show hips, knees and ankles": "뒤로 물러나서 엉덩이·무릎·발목이 보이게 해 주세요",
@@ -203,6 +203,7 @@ function setStatus(message) {
 // ---- 찍는 법 (종목마다) ----------------------------------------------------------
 const GUIDE = {
   Squat: ["폰을 허리 높이에 고정해요 (거치대·물병에 기대기)", "몸 옆에서, 또는 45° 비스듬히 찍어요", "머리부터 발끝까지 다 나오게 (바벨까지)", "한 세트 2~10회, 20초 안쪽이 좋아요"],
+  "Hack squat": ["폰을 머신 옆에 무릎~엉덩이 높이로 세워요", "몸 옆면이 보이게 (엉덩이·무릎·발목이 다 나오게)", "원판이 다리를 가리지 않는 쪽에서 찍어요", "한 세트 2~12회"],
   "Push-up": ["폰을 바닥에 세워서 2~3m 떨어뜨려요 (눕히지 말고 세워서)", "몸 옆면이 보이게 엎드려요", "머리부터 발끝까지 다 나오게", "한 세트 2~10회"],
   "Bench press": ["폰을 벤치 옆 1.5~2m, 벤치 높이에 세워요", "어깨·팔꿈치·손목·엉덩이가 옆에서 보이게", "바가 화면 밖으로 나가지 않게", "무거운 무게는 보조자와 함께"],
   "Chest press": ["폰을 머신 옆에 가슴 높이로 세워요", "어깨·팔꿈치·손목·엉덩이가 옆에서 보이게", "손잡이까지 화면에 들어오게", "한 세트 2~12회"],

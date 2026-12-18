@@ -696,6 +696,7 @@ export class SquatCounter extends Exercise {
   START_ANGLE = 145;
   DOWN_ANGLE = 110;
   MAX_TORSO_LEAN = 70; // degrees from vertical
+  TRACK_DEPTH = true; // hip below knee in the picture (a free squat)
 
   depthPart(a) {
     // hip height against the knee: 0 = parallel (full marks), 35 degrees above = none
@@ -763,7 +764,7 @@ export class SquatCounter extends Exercise {
     this._checkStand(lm, sides, angle);
     this._trackReps(angle);
     // How low the hips went: knee -> hip height angle (0 = parallel), both legs when visible
-    this._trackDepth(this._bothSides(lm, sides, ([, h, k]) => elevation(k, h, this.up)));
+    if (this.TRACK_DEPTH) this._trackDepth(this._bothSides(lm, sides, ([, h, k]) => elevation(k, h, this.up)));
 
     // Torso lean from vertical (uses the phone's tilt sensor when there is one)
     const lean = tp ? torsoNow ?? 0 : 0;
@@ -985,8 +986,36 @@ export class ChestPressCounter extends PressCounter {
 }
 
 /** Exercises available in the UI, in display order. */
+/**
+ * Hack squat (machine): seen from the side, the back rests on an inclined pad and the
+ * knees usually stay a little bent at the top. Same counting as the squat with:
+ * - lower knee angles: many people stop at 105-125° at the top (soft knees), and the
+ *   bottom is around 60°; the top is learned from each person's own reps
+ * - depth = how far the knees bend (the sled is tilted, so "hip below knee" means nothing)
+ * - no torso score: the pad holds the back (its angle is the machine's, not a fault)
+ * First version (2026-12-18), tuned on one side-view video (e2e/hack_heavy...).
+ */
+export class HackSquatCounter extends SquatCounter {
+  label = "Hack squat";
+  UP_ANGLE = 100; // back up (or higher: the learned top decides, see thresholds)
+  START_ANGLE = 92;
+  DOWN_ANGLE = 70;
+  MAX_TORSO_LEAN = 999; // the pad sets the back angle
+  TRACK_DEPTH = false;
+
+  depthPart(a) {
+    // knee angle at the bottom: 70° or less = full marks, 100° = none
+    return { value: a.minAngle, score: linScore(a.minAngle, 70, 100) };
+  }
+
+  formPart() {
+    return { value: null, score: null };
+  }
+}
+
 export const EXERCISES = {
   Squat: SquatCounter,
+  "Hack squat": HackSquatCounter,
   "Push-up": PushUpCounter,
   "Bench press": BenchPressCounter,
   "Chest press": ChestPressCounter,

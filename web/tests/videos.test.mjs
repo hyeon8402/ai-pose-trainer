@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import { LandmarkFilter } from "../js/filter.js";
-import { SquatCounter } from "../js/exercises.js";
+import { HackSquatCounter, SquatCounter } from "../js/exercises.js";
 
 const dir = new URL("../../e2e/", import.meta.url);
 function load(name, model = "lite") {
@@ -66,3 +66,33 @@ for (const model of ["lite", "full", "heavy"]) {
     });
   }
 }
+
+test("42060 hack squat (side view, machine, soft knees at the top): 6 reps", () => {
+  // heavy model on the video part of an Instagram screen recording (cropped to 1080x620)
+  const frames = load("42060hack", "heavy");
+  for (const pick of [false, true]) {
+    const f = new LandmarkFilter({ pick, estimate: pick });
+    const c = new HackSquatCounter();
+    c.setUp(null);
+    const dur = frames.at(-1).t;
+    let j = 0;
+    for (let i = 0; i <= Math.floor(dur * 30); i++) {
+      const t = i / 30;
+      while (j + 1 < frames.length && Math.abs(frames[j + 1].t - t) <= Math.abs(frames[j].t - t)) j++;
+      const fr = frames[j];
+      const raw = fr.l ? fr.l.map(([x, y, z, v], k) => [x * 1080, y * 620, v, ...fr.w[k]]) : null;
+      c.update(f.apply(raw, 100 + t), 100 + t);
+    }
+    c.finish(100 + dur);
+    assert.equal(c.count, 6);
+    assert.ok(c.attempts.every((a) => a.full && !a.check));
+    // the plain squat rules never see a "standing" top here (knees stay around 110°)
+    assert.ok(c.attempts.every((a) => a.minAngle < 65));
+  }
+});
+
+test("the plain squat counter does not count these hack squats (needs its own rules)", () => {
+  const frames = load("42060hack", "heavy");
+  const c = replay(frames, { pick: false, W: 1080, H: 620 });
+  assert.equal(c.count, 0);
+});
