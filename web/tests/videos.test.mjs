@@ -67,9 +67,10 @@ for (const model of ["lite", "full", "heavy"]) {
   }
 }
 
-test("42060 hack squat (side view, machine, soft knees at the top): 6 reps", () => {
-  // heavy model on the video part of an Instagram screen recording (cropped to 1080x620)
-  const frames = load("42060hack", "heavy");
+for (const model of ["heavy", "full"]) test(`42060 hack squat (side view, machine, soft knees at the top), ${model}: 6 reps`, () => {
+  // the video part of an Instagram screen recording (cropped to 1080x620). The two models
+  // see very different knee angles here (heavy bottom ~58°, full ~72°): both must count 6
+  const frames = load("42060hack", model);
   for (const pick of [false, true]) {
     const f = new LandmarkFilter({ pick, estimate: pick });
     const c = new HackSquatCounter();
@@ -87,7 +88,7 @@ test("42060 hack squat (side view, machine, soft knees at the top): 6 reps", () 
     assert.equal(c.count, 6);
     assert.ok(c.attempts.every((a) => a.full && !a.check));
     // the plain squat rules never see a "standing" top here (knees stay around 110°)
-    assert.ok(c.attempts.every((a) => a.minAngle < 65));
+    assert.ok(c.attempts.every((a) => a.minAngle < 80));
   }
 });
 

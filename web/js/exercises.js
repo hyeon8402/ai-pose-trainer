@@ -997,15 +997,26 @@ export class ChestPressCounter extends PressCounter {
  */
 export class HackSquatCounter extends SquatCounter {
   label = "Hack squat";
-  UP_ANGLE = 100; // back up (or higher: the learned top decides, see thresholds)
-  START_ANGLE = 92;
-  DOWN_ANGLE = 70;
+  UP_ANGLE = 100; // finished: knees open past this
+  START_ANGLE = 92; // a rep starts below this
+  DOWN_ANGLE = 80; // deep enough: below this
   MAX_TORSO_LEAN = 999; // the pad sets the back angle
   TRACK_DEPTH = false;
 
+  /**
+   * Fixed lines, not learned from the top like the squat: people stop at very different
+   * tops on this machine (soft knees), and the knee angles differ a lot between pose
+   * models on the same video (heavy: bottom ~58°, top ~112°; full: bottom ~72°, top
+   * ~140°). A top learned while standing before the set (~130-150°) then blocked every
+   * later rep. 100 / 92 / 80 count both models' reps on the test video.
+   */
+  thresholds() {
+    return { up: this.UP_ANGLE, start: this.START_ANGLE };
+  }
+
   depthPart(a) {
-    // knee angle at the bottom: 70° or less = full marks, 100° = none
-    return { value: a.minAngle, score: linScore(a.minAngle, 70, 100) };
+    // knee angle at the bottom: 75° or less = full marks, 100° = none (model-dependent: see thresholds)
+    return { value: a.minAngle, score: linScore(a.minAngle, 75, 100) };
   }
 
   formPart() {
