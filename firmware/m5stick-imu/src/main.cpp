@@ -16,6 +16,8 @@
 //                                         and writes it to the free app slot from loop()
 //   sensor → 0x02 u32 written            after each window is written (the app waits for it)
 //   sensor → 0xE2 u32 expected           a chunk arrived at the wrong offset: resend from there
+//   app → 'Q'                            where are you? (no answer for a while: the window's last
+//                                         chunk may be lost) → 0xE2 u32 received, or the 0x02 soon
 //   app → 'E'                            end: size and CRC-32 checked, slot switched, 0x03, reboot
 //   app → 'A'                            abort (also on disconnect); the old program stays
 //   sensor → 0xE1 / 0xE3 / 0xE4 code     cannot start / check failed / write failed
@@ -148,6 +150,9 @@ class OtaCallbacks : public NimBLECharacteristicCallbacks {
         if (otaLen == OTA_WINDOW || otaRecv == otaSize) otaFlush = true;
         break;
       }
+      case 'Q':
+        if (otaActive && !otaFlush) otaNotify(0xE2, otaRecv);
+        break;
       case 'E':
         if (otaActive) otaFinish = true;
         break;
