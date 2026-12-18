@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <title>센서 설정 · AI PT</title>
+  <style>
+    :root { --bg: #0b0d12; --card: #131720; --card2: #1b202c; --line: rgba(255,255,255,.07); --text: #f3f5f9; --muted: #8b95a5; --acc: #ff5a3c; --acc2: #d9381e; --acct: #ff7b63; --good: #34d399; --warn: #fbbf24; --bad: #f87171; }
+    * { box-sizing: border-box; }
+    html { background: #0b0d12; }
+    body { margin: 0; background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) fixed; color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Noto Sans KR", sans-serif; }
+    header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(11,13,18,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    header h1 { flex: 1; margin: 0; font-size: 1.2rem; }
+    main { display: grid; gap: 12px; padding: 4px 16px 40px; max-width: 520px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px; display: grid; gap: 10px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .grow { flex: 1; min-width: 0; }
+    .btn { border: 1px solid var(--line); background: var(--card2); color: var(--text); border-radius: 14px; padding: 11px 14px; font: inherit; font-weight: 700; text-decoration: none; text-align: center; cursor: pointer; }
+    .btn.primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); border: 0; color: #fff; box-shadow: 0 6px 18px rgba(255,90,60,.3); }
+    .btn.small { padding: 7px 11px; font-size: .85rem; border-radius: 11px; }
+    .btn:disabled { opacity: .45; }
+    .icon { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 800; background: var(--card2); color: var(--muted); border: 1px solid var(--line); }
+    .pill.on { background: rgba(52,211,153,.14); color: var(--good); border-color: rgba(52,211,153,.35); }
+    .muted { color: var(--muted); }
+    small { font-size: .8rem; }
+    .eyebrow { font-size: .7rem; font-weight: 800; letter-spacing: .08em; color: var(--acct); }
+    select, input { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .seg button { border: 1px solid var(--line); background: var(--card2); color: var(--muted); border-radius: 12px; padding: 9px; font: inherit; font-weight: 700; }
+    .seg button.on { background: rgba(255,90,60,.16); color: var(--acct); border-color: rgba(255,90,60,.45); }
+    .big { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 8px; text-align: center; }
+    .big div { background: var(--card2); border-radius: 14px; padding: 10px 4px; display: grid; gap: 2px; }
+    .big b { font-size: 1.6rem; line-height: 1.1; }
+    .big b small { font-size: .8rem; color: var(--muted); margin-left: 2px; }
+    .big span { font-size: .72rem; color: var(--muted); }
+    .big .reps b { font-size: 2.6rem; color: var(--acct); }
+    canvas { width: 100%; height: 150px; background: #0e1118; border-radius: 14px; border: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    th { color: var(--muted); font-weight: 600; font-size: .75rem; text-align: center; padding: 4px; }
+    td { text-align: center; padding: 6px 4px; border-top: 1px solid var(--line); }
+    .note { margin: 0; font-size: .8rem; color: var(--muted); }
+    .warn { color: var(--warn); }
+    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
+    ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
+    [hidden] { display: none !important; }
+    .cal-faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }
+    .cal-faces div { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 8px 2px; text-align: center; font-size: .72rem; font-weight: 800; color: var(--muted); position: relative; overflow: hidden; }
+    .cal-faces div i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acct); }
+    .cal-faces div.now { border-color: var(--acct); color: var(--text); }
+    .cal-faces div.ok { background: rgba(52,211,153,.16); border-color: rgba(52,211,153,.45); color: var(--good); }
+
+    .cal-stage { display: grid; justify-items: center; gap: 6px; padding: 6px 0 2px; }
+    .cal-stage svg { width: 210px; height: 120px; }
+    .cal-step { font-weight: 800; font-size: 1.05rem; }
+    .cal-bar { width: 100%; height: 6px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+    .cal-bar i { display: block; height: 100%; width: 0; background: var(--good); transition: width .15s; }
+    .cal-list { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+    .cal-list span { border: 1px solid var(--line); border-radius: 9px; padding: 5px 0; text-align: center; font-size: .72rem; font-weight: 800; color: var(--muted); background: var(--card2); }
+    .cal-list span.ok { color: var(--good); border-color: rgba(52,211,153,.45); background: rgba(52,211,153,.12); }
+    .cal-list span.now { color: var(--text); border-color: var(--acct); }
+    .warn { color: var(--warn, #fbbf24); font-weight: 700; font-size: .85rem; min-height: 1.2em; text-align: center; }
+    .ota-bar { height: 10px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+    .ota-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .9rem; }
+    .kv span:nth-child(odd) { color: var(--muted); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="btn icon" href="index.html" aria-label="운동 기록으로">‹</a>
+    <h1>센서 설정</h1>
+    <span class="pill" id="conn-pill">연결 안 됨</span>
+  </header>
+  <main>
+    <section class="card">
+      <div class="row"><b class="grow">연결</b></div>
+      <div id="dev-line" class="note">센서를 켜고(옆 전원 버튼) 연결을 눌러 주세요.</div>
+      <div class="kv" id="dev-info" hidden>
+        <span>배터리</span><b id="i-batt">-</b>
+        <span>센서 프로그램</span><b id="i-fw">-</b>
+      </div>
+      <div class="row">
+        <button class="btn primary grow" type="button" id="btn-connect">연결</button>
+        <button class="btn small" type="button" id="btn-beep" hidden>삐 소리 (찾기)</button>
+      </div>
+    </section>
+
+    <section class="card" id="cal-card">
+      <div class="row"><b class="grow">캘리브레이션</b><span class="pill" id="cal-state">안 함</span></div>
+      <p class="note" id="cal-note">센서마다 조금씩 다른 오차를 한 번 재서 이 폰에 저장해요. <b>센서마다 처음 한 번만</b> 하면 되고, 30초쯤 걸려요. 책상처럼 평평한 곳에서 해 주세요.</p>
+      <div id="cal-run" hidden>
+        <div class="cal-stage">
+          <div class="cal-step" id="cal-step">1/6</div>
+          <div id="cal-pic"></div>
+          <div class="note" id="cal-say"></div>
+          <div class="cal-bar"><i id="cal-hold"></i></div>
+          <div class="warn" id="cal-warn"></div>
+        </div>
+        <div class="cal-list" id="cal-list"></div>
+      </div>
+      <div class="row">
+        <button class="btn grow" type="button" id="btn-cal" disabled>캘리브레이션 시작</button>
+        <button class="btn small" type="button" id="btn-cal-clear" hidden>지우기</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row"><b class="grow">평소 착용 위치</b></div>
+      <div class="seg" id="mode-seg">
+        <button type="button" data-mode="wrist">손목·바벨 (속도)</button>
+        <button type="button" data-mode="thigh">허벅지 (스쿼트 깊이)</button>
+      </div>
+      <p class="note">측정 화면이 이걸로 열려요. 측정 화면에서 바로 바꿀 수도 있어요.</p>
+    </section>
+
+    <section class="card">
+      <div class="row"><b class="grow">센서 프로그램</b><span class="pill" id="fw-pill">-</span></div>
+      <p class="note" id="fw-note">연결하면 센서의 프로그램 버전을 확인해요.</p>
+      <div id="ota-run" hidden>
+        <div class="ota-bar"><i id="ota-fill"></i></div>
+        <p class="note" id="ota-say">준비 중...</p>
+      </div>
+      <button class="btn primary" type="button" id="btn-ota" hidden>무선 업데이트</button>
+      <p class="note">처음 설치나 무선 업데이트가 안 되는 센서는 PC 크롬에서 → <a href="sensor/install.html" style="color:var(--acct)">센서 설치 페이지</a> (USB 케이블)</p>
+    </section>
+
+    <a class="btn" href="sensor.html">측정 화면으로 →</a>
+  </main>
+  <div id="toast" hidden></div>
+  <script type="module" src="js/sensor-setup.js?v=20261219b"></script>
+</body>
+</html>
