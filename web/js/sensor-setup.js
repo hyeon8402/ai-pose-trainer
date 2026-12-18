@@ -1,8 +1,9 @@
 // Sensor settings page (sensor-setup.html): connect, six-face calibration one face at a
 // time, the usual place the sensor is worn, and the Bluetooth firmware update.
-import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js?v=20261219b";
+import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js?v=20261219c";
 import { FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js?v=20261219b";
 import { OTA_UUID, sendFirmware } from "./ota.js?v=20261219b";
+import { RESET_REASON, SensorLink, durationText, loadLog } from "./sensor-link.js?v=20261219c";
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = "ai-pose-trainer.sensorMode";
@@ -32,6 +33,8 @@ const STEPS = [
 const pic = (i) => `<svg viewBox="0 0 210 120" aria-hidden="true">${table}${STEPS[i].svg}</svg>`;
 
 // ---- Bluetooth -----------------------------------------------------------------------------
+// why it dropped + connect back when the page is shown again (web/js/sensor-link.js)
+st.link = new SensorLink({ page: "설정", reconnect: () => openGatt(), onChange: renderLog });
 const connected = () => Boolean(st.device?.gatt?.connected);
 const calId = () => st.device?.id || st.device?.name || "sensor";
 
@@ -63,11 +66,13 @@ async function openGatt() {
   data.addEventListener("characteristicvaluechanged", (e) => onData(e.target.value));
   await data.startNotifications();
   st.cal = loadCal(calId());
+  st.link.connected(st.device, st.status);
   render();
 }
 
 function onDisconnected() {
   st.calib = null;
+  st.link.keepScreenOn(false);
   if (st.updating === "done") {
     // the sensor restarts into the new program: connect again by itself
     toast("센서가 새 프로그램으로 다시 켜지는 중... 잠시 후 다시 연결해요", 4000);
@@ -84,7 +89,15 @@ function onDisconnected() {
       }
     };
     setTimeout(again, 3000);
-  } else if (!st.wantDisconnect && !st.updating) toast("센서 연결이 끊겼어요");
+  } else {
+    const why = st.link.disconnected();
+    if (why.kind === "hidden") toast("앱을 벗어나서 연결이 끊겼어요. 돌아오면 다시 연결해요", 3500);
+    else if (why.kind !== "user") toast("센서 연결이 끊겼어요. 다시 연결하는 중...", 3000);
+    if (st.updating === true) {
+      st.updating = false;
+      toast("업데이트 중에 연결이 끊겼어요. 예전 프로그램 그대로예요. 화면을 켠 채로 다시 해 주세요", 6000);
+    }
+  }
   st.wantDisconnect = false;
   render();
 }
@@ -92,6 +105,7 @@ function onDisconnected() {
 function onStatus(view) {
   if (!view || view.byteLength < 1) return;
   st.status = parseStatus(view);
+  st.link.status(st.status);
   render();
 }
 
@@ -117,14 +131,17 @@ const fmtCal = (c) => `가속도 오차 ${c.offset.map((x) => Math.round(x * 100
 function startCal() {
   if (st.calib) {
     st.calib = null;
+    st.link.keepScreenOn(false);
     return render();
   }
   st.calib = new FaceCalibrator();
   st.step = 0;
+  st.link.keepScreenOn(true); // a hidden page loses the sensor
   render();
 }
 
 function finishCal() {
+  st.link.keepScreenOn(false);
   try {
     const cal = st.calib.result();
     st.calib = null;
@@ -177,6 +194,7 @@ async function update() {
   if (!confirm("센서 프로그램을 무선으로 업데이트할까요? 1분쯤 걸려요. 도중에 끊겨도 예전 프로그램은 그대로 남아요.")) return;
   st.updating = true;
   st.calib = null;
+  st.link.keepScreenOn(true); // leaving the app would drop the link mid-update
   render();
   const say = (t) => ($("ota-say").textContent = t);
   try {
@@ -208,6 +226,7 @@ async function update() {
     toast(error.message || String(error), 6000);
     say(error.message || String(error));
   }
+  st.link.keepScreenOn(false);
   render();
 }
 
@@ -224,6 +243,8 @@ function render() {
     $("dev-line").innerHTML = `<b>${st.device.name || "AI PT Sensor"}</b>`;
     $("i-batt").textContent = st.status ? `${st.status.battery}%${st.status.charging ? " (충전 중)" : ""}` : "-";
     $("i-fw").textContent = st.status ? `버전 ${st.status.fw}` : "-";
+    const s = st.status;
+    $("i-up").textContent = s?.uptime != null ? `켜진 지 ${durationText(s.uptime * 1000)} (${RESET_REASON[s.resetReason] ?? `코드 ${s.resetReason}`}) · 그동안 끊김 ${s.drops}번` : "센서 프로그램 3부터 보여요";
   } else if (!st.device) $("dev-line").textContent = "센서를 켜고(옆 전원 버튼) 연결을 눌러 주세요.";
   else $("dev-line").innerHTML = `<b>${st.device.name || "AI PT Sensor"}</b> <span class="muted">연결 안 됨</span>`;
 
@@ -275,6 +296,7 @@ function render() {
 $("btn-connect").addEventListener("click", () => {
   if (connected()) {
     st.wantDisconnect = true;
+    st.link.want();
     st.device.gatt.disconnect();
   } else connect();
 });
@@ -297,5 +319,20 @@ $("mode-seg").addEventListener("click", (e) => {
 });
 $("btn-ota").addEventListener("click", update);
 
+// ---- connection record ---------------------------------------------------------------------
+const WHY_ICON = { user: "⏏", hidden: "📱", restart: "🔋", link: "📶", unknown: "?", pending: "…" };
+function renderLog() {
+  const log = loadLog().slice(-8).reverse();
+  $("log-card").hidden = !log.length;
+  $("log-list").innerHTML = log
+    .map((e) => {
+      const t = new Date(e.at);
+      const hh = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+      return `<li><b>${WHY_ICON[e.why] ?? "?"} ${e.text}</b><span>${hh} · ${e.page} 화면 · ${e.lasted != null ? `${durationText(e.lasted)} 연결돼 있었음` : ""}${e.battery != null ? ` · 배터리 ${e.battery}%` : ""}</span></li>`;
+    })
+    .join("");
+}
+
 render();
+renderLog();
 loadLatest();

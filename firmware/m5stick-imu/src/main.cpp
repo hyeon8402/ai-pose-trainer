@@ -6,7 +6,8 @@
 //
 // BLE service 6e5a1000-3c2b-4c7a-9f1e-a1b2c3d4e5f6
 //   ...1001 data    notify  packets of IMU samples (format below)
-//   ...1002 status  read/notify  [battery %, charging 0/1, firmware version]
+//   ...1002 status  read/notify  [battery %, charging 0/1, firmware version, reset reason,
+//                                 u32 seconds since power-on, u16 disconnects since power-on]
 //   ...1003 control write   'Z' = beep (find the sensor), 'O' = power off
 //   ...1004 update  write/notify  over-the-air update (protocol below)
 //
@@ -36,7 +37,7 @@
 #include <rom/crc.h>
 
 static const char *DEVICE_NAME = "AI PT Sensor";
-static const uint8_t FW_VERSION = 2;  // 2: Bluetooth update
+static const uint8_t FW_VERSION = 3;  // 2: Bluetooth update, 3: why it restarted / uptime for diagnosis
 static const char *SVC_UUID = "6e5a1000-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
 static const char *DATA_UUID = "6e5a1001-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
 static const char *STATUS_UUID = "6e5a1002-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
@@ -63,6 +64,8 @@ static uint32_t nextSample = 0;
 static uint32_t lastActive = 0;
 static uint32_t sent = 0;
 static bool screenOn = true;
+static uint8_t bootReason = 0;            // esp_reset_reason() of this power-on
+static volatile uint16_t disconnects = 0;  // since power-on
 
 // ---- over-the-air update state (BLE callbacks fill the window, loop() writes flash) ----
 static const uint32_t OTA_WINDOW = 4096;
@@ -92,6 +95,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   }
   void onDisconnect(NimBLEServer *s) override {
     connected = false;
+    disconnects++;
     if (otaActive) otaAbort = true;
     peerMtu = 23;
     NimBLEDevice::startAdvertising();
@@ -228,12 +232,15 @@ static void otaLoop() {
 }
 
 static void sendStatus() {
-  uint8_t s[3];
+  uint8_t s[10];
   int level = M5.Power.getBatteryLevel();
   s[0] = level < 0 ? 0 : (level > 100 ? 100 : level);
   s[1] = M5.Power.isCharging() == m5::Power_Class::is_charging ? 1 : 0;
   s[2] = FW_VERSION;
-  statusChr->setValue(s, 3);
+  s[3] = bootReason;
+  put32(s + 4, millis() / 1000);
+  put16(s + 8, disconnects);
+  statusChr->setValue(s, 10);
   if (connected) statusChr->notify();
 }
 
@@ -268,6 +275,10 @@ static void draw() {
   d.setCursor(8, 100);
   int level = M5.Power.getBatteryLevel();
   d.printf("Battery %d%%   A: screen  hold A: off", level);
+  // for diagnosis: why it last started, how long ago, how many times Bluetooth dropped
+  static const char *why[] = {"?", "power on", "?", "restart", "crash", "watchdog", "watchdog", "watchdog", "sleep", "low battery", "?"};
+  d.setCursor(8, 116);
+  d.printf("v%u  boot: %s  up %lum  drops %u", FW_VERSION, why[bootReason < 11 ? bootReason : 10], (unsigned long)(millis() / 60000), disconnects);
   d.endWrite();
 }
 
@@ -282,6 +293,7 @@ static void powerOff() {
 }
 
 void setup() {
+  bootReason = (uint8_t)esp_reset_reason();
   auto cfg = M5.config();
   cfg.internal_imu = true;
   M5.begin(cfg);

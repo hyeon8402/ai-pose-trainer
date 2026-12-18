@@ -43,8 +43,17 @@ export function parsePacket(view) {
 }
 
 /** [battery %, charging, firmware version] */
+/** Status from the sensor. From firmware 3 on also why it last started, uptime and drops. */
 export function parseStatus(view) {
-  return { battery: view.getUint8(0), charging: view.byteLength > 1 && view.getUint8(1) === 1, fw: view.byteLength > 2 ? view.getUint8(2) : 0 };
+  const n = view.byteLength;
+  return {
+    battery: view.getUint8(0),
+    charging: n > 1 && view.getUint8(1) === 1,
+    fw: n > 2 ? view.getUint8(2) : 0,
+    resetReason: n >= 10 ? view.getUint8(3) : null, // esp_reset_reason()
+    uptime: n >= 10 ? view.getUint32(4, true) : null, // s since the sensor was switched on
+    drops: n >= 10 ? view.getUint16(8, true) : null, // Bluetooth disconnects since then
+  };
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

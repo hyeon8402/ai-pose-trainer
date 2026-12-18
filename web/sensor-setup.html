@@ -45,6 +45,9 @@
     #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
     ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
     [hidden] { display: none !important; }
+    .log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .log li { display: grid; gap: 2px; font-size: .85rem; }
+    .log li span { color: var(--muted); font-size: .75rem; }
     .cal-faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }
     .cal-faces div { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 8px 2px; text-align: center; font-size: .72rem; font-weight: 800; color: var(--muted); position: relative; overflow: hidden; }
     .cal-faces div i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acct); }
@@ -81,6 +84,7 @@
       <div class="kv" id="dev-info" hidden>
         <span>배터리</span><b id="i-batt">-</b>
         <span>센서 프로그램</span><b id="i-fw">-</b>
+        <span>상태</span><b id="i-up">-</b>
       </div>
       <div class="row">
         <button class="btn primary grow" type="button" id="btn-connect">연결</button>
@@ -127,9 +131,15 @@
       <p class="note">처음 설치나 무선 업데이트가 안 되는 센서는 PC 크롬에서 → <a href="sensor/install.html" style="color:var(--acct)">센서 설치 페이지</a> (USB 케이블)</p>
     </section>
 
+    <section class="card" id="log-card" hidden>
+      <div class="row"><b class="grow">연결 기록</b><span class="muted" style="font-size:.75rem">최근 8번</span></div>
+      <ul class="log" id="log-list"></ul>
+      <p class="note">📱 앱을 벗어나서 · 📶 블루투스 신호 · 🔋 센서가 꺼졌다 켜짐 · ⏏ 직접 끊음. 앱으로 돌아오면 저절로 다시 연결해요.</p>
+    </section>
+
     <a class="btn" href="sensor.html">측정 화면으로 →</a>
   </main>
   <div id="toast" hidden></div>
-  <script type="module" src="js/sensor-setup.js?v=20261219b"></script>
+  <script type="module" src="js/sensor-setup.js?v=20261219c"></script>
 </body>
 </html>

@@ -1,9 +1,10 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219b";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219c";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219b";
+import { SensorLink } from "./sensor-link.js?v=20261219c";
 import { exerciseList, findExercise } from "./log/catalog.js";
 import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 
@@ -129,35 +130,31 @@ async function openGatt() {
   st.cal = loadCal(calId());
   st.corr = new Corrector(st.cal);
   newSet(false);
+  link.connected(st.device, st.battery);
+  link.keepScreenOn(true); // while measuring, a hidden page would lose the sensor
   renderConn();
   renderCal();
   toast("센서가 연결됐어요. 자세를 잡으면 저절로 준비돼요");
 }
 
+// why it dropped + connect back when the page is shown again (web/js/sensor-link.js); the
+// record is shown on the sensor settings page
+const link = new SensorLink({ page: "측정", reconnect: () => openGatt() });
+
 function onDisconnected() {
   renderConn();
-  if (st.wantDisconnect) {
-    st.wantDisconnect = false;
-    return;
-  }
-  toast("센서 연결이 끊겼어요. 다시 연결하는 중...", 3000);
-  // try to come back a few times (out of range for a moment, etc.)
-  let tries = 0;
-  const again = async () => {
-    if (!st.device || st.device.gatt.connected || tries++ > 4) return;
-    try {
-      await openGatt();
-    } catch (_error) {
-      setTimeout(again, 1500);
-    }
-  };
-  setTimeout(again, 800);
+  link.keepScreenOn(false);
+  const why = link.disconnected();
+  st.wantDisconnect = false;
+  if (why.kind === "user") return;
+  toast(why.kind === "hidden" ? "앱을 벗어나서 연결이 끊겼어요. 돌아오면 다시 연결해요" : "센서 연결이 끊겼어요. 다시 연결하는 중...", 3500);
 }
 
 function onStatus(view) {
   if (!view || view.byteLength < 1) return;
   const s = parseStatus(view);
   st.battery = s;
+  link.status(s);
   renderConn();
 }
 
@@ -386,12 +383,14 @@ $("no-bt").hidden = Boolean(navigator.bluetooth);
 $("btn-connect").addEventListener("click", connect);
 $("btn-disconnect").addEventListener("click", () => {
   st.wantDisconnect = true;
+  link.want();
   st.device?.gatt?.disconnect();
 });
 $("btn-beep").addEventListener("click", () => sendCtrl("Z"));
 $("btn-off").addEventListener("click", async () => {
   if (!confirm("센서 전원을 끌까요?")) return;
   st.wantDisconnect = true;
+  link.want();
   await sendCtrl("O");
 });
 $("btn-reset").addEventListener("click", () => newSet(true));
