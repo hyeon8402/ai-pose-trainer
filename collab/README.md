@@ -22,20 +22,20 @@
 - 테스트 데이터: `e2e/` 의 관절 데이터는 폰 앱과 같은 MediaPipe 모델(lite·full·heavy)로 뽑은 것. `node --test web/tests/*.test.mjs`
 
 ## 지금 진행 중
-- [핵 스쿼트 인식](hack-squat/README.md) — 1차 구현 → GPT 검토(4번) → 반영 완료, 다음 검토 주제는 [반영보고](reviews/2026-12-18_4_Claude_반영보고.md) 끝부분
+- [핵 스쿼트 인식](hack-squat/README.md) — 영상 3개 검증 → GPT 검토(4·5번) → 반영 완료. 다음은 새 촬영 자료 필요: [5번 반영보고](reviews/2026-12-18_5_Claude_반영보고.md) 4절
 
 ## 테스트 영상·데이터 목록
 
-영상은 확인용으로 540 폭·30fps로 줄인 것. 관절 데이터(`e2e/<번호>_<모델>_landmarks.json.gz`)는 원본 해상도 기준이고 자동 테스트(`node --test web/tests/*.test.mjs`)가 이걸로 돌아감. 정답은 사용자·Claude가 눈으로 센 값.
+영상은 확인용으로 540 폭·30fps로 줄인 것. 관절 데이터 파일 이름은 바벨 스쿼트 `e2e/41946_heavy_landmarks.json.gz`, 핵 스쿼트는 `hack`이 붙어 `e2e/42066hack_heavy_landmarks.json.gz`. 재생할 때 폭·높이는 축소 영상이 아니라 원본 기준(41946·41948·41949 540×1170, 41951 540×810, 42060 1080×620, 42066 890×1268, 42070 812×946). 정답(사람이 본 값)은 `web/tests/videos.test.mjs`의 `TRUTH`에 모델별 현재 출력과 따로 적혀 있음. 관절 데이터(`e2e/<번호>_<모델>_landmarks.json.gz`)는 원본 해상도 기준이고 자동 테스트(`node --test web/tests/*.test.mjs`)가 이걸로 돌아감. 정답은 사용자·Claude가 눈으로 센 값.
 
 | 번호 | 운동 | 영상 | 촬영 | 정답 | 관절 데이터 |
 |---|---|---|---|---|---|
-| 41946 | 바벨 스쿼트 | `test-videos/squat_41946.mp4` | AI 생성 | 3회 | lite·full·heavy |
-| 41948 | 바벨 스쿼트 | `test-videos/squat_41948.mp4` | AI 생성, 1회 실패 | 1회+확인 필요 | lite·full·heavy |
-| 41949 | 바벨 스쿼트 | `test-videos/squat_41949.mp4` | AI 생성, 끝에서 올라오는 중 끊김 | 4회+절반 | lite·full·heavy |
-| 41951 | 바벨 스쿼트 | `test-videos/squat_41951.mp4` | AI 생성 | 2회 | lite·full·heavy |
+| 41946 | 바벨 스쿼트 | `test-videos/squat_41946.mp4` | 인스타 녹화(실제 사람, 편집·뒤쪽) | 3회 | lite·full·heavy |
+| 41948 | 바벨 스쿼트 | `test-videos/squat_41948.mp4` | 인스타 녹화(실제 사람), 2회째 실패 후 장면 전환 | 1회+확인 필요 | lite·full·heavy |
+| 41949 | 바벨 스쿼트 | `test-videos/squat_41949.mp4` | 인스타 녹화(실제 사람), 5회째 올라오다 18.2초에 끊김 | 4회 + 미완료 1 | lite·full·heavy |
+| 41951 | 바벨 스쿼트 | `test-videos/squat_41951.mp4` | AI 생성(Grok) | 2회 | lite·full·heavy |
 | 42060 | 핵 스쿼트 | `hack-squat/hack_side_cropped_1080x620.mp4` | 실제, 옆 | 6회 | full·heavy |
-| 42066 | 핵 스쿼트 | `hack-squat/hack2_front_diagonal_42066.mp4` | 실제(인스타), 앞쪽 대각선 | 8회 | full·heavy |
+| 42066 | 핵 스쿼트 | `hack-squat/hack2_front_diagonal_42066.mp4` | 실제(인스타), 앞쪽 대각선 | 8회 + 끝에 내려가다 끊김 | full·heavy |
 | 42070 | 핵 스쿼트 | `hack-squat/hack3_diagonal_42070.mp4` | 실제, 앞 옆 대각선·깊게 | 7회 | full·heavy |
 
 ## 지난 검토 (collab/reviews)
@@ -45,3 +45,4 @@
 | 2026-12-18 | [2. 체형 보정 제안](reviews/2026-12-18_2_GPT_체형보정제안.md) | "체형 보정 실험" |
 | 2026-12-18 | [3. 41948 실패 반복 검토](reviews/2026-12-18_3_GPT_41948검토.md) | "외부 검토 2차", "폰과 같은 모델(full·heavy)로 다시 검증" |
 | 2026-12-18 | [4. 핵 스쿼트 검토](reviews/2026-12-18_4_GPT_핵스쿼트검토.md) | [반영보고](reviews/2026-12-18_4_Claude_반영보고.md), "핵 스쿼트 2차" |
+| 2026-12-18 | [5. 핵 스쿼트 2·3차와 테스트 데이터 검토](reviews/2026-12-18_5_GPT_핵스쿼트2차3차검토.md) | [반영보고](reviews/2026-12-18_5_Claude_반영보고.md), "GPT 5번 검토 반영" |

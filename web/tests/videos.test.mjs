@@ -1,10 +1,10 @@
 // Real videos as regression cases: landmarks precomputed in Python with the same MediaPipe
 // models the phone uses (full: live camera, heavy: video analysis) and with lite, saved as
 // e2e/<video>_<model>_landmarks.json[.gz], replayed at 30 fps like the app's video analysis.
-// What really happens in each video (checked by eye):
-//   41948: 1 good rep, then a failed rep (bar dumped) right before an edited cut
-//   41946: 3 reps (back view, edited), 41951: 2 reps (AI video, 540x810)
-//   41949: 5 reps, the video ends while the 5th rep is still coming up
+// What really happens in each video (checked by eye) is in TRUTH below, kept apart from what
+// each model is expected to give today (GPT review 5): a test can pin today's output while
+// still reporting how far it is from the truth (t.diagnostic, shown with --test-reporter=spec).
+//   41948, 41946, 41949: Instagram screen recordings (real lifters, edited); 41951: AI video
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,6 +17,21 @@ function load(name, model = "lite") {
   const plain = new URL(`${name}_${model}_landmarks.json`, dir);
   if (fs.existsSync(plain)) return JSON.parse(fs.readFileSync(plain, "utf8"));
   return JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`${name}_${model}_landmarks.json.gz`, dir))).toString("utf8"));
+}
+
+// done = reps finished, unfinished = a rep the video cuts off, check = reps set aside
+export const TRUTH = {
+  41946: { done: 3 },
+  41948: { done: 1, check: 1 }, // 2nd rep fails (bar dumped) right before a cut
+  41949: { done: 4, unfinished: 1 }, // ends at 18.2 s with the 5th rep almost, not quite, up
+  41951: { done: 2 },
+  "42060hack": { done: 6 },
+  "42066hack": { done: 8, unfinished: 1 }, // ends going down again: no 9th rep
+  "42070hack": { done: 7 },
+};
+function vsTruth(t, video, c) {
+  const diff = c.count - TRUTH[video].done;
+  t.diagnostic(`${video}: ${c.count} counted vs ${TRUTH[video].done} by eye (${diff > 0 ? "+" : ""}${diff})`);
 }
 
 function replay(frames, { pick, W = 540, H = 1170, fps = 30 }) {
@@ -52,10 +67,11 @@ for (const model of ["lite", "full", "heavy"]) {
       assert.equal(c.count, 3);
       assert.ok(c.attempts.every((a) => !a.check));
     });
-    test(`41949 (5 reps, video ends mid-rep), ${way}`, () => {
+    test(`41949 (4 reps + the 5th cut off coming up), ${way}`, (t) => {
       const c = replay(load("41949", model), { pick });
-      // lite misses reps; full sees the 5th rep reach the top just before the end; heavy
-      // sees it still coming up when the video stops (counted as not finished)
+      vsTruth(t, "41949", c);
+      // today's output, NOT the truth: lite merges 3.4-15.5 s into one rep and misses others
+      // (-2); full counts the cut-off 5th rep as done (+1); heavy matches (4 + not finished)
       const expected = { lite: 2, full: 5, heavy: 4 }[model];
       assert.equal(c.count, expected);
       assert.ok(c.attempts.every((a) => !a.check));
@@ -98,7 +114,7 @@ test("the plain squat counter does not count these hack squats (needs its own ru
   assert.equal(c.count, 0);
 });
 
-for (const model of ["heavy", "full"]) test(`42066 hack squat (another lifter, front-diagonal, full lockout), ${model}: 8 reps`, () => {
+for (const model of ["heavy", "full"]) test(`42066 hack squat (another lifter, front-diagonal, full lockout), ${model}: 8 reps`, (t) => {
   // Instagram screen recording 890x1268. 8 bottoms at about 1.6, 4.0, 6.2, 9.1, 12.1, 14.8,
   // 17.7, 20.7 s (knee angles and hip travel agree); the video ends going down again.
   const frames = load("42066hack", model);
@@ -116,6 +132,11 @@ for (const model of ["heavy", "full"]) test(`42066 hack squat (another lifter, f
   }
   c.finish(100 + dur);
   assert.equal(c.count, 8);
+  vsTruth(t, "42066hack", c);
+  // the last move down (22.2 s) is cut off: heavy sees it as a not-finished rep, full not at all
+  const half = c.attempts.filter((a) => !a.full);
+  assert.equal(half.length, { heavy: 1, full: 0 }[model]);
+  if (half.length) assert.ok(half[0].start - 100 > 22);
   const full = c.attempts.filter((a) => a.full);
   assert.ok(full.every((a) => !a.check));
   // left-right is not measured on this machine (the full model used to read 19-30° here)

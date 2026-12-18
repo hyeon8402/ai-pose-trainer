@@ -3,15 +3,15 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawLayers, drawSkeleton } from "./draw.js?v=20261218h";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218h";
-import { LandmarkFilter } from "./filter.js?v=20261218h";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218h";
-import { findExercise } from "./log/catalog.js?v=20261218h";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218h";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218h";
-import { PoseDetector } from "./pose.js?v=20261218h";
-import { betterHip, rail } from "./machine-motion.js?v=20261218h";
+import { drawLayers, drawSkeleton } from "./draw.js?v=20261218i";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218i";
+import { LandmarkFilter } from "./filter.js?v=20261218i";
+import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218i";
+import { findExercise } from "./log/catalog.js?v=20261218i";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218i";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218i";
+import { PoseDetector } from "./pose.js?v=20261218i";
+import { betterHip, rail, timingStatus } from "./machine-motion.js?v=20261218i";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -1295,22 +1295,40 @@ function measuredNote(full) {
 
 /**
  * Hack squat, video analysis only: an experimental second opinion from how far the hip
- * travels along the machine (machine-motion.js). It never changes the count; when it
- * disagrees with the knee-angle count the user is asked to check the video.
+ * travels along the machine (machine-motion.js), plus, per counted rep, whether the knee's
+ * lowest moment lines up with the hip's (GPT review 5: 42066 full rep 8 was 0.43 s off, so
+ * that rep's speed and depth come from the wrong moment). Display only: it never changes
+ * the count, the scores or the speeds.
  */
-function railHtml() {
+function railCheck() {
   const log = app.frameLog;
-  if (!log?.length) return "";
+  if (!app.file || app.exerciseName !== "Hack squat" || !log?.length) return null;
   const lms = log.map((fr) => fr[mainMode()]);
   const hip = betterHip(lms);
   const pts = log.map((fr, i) => [fr.t, lms[i]]).filter(([, lm]) => lm && lm[hip][2] >= 0.4).map(([t, lm]) => [t, lm[hip][0], lm[hip][1]]);
   const r = rail(pts);
+  const timing = new Map(app.counter.attempts.map((a) => [a, timingStatus(a, app.fileBase, r.reps)]));
+  return { hip, r, timing };
+}
+
+function railHtml() {
+  const k = railCheck();
+  if (!k) return "";
+  const { hip, r, timing } = k;
   const knee = app.counter.count;
   const n = r.reps.length;
+  const why = { short: "추적된 장면이 너무 짧아요", still: "골반이 거의 움직이지 않았어요", horizontal: "골반이 거의 수평으로만 움직여서 위아래를 구분할 수 없어요" }[r.status];
+  if (why) return `<h3>골반 이동으로 본 반복 (실험)</h3><p class="legend-line">분석 불가 — ${why}. 횟수·점수에는 영향 없어요.</p>`;
   const same = n === knee;
+  const full = app.counter.attempts.filter((a) => a.full && !a.check);
+  const off = full.map((a, i) => [i + 1, timing.get(a)]).filter(([, x]) => x.status === "review");
+  const unmatched = full.filter((a) => timing.get(a).status === "unmatched").length;
   return `<h3>골반 이동으로 본 반복 (실험)</h3>
     <p class="legend-line">${n}회 · 바닥 ${r.reps.map((x) => x.bottom.toFixed(1)).join(", ") || "-"}초 (${hip === 24 ? "오른쪽" : "왼쪽"} 골반이 기구를 따라 움직인 거리로 센 값)</p>
-    <p class="legend-line ${same ? "" : "r-borderline"}">${same ? "무릎 각도로 센 횟수와 같아요." : `무릎 각도로 센 ${knee}회와 달라요. 영상을 보면서 실제 횟수를 확인해 주세요.`} 이 값은 참고용이라 횟수·점수에 반영하지 않아요.</p>`;
+    ${r.gaps ? `<p class="legend-line">사람을 놓친 구간 ${r.gaps}곳은 건너뛰고 셌어요 (그 구간을 걸친 반복은 세지 않음).</p>` : ""}
+    <p class="legend-line ${same ? "" : "r-borderline"}">${same ? "무릎 각도로 센 횟수와 같아요." : `무릎 각도로 센 ${knee}회와 달라요. 영상을 보면서 실제 횟수를 확인해 주세요.`} 이 값은 참고용이라 횟수·점수에 반영하지 않아요.</p>
+    ${off.length ? `<p class="legend-line r-borderline">${off.map(([i, x]) => `${i}회째(${Math.abs(x.gap).toFixed(1)}초)`).join(", ")}: 무릎이 가장 접힌 순간과 골반이 가장 내려간 순간이 어긋나요. 이 회차의 속도·각도는 다른 순간을 잰 값일 수 있어요.</p>` : ""}
+    ${unmatched && same ? `<p class="legend-line">${unmatched}회는 골반 기준 바닥과 짝을 지을 수 없어 시각 비교를 못 했어요.</p>` : ""}`;
 }
 
 /** The same video, the same detections: the old way vs body-profile correction. */
@@ -1400,10 +1418,15 @@ function askPrompt(situation) {
   const s = c.summary();
   const ex = EXERCISE_KO[app.exerciseName] ?? app.exerciseName;
   const r = (v, d = 0) => (v == null ? "-" : String(Math.round(v * 10 ** d) / 10 ** d));
+  const timing = railCheck()?.timing;
+  const offNote = (a) => {
+    const x = timing?.get(a);
+    return x?.status === "review" ? ` (주의: 무릎이 가장 접힌 순간과 골반이 가장 내려간 순간이 ${Math.abs(x.gap).toFixed(1)}초 어긋나 이 회차의 속도·각도는 믿기 어려움)` : "";
+  };
   const lines = c.attempts.map((a, i) => a.check
     ? `${i + 1}회: 앱이 믿기 어려워 뺀 반복 (${a.check === "stand" ? "무릎 각도와 골반·발목 간격 불일치" : a.check === "cut" ? "영상 장면이 갑자기 바뀜" : "바닥에서 올라오는 데 6초 넘게 걸림, 실패했을 수 있음"})`
     : a.full
-    ? `${i + 1}회: 점수 ${a.score ?? "-"}, 가장 접힌 각도 ${r(a.minAngle)}°, 가동범위 ${r(a.range)}°${a.depth != null ? `, 앉은 깊이 ${r(a.depth)}°(0=패럴렐, 음수=더 깊음)` : ""}, 몸통 ${r(a.torso)}°, 몸통 흔들림 ${r(a.torsoSway)}°, 내려가는 시간 ${r(a.eccentric, 1)}초, 올라오는 속도 ${r(a.meanVelocity, 2)}m/s, 좌우 차이 ${r(a.asym)}°`
+    ? `${i + 1}회: 점수 ${a.score ?? "-"}, 가장 접힌 각도 ${r(a.minAngle)}°, 가동범위 ${r(a.range)}°${a.depth != null ? `, 앉은 깊이 ${r(a.depth)}°(0=패럴렐, 음수=더 깊음)` : ""}, 몸통 ${r(a.torso)}°, 몸통 흔들림 ${r(a.torsoSway)}°, 내려가는 시간 ${r(a.eccentric, 1)}초, 올라오는 속도 ${r(a.meanVelocity, 2)}m/s, 좌우 차이 ${r(a.asym)}°${offNote(a)}`
     : `${i + 1}회: 덜 내려가서 세지 않음 (가장 접힌 각도 ${r(a.minAngle)}°)`);
   const fixes = s.fixes.map((f) => fixText(f.key, f.value).join(": ")).join(" / ");
   return [
