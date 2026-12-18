@@ -14,8 +14,9 @@ android {
         applicationId "io.github.hyeon8402.aipt"
         minSdkVersion rootProject.ext.minSdkVersion
         // set by CI (GitHub run number) so every build installs over the last one
-        versionCode (System.getenv("APP_VERSION_CODE") ?: "1") as Integer
-        versionName "1.0." + (System.getenv("APP_VERSION_CODE") ?: "1")
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode = Integer.parseInt(System.getenv("APP_VERSION_CODE") ?: "1")
+        versionName = "1.0." + (System.getenv("APP_VERSION_CODE") ?: "1")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
