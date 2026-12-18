@@ -7,7 +7,7 @@ import { ImuProcessor, parsePacket, samplesCsv } from "../js/imu.js";
  * metres in `down` s, waits `pause` s, comes up in `ups[i]` s (getting slower), then
  * rests 1 s. Smooth (cosine) moves; accelerometer = gravity + motion + noise.
  */
-function fakeSet({ reps = 5, depth = 0.4, down = 1.5, pause = 0.3, up = 0.9, slowDown = 0.15, noise = 0.01, seed = 1, upAxis = [0.3, 0.2, 0.93], top = 1, bias = 0 } = {}) {
+function fakeSet({ reps = 5, depth = 0.4, down = 1.5, pause = 0.3, up = 0.9, slowDown = 0.15, noise = 0.01, seed = 1, upAxis = [0.3, 0.2, 0.93], top = 1, bias = 0, sign = 1 } = {}) {
   let r = seed;
   const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
   const n = Math.hypot(...upAxis);
@@ -27,7 +27,7 @@ function fakeSet({ reps = 5, depth = 0.4, down = 1.5, pause = 0.3, up = 0.9, slo
   let t = 0;
   for (const s of segs) {
     for (let k = 0; k < Math.round(s.len * 100); k++) {
-      const acc = s.a(k / 100) / 9.80665; // g, upward
+      const acc = (sign * s.a(k / 100)) / 9.80665; // g, upward (sign -1: the lift goes down)
       samples.push({ t, a: u.map((x, i) => x * (1 + acc) + rand() * noise + (i === 0 ? bias : 0)), g: [rand() * 0.8, rand() * 0.8, rand() * 0.8] });
       t += 0.01;
     }
@@ -49,7 +49,7 @@ test("counts reps and measures lifting speed from the raw sensor", () => {
   assert.ok(s.velocityLoss > 30, `velocity loss ${s.velocityLoss}%`);
 });
 
-test("a downward lift (pulldown) counts with direction -1, and not with +1 the same way", () => {
+test("an upside-down sensor counts the same (up is learned from gravity)", () => {
   const { samples } = fakeSet({ upAxis: [0, 0, -1], reps: 4 }); // sensor upside down: 'up' is -z
   const p = new ImuProcessor({ direction: 1 });
   for (const s of samples) p.push(s);
@@ -109,4 +109,16 @@ test("a slow 3 s negative on a weight stack (no rotation) is counted and timed",
     assert.ok(rep.eccentric != null && Math.abs(rep.eccentric - 3.3) < 0.5, `negative ${rep.eccentric} s (lowering 3 s + pause 0.3 s)`);
     assert.ok(Math.abs(rep.meanVelocity - 0.5) < 0.1, `lift ${rep.meanVelocity.toFixed(2)} m/s`);
   }
+});
+
+test("a downward lift (pulldown: the working move goes down) counts with direction -1", () => {
+  // gravity stays as it is, only the movement is mirrored: down is the lift
+  const { samples, truth } = fakeSet({ reps: 4, sign: -1 });
+  const p = new ImuProcessor({ direction: -1 });
+  for (const s of samples) p.push(s);
+  assert.equal(p.reps.length, 4);
+  p.reps.forEach((rep, i) => {
+    const err = Math.abs(rep.meanVelocity - truth[i]) / truth[i];
+    assert.ok(err < 0.15, `rep ${i + 1}: ${rep.meanVelocity.toFixed(3)} vs ${truth[i].toFixed(3)} m/s`);
+  });
 });

@@ -65,6 +65,11 @@ export const DEFAULTS = {
   stillTime: 0.3, // s — …this long counts as still: speed is 0 there
   lowerStart: 0.006, // g — smoothed push the other way that marks the start of a lowering
   maxLower: 8, // s — a lowering longer than this is not timed
+  // EXPERIMENTAL, off by default: sensor on a weight stack. A steady 3 s negative moves at
+  // ~0.14 m/s with no acceleration, which reads as "still" (speed < 0.15) and loses the
+  // lowering. With this on, "still" waits while the speed we have is still going down.
+  // Only checked on simulated data (web/tests/recognition.test.mjs), not on a real stack.
+  stackMode: false,
 };
 
 /**
@@ -141,6 +146,9 @@ export class ImuProcessor {
   }
 
   reset() {
+    // a new set must not inherit "the last set ended in a lift" (it would hide the first lowering)
+    this.lifting = false;
+    this.liftEnd = null;
     this.t = null;
     this.v = 0; // live vertical speed, m/s (+ = the lifting direction)
     this.calmFor = 0;
@@ -210,6 +218,9 @@ export class ImuProcessor {
     // calm accelerometer alone can't tell "still" from "moving at a steady speed", so a
     // short calm only counts when the speed we have is small; a long calm always counts
     this.still = this.calmFor >= o.stillTime * 3 || (this.calmFor >= o.stillTime && Math.abs(this.v) < 0.15);
+    if (o.stackMode && this.still && this.v < -0.05 && this.seg && s.t - this.seg.t[0] < o.maxLower) {
+      this.still = false; // experimental (see DEFAULTS.stackMode): still lowering, not resting
+    }
 
     let event = null;
     if (this.still) {

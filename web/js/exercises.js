@@ -100,7 +100,8 @@ export const partStatus = (s) => (s === null ? null : s >= 0.8 ? "good" : s >= 0
 export const SCORE_WEIGHTS = { depth: 40, form: 25, tempo: 20, balance: 15 };
 const CUT_JUMP = 0.3; // metres the tracked point may not jump between two close frames (scene cut)
 const MAX_STUCK = 6; // seconds from the bottom back to the top; longer = stuck / failed (a 2-3 s pause squat still counts)
-const TORSO_SHARE = 0.29; // shoulder-to-hip length is about 29 % of body height
+const TORSO_SHARE = 0.29;
+const CALIB_FRAMES = 8; // standing frames whose middle torso length sets the distance scale // shoulder-to-hip length is about 29 % of body height
 
 const mean = (values) =>
   values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
@@ -167,7 +168,11 @@ export class Exercise {
 
   /** The user's height in centimetres (for distances and speeds). */
   setBodyHeight(cm) {
-    if (cm > 100 && cm < 250) this.bodyHeight = cm / 100;
+    if (cm > 100 && cm < 250) {
+      this.bodyHeight = cm / 100;
+      this._scale = null; // re-learn the scale with the new height
+      this._calib = [];
+    }
   }
 
   /** Set the true up direction from the phone's tilt sensor (null: assume upright). */
@@ -206,6 +211,10 @@ export class Exercise {
 
   /** Forget the movement in progress but keep the count and statistics. */
   restartMotion() {
+    // the distance scale is learned again (camera, zoom or person may have changed)
+    this._scale = null;
+    this._calib = [];
+    this._topT = this._ecStart = this._bottomAngle = null;
     this.stage = "up";
     this._angle = null;
     this._descending = false;
@@ -389,8 +398,19 @@ export class Exercise {
       const [a, b] = [coords(shoulder), coords(hip)];
       const len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
       if (len > 1e-6) this._torsoLen = this._torsoLen === null ? len : 0.9 * this._torsoLen + 0.1 * len;
-      if (this._torsoLen) {
-        const scale = (TORSO_SHARE * this.bodyHeight) / this._torsoLen; // metres per unit
+      // Metres per picture unit, learned while standing at the top and then LOCKED for the
+      // set. (Re-measuring it every frame made fixed hips "move": leaning forward makes the
+      // shoulder-hip line look shorter, the scale grows and every point slides.)
+      const atTop = this.stage === "up" && !this._descending;
+      if (this._scale === null && atTop && len > 1e-6) {
+        this._calib.push(len);
+        if (this._calib.length >= CALIB_FRAMES) {
+          const sorted = [...this._calib].sort((x, y) => x - y);
+          this._scale = (TORSO_SHARE * this.bodyHeight) / sorted[Math.floor(sorted.length / 2)];
+        }
+      }
+      if (this._scale !== null) {
+        const scale = this._scale; // metres per unit
         const p = coords(point).map((v) => v * scale);
         if (this._p && this._pt !== null && this._t > this._pt) {
           const jump = Math.hypot(p[0] - this._p[0], p[1] - this._p[1], p[2] - this._p[2]);
@@ -534,7 +554,7 @@ export class Exercise {
     this._torsoMin = this._torsoMax = null;
     this._torsoSum = this._torsoN = 0;
     this._depthMin = null;
-    this._bottomT = this._bottomP = null;
+    this._bottomT = this._bottomP = this._bottomAngle = null;
     this._peakV = 0;
     this._asymSum = this._asymN = 0;
     this._formWorst = null;
@@ -546,8 +566,12 @@ export class Exercise {
   /** Remember when and where the lowest point of the rep was reached. */
   _noteBottom(angle) {
     // a new low by more than a degree (smoothing keeps creeping down while someone pauses)
-    if (this._minAngle === null || angle < this._minAngle - 1 || this._bottomT === null) {
+    // Compared with the angle where the bottom was last noted, not with the previous frame:
+    // a slow descent (under 1 degree per frame) was never "a new low" and the bottom stayed
+    // at the very start, which made the lowering time and the speed wrong.
+    if (this._bottomAngle === null || angle < this._bottomAngle - 1 || this._bottomT === null) {
       this._bottomT = this._t;
+      this._bottomAngle = angle;
       this._bottomP = this._p ? [...this._p] : null;
       this._peakV = 0;
     }
@@ -576,7 +600,7 @@ export class Exercise {
           this._torsoMin = this._torsoMax = null;
           this._torsoSum = this._torsoN = 0;
           this._depthMin = null;
-          this._bottomT = this._bottomP = null;
+          this._bottomT = this._bottomP = this._bottomAngle = null;
           this._peakV = 0;
           this._asymSum = this._asymN = 0;
           this._formWorst = null;

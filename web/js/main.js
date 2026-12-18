@@ -3,13 +3,13 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawSkeleton } from "./draw.js?v=20261218a";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218a";
-import { LandmarkFilter } from "./filter.js?v=20261218a";
-import { findExercise } from "./log/catalog.js?v=20261218a";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218a";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218a";
-import { PoseDetector } from "./pose.js?v=20261218a";
+import { drawSkeleton } from "./draw.js?v=20261218b";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218b";
+import { LandmarkFilter } from "./filter.js?v=20261218b";
+import { findExercise } from "./log/catalog.js?v=20261218b";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218b";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218b";
+import { PoseDetector } from "./pose.js?v=20261218b";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
