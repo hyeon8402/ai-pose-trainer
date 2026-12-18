@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AI PT</string>
+    <string name="title_activity_main">AI PT</string>
+    <string name="package_name">io.github.hyeon8402.aipt</string>
+    <string name="custom_url_scheme">io.github.hyeon8402.aipt</string>
+</resources>

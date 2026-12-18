@@ -1,0 +1,23 @@
+{
+  "appId": "io.github.hyeon8402.aipt",
+  "appName": "AI PT",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0f1115"
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "센서 찾는 중...",
+        "cancel": "취소",
+        "availableDevices": "찾은 센서",
+        "noDeviceFound": "센서를 못 찾았어요. 센서를 켜 주세요"
+      }
+    }
+  }
+}

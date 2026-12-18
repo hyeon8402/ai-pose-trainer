@@ -1,0 +1,6 @@
+<!-- small white icon in the status bar while a sensor is connected (foreground service) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M2,10.5h2v3H2zM20,10.5h2v3h-2zM4.5,7h2.5v10H4.5zM17,7h2.5v10H17zM7,11h10v2H7z" />
+</vector>

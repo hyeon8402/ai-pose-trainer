@@ -69,6 +69,9 @@ jobs:
         with:
           name: sensor-firmware
           path: web/sensor/fw
+      # every file's SHA-1, for the Android app to download only changed screens
+      - name: App file list
+        run: node android-app/scripts/prepare-www.mjs --manifest-only web
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
