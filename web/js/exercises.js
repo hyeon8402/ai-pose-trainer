@@ -101,7 +101,9 @@ export const SCORE_WEIGHTS = { depth: 40, form: 25, tempo: 20, balance: 15 };
 const CUT_JUMP = 0.3; // metres the tracked point may not jump between two close frames (scene cut)
 const MAX_STUCK = 6; // seconds from the bottom back to the top; longer = stuck / failed (a 2-3 s pause squat still counts)
 const TORSO_SHARE = 0.29;
-const CALIB_FRAMES = 8; // standing frames whose middle torso length sets the distance scale // shoulder-to-hip length is about 29 % of body height
+const CALIB_FRAMES = 8;
+const TORSO_VIS = 0.5; // a shoulder must be seen at least this well to measure the torso
+const TORSO_HOLD = 0.2; // s the last torso lean stays on screen after the shoulders vanish // standing frames whose middle torso length sets the distance scale // shoulder-to-hip length is about 29 % of body height
 
 const mean = (values) =>
   values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
@@ -383,6 +385,34 @@ export class Exercise {
   }
 
   /**
+   * Shoulder and hip for the torso line, from sides whose shoulder AND hip are really seen:
+   * both sides averaged, or one side alone (its own shoulder with its own hip). null when no
+   * shoulder is seen.
+   */
+  _torsoPoints(lm) {
+    const pairs = [[11, 23], [12, 24]].filter(([sh, hp]) => lm[sh]?.[2] >= TORSO_VIS && lm[hp]?.[2] >= MIN_VISIBILITY);
+    if (!pairs.length) return null;
+    const mid = (a, b) => Array.from({ length: Math.min(a.length, b.length) }, (_, k) => (k === 2 ? Math.min(a[2], b[2]) : (a[k] + b[k]) / 2));
+    if (pairs.length === 2) return { shoulder: mid(lm[11], lm[12]), hip: mid(lm[23], lm[24]), sides: 2 };
+    const [sh, hp] = pairs[0];
+    return { shoulder: lm[sh], hip: lm[hp], sides: 1 };
+  }
+
+  /** No shoulder seen: show the last lean for a moment (never scored), then "not measured". */
+  _holdTorso() {
+    if (this._torsoSeenT == null || this._t - this._torsoSeenT > TORSO_HOLD) this.torso = null;
+    return null;
+  }
+
+  /** Count per rep how the torso was seen: both / one side / held / missing. */
+  _noteTorsoState(state) {
+    if (state === "both" || state === "one") this._torsoSeenT = this._t;
+    if (!(this._descending || this.stage === "down")) return;
+    this._torsoStates = this._torsoStates ?? { both: 0, one: 0, held: 0, missing: 0 };
+    this._torsoStates[state] += 1;
+  }
+
+  /**
    * Per-frame measurements for speed, balance and form. Call before _trackReps.
    *   point: the joint that moves the weight (hips, shoulders, hands)
    *   shoulder, hip: to calibrate picture units to metres from the body's proportions
@@ -394,8 +424,8 @@ export class Exercise {
     // coordinates are centred on the hips, so the hips never move in them and the
     // speed read ~0 m/s. Joint angles still use 3D (calculateAngle).
     const coords = (q) => [q[0], q[1], 0];
-    if (point && shoulder && hip) {
-      const [a, b] = [coords(shoulder), coords(hip)];
+    if (point) {
+      const [a, b] = shoulder && hip ? [coords(shoulder), coords(hip)] : [[0, 0, 0], [0, 0, 0]];
       const len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
       if (len > 1e-6) this._torsoLen = this._torsoLen === null ? len : 0.9 * this._torsoLen + 0.1 * len;
       // Metres per picture unit, learned while standing at the top and then LOCKED for the
@@ -546,6 +576,7 @@ export class Exercise {
       full,
       formIssue: this._issue,
       backView: this._away > 0,
+      torsoSeen: this._torsoStates ? { ...this._torsoStates } : null, // frames: both / one side / held / missing
       // not trusted: the picture jumped (edited video) or the way up took too long (stuck, failed)
       check: !full ? null : this._cut ? "cut" : concentric !== null && concentric > MAX_STUCK ? "stuck" : null,
     });
@@ -599,6 +630,7 @@ export class Exercise {
           this._repTop = this._peak;
           this._torsoMin = this._torsoMax = null;
           this._torsoSum = this._torsoN = 0;
+          this._torsoStates = { both: 0, one: 0, held: 0, missing: 0 };
           this._depthMin = null;
           this._bottomT = this._bottomP = this._bottomAngle = null;
           this._peakV = 0;
@@ -685,15 +717,19 @@ export class SquatCounter extends Exercise {
     const sides = this._visibleSides(lm);
     if (!sides.length) return this._state(null, "Step back: show hips, knees and ankles", false);
 
-    const shoulder = this._middle(lm, sides, 0);
-    const hip = this._middle(lm, sides, 1);
+    const hip = this._middle(lm, sides, 1); // the moving point (hips are what the legs track)
+    // Torso: only from shoulders that are really seen (a barbell often hides them). A hidden
+    // shoulder used to keep its last position and still be measured and scored.
+    const tp = this._torsoPoints(lm);
+    const torsoNow = tp ? this._trackTorso(tp.shoulder, tp.hip) : this._holdTorso();
+    this._noteTorsoState(tp ? (tp.sides === 2 ? "both" : "one") : this.torso !== null ? "held" : "missing");
     const kneeAngle = ([, h, k, a]) => calculateAngle(h, k, a);
     this._observe({
       point: hip,
-      shoulder,
-      hip,
+      shoulder: tp?.shoulder ?? null,
+      hip: tp?.hip ?? null,
       asym: this._asymmetry(lm, sides, kneeAngle),
-      form: this.torso,
+      form: tp ? torsoNow : null, // this frame's measured lean only (never a held or old value)
     });
     const angle = this._smooth(this._bothSides(lm, sides, kneeAngle));
     this._trackReps(angle);
@@ -701,7 +737,7 @@ export class SquatCounter extends Exercise {
     this._trackDepth(this._bothSides(lm, sides, ([, h, k]) => elevation(k, h, this.up)));
 
     // Torso lean from vertical (uses the phone's tilt sensor when there is one)
-    const lean = this._trackTorso(shoulder, hip) ?? 0;
+    const lean = tp ? torsoNow ?? 0 : 0;
     const leanBad = (this._descending || this.stage === "down") && lean > this.MAX_TORSO_LEAN;
     if (leanBad) this._flagIssue();
 

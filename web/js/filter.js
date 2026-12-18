@@ -8,6 +8,17 @@
  * 2. One Euro filter (Casiez et al., 2012): strong smoothing while a joint is still,
  *    little smoothing while it moves fast, so numbers stop jittering without lagging.
  *
+ * 3. (optional, "body-profile mode", off by default) — see `pick`, `profile`, `estimate`:
+ *    - pick: when one bone looks wrong, decide WHICH end is wrong (the end whose other bones
+ *      disagree too, or that jumped) instead of always dropping both. A barbell hiding a
+ *      shoulder used to drop the hip at the other end of the torso and stop the squat count.
+ *    - profile: the user's registered bone lengths (body-profile.js) are known from the
+ *      first frame (no warm-up while a bar already hides the shoulders) and a wrong length
+ *      can't become "normal" after a long occlusion.
+ *    - estimate: a virtual skeleton for display only. A dropped joint is drawn where it was
+ *      last seen relative to a neighbour that is still seen (rigid bone), for at most
+ *      EST_MAX seconds. Estimates are never returned as visible, so nothing scores them.
+ *
  * Landmarks are arrays [x, y, visibility] or [x, y, visibility, wx, wy, wz].
  * (Added for the Korean fork: not part of the original project.)
  */
@@ -19,6 +30,10 @@ export const BONES = [
 ];
 
 const VISIBLE = 0.4;
+const EST_MAX = 0.5; // s a virtual joint may follow its neighbour after it was last seen
+const BLAME_KEEP = 0.5; // s a joint found wrong stays the prime suspect…
+const BLAME_MAX = 3; // …for at most this long in a row (then a new length may be learned)
+const JUMP_CLEAR = 2; // pick: one end must have moved this many times more than the other
 
 class LowPass {
   constructor() {
@@ -64,8 +79,8 @@ export class LandmarkFilter {
    *   warmup: good frames needed before a bone is checked
    *   recover: after this many rejected frames in a row, accept the new length
    */
-  constructor({ tolerance = 1.6, warmup = 8, recover = 20, smooth = true } = {}) {
-    Object.assign(this, { tolerance, warmup, recover, smooth });
+  constructor({ tolerance = 1.6, warmup = 8, recover = 20, smooth = true, pick = false, profile = null, estimate = false } = {}) {
+    Object.assign(this, { tolerance, warmup, recover, smooth, pick, profile, estimate });
     this.reset();
   }
 
@@ -74,6 +89,18 @@ export class LandmarkFilter {
     this.filters = new Map(); // landmark index -> OneEuro per coordinate
     this.last = new Map(); // landmark index -> last good filtered point
     this.rejectedFrames = 0;
+    this.raw = new Map(); // pick: landmark index -> { p, t } last accepted raw point
+    this.offsets = new Map(); // estimate: "from>to" -> { d: [dx, dy], t } from the last frame both were good
+    this.estimates = new Map(); // estimate: index -> { x, y, from, age } this frame (display only)
+    this.reasons = new Map(); // index -> why it was dropped this frame (debug display)
+    this.blame = new Map(); // pick: index -> { since, last } times it was found to be the wrong end
+    // the registered lengths are known before the first frame
+    if (this.profile?.bones) {
+      for (const [a, b] of BONES) {
+        const ref = this.profile.bones[`${a}-${b}`];
+        if (ref?.median > 0) this.bones.set(`${a}-${b}`, { length: ref.median, seen: this.warmup, rejected: 0, ref: ref.median, unit: "3d" });
+      }
+    }
   }
 
   _boneLength(a, b) {
@@ -82,7 +109,8 @@ export class LandmarkFilter {
   }
 
   /** Indices whose position this frame is impossible. */
-  _outliers(lm) {
+  _outliers(lm, t) {
+    if (this.pick || this.profile) return this._outliersPick(lm, t);
     const bad = new Set();
     for (const [a, b] of BONES) {
       const pa = lm[a];
@@ -113,10 +141,138 @@ export class LandmarkFilter {
     return bad;
   }
 
+  /**
+   * Body-profile mode: like _outliers, but when a bone is off, only the end that is really
+   * wrong is dropped. Evidence per joint: its other bones (agree or not) and how far it
+   * jumped since it was last accepted. When it stays unclear, both ends go (as before).
+   */
+  _outliersPick(lm, t) {
+    const bad = new Set();
+    this.reasons.clear();
+    const odd = []; // bones that are off this frame
+    const okN = new Map(); // joint -> bones that agree
+    const oddN = new Map(); // joint -> bones that are off
+    const add = (m, i) => m.set(i, (m.get(i) ?? 0) + 1);
+    const has3d = (p) => p.length >= 6 && [p[3], p[4], p[5]].every(Number.isFinite);
+    const blamed = (i) => {
+      const b = this.blame.get(i);
+      return !!b && t - b.last <= BLAME_KEEP && t - b.since <= BLAME_MAX;
+    };
+    for (const [a, b] of BONES) {
+      const pa = lm[a];
+      const pb = lm[b];
+      if (!pa || !pb || pa[2] < VISIBLE || pb[2] < VISIBLE) continue;
+      const unit = has3d(pa) && has3d(pb) ? "3d" : "2d";
+      const length = this._boneLength(pa, pb);
+      if (!(length > 0)) continue;
+      const key = `${a}-${b}`;
+      let bone = this.bones.get(key);
+      if (bone && bone.unit && bone.unit !== unit) {
+        // no 3D this frame: the registered (3D) length can't be compared with picture units
+        continue;
+      }
+      if (!bone) {
+        this.bones.set(key, { length, seen: 1, rejected: 0, unit });
+        continue;
+      }
+      const ratio = length / bone.length;
+      const off = ratio > this.tolerance || ratio < 1 / this.tolerance;
+      // with a registered length, a long occlusion can't make a wrong length "normal"
+      const refOk = !bone.ref || (length / bone.ref <= this.tolerance && length / bone.ref >= 1 / this.tolerance);
+      // a bone whose end is the known suspect does not "get used to" the wrong length
+      if (off && bone.seen >= this.warmup && (bone.rejected < this.recover || !refOk || blamed(a) || blamed(b))) {
+        bone.rejected += 1;
+        odd.push([a, b]);
+        add(oddN, a);
+        add(oddN, b);
+        continue;
+      }
+      const rate = bone.seen < this.warmup || bone.rejected >= this.recover ? 0.5 : 0.1;
+      bone.length += rate * (length - bone.length);
+      bone.seen += 1;
+      bone.rejected = 0;
+      add(okN, a);
+      add(okN, b);
+    }
+    // how far a joint moved since it was last accepted, in units of a typical bone (2D)
+    const jump = (i) => {
+      const r = this.raw.get(i);
+      if (!r || t == null || t - r.t > 0.3) return null;
+      return Math.hypot(lm[i][0] - r.p[0], lm[i][1] - r.p[1]);
+    };
+    for (const [a, b] of odd) {
+      const score = (i) => (oddN.get(i) ?? 0) - (okN.get(i) ?? 0); // higher = more suspicious
+      let culprit = null;
+      if (score(a) !== score(b)) culprit = score(a) > score(b) ? a : b;
+      else {
+        const [ja, jb] = [jump(a), jump(b)];
+        if (ja !== null && jb !== null) {
+          if (ja > JUMP_CLEAR * Math.max(jb, 1)) culprit = a;
+          else if (jb > JUMP_CLEAR * Math.max(ja, 1)) culprit = b;
+        }
+        // still unclear: the end that was found wrong a moment ago is the one still wrong
+        if (culprit === null && blamed(a) !== blamed(b)) culprit = blamed(a) ? a : b;
+      }
+      if (culprit !== null) {
+        const b0 = this.blame.get(culprit);
+        this.blame.set(culprit, { since: b0 && t - b0.last <= BLAME_KEEP ? b0.since : t, last: t });
+      }
+      if (culprit !== null) {
+        bad.add(culprit);
+        this.reasons.set(culprit, `${a}-${b} 길이 이상`);
+      } else {
+        bad.add(a);
+        bad.add(b);
+        this.reasons.set(a, `${a}-${b} 길이 이상(어느 쪽인지 불명확)`);
+        this.reasons.set(b, `${a}-${b} 길이 이상(어느 쪽인지 불명확)`);
+      }
+    }
+    for (let i = 0; i < lm.length; i++) if (!bad.has(i) && lm[i]?.[2] >= VISIBLE) this.raw.set(i, { p: [lm[i][0], lm[i][1]], t });
+    return bad;
+  }
+
+  /** Virtual skeleton (display only): dropped joints follow a neighbour that is still seen. */
+  _estimate(out, t) {
+    this.estimates.clear();
+    if (!this.estimate) return;
+    const good = (i) => out[i] && out[i][2] >= VISIBLE;
+    for (const [a, b] of BONES) {
+      if (good(a) && good(b)) {
+        this.offsets.set(`${a}>${b}`, { d: [out[b][0] - out[a][0], out[b][1] - out[a][1]], t });
+        this.offsets.set(`${b}>${a}`, { d: [out[a][0] - out[b][0], out[a][1] - out[b][1]], t });
+      }
+    }
+    for (let i = 0; i < out.length; i++) {
+      if (good(i) || !this.last.has(i)) continue;
+      let best = null;
+      for (const [a, b] of BONES) {
+        const from = a === i ? b : b === i ? a : null;
+        if (from === null || !good(from)) continue;
+        const o = this.offsets.get(`${from}>${i}`);
+        if (!o || t - o.t > EST_MAX) continue;
+        // prefer the body (hips, legs, other shoulder) over arms, then the newest offset
+        const rank = from === 13 || from === 14 || from === 15 || from === 16 ? 1 : 0;
+        if (!best || rank < best.rank || (rank === best.rank && o.t > best.o.t)) best = { from, o, rank };
+      }
+      if (best) {
+        this.estimates.set(i, { x: out[best.from][0] + best.o.d[0], y: out[best.from][1] + best.o.d[1], from: best.from, age: t - best.o.t });
+      }
+    }
+  }
+
   /** @returns cleaned landmarks (new arrays), or null when nobody is detected */
   apply(lm, t) {
-    if (!lm) return null;
-    const bad = this._outliers(lm);
+    if (!lm) {
+      this.estimates.clear();
+      return null;
+    }
+    const out = this._apply(lm, t);
+    this._estimate(out, t);
+    return out;
+  }
+
+  _apply(lm, t) {
+    const bad = this._outliers(lm, t);
     if (bad.size) this.rejectedFrames += 1;
     return lm.map((p, i) => {
       if (bad.has(i)) {
