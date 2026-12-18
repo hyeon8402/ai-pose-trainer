@@ -1,7 +1,8 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261218b";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261218c";
+import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261218c";
 import { exerciseList, findExercise } from "./log/catalog.js";
 import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 
@@ -13,6 +14,14 @@ const st = {
   device: null,
   ctrl: null,
   proc: new ImuProcessor(),
+  thigh: new ThighProcessor(),
+  mode: (() => {
+    try {
+      return localStorage.getItem("ai-pose-trainer.sensorMode") === "thigh" ? "thigh" : "wrist";
+    } catch (_e) {
+      return "wrist";
+    }
+  })(),
   samples: [], // this set's raw samples (for the CSV)
   trace: [], // [t, v] for the graph
   startedAt: Date.now(),
@@ -58,6 +67,28 @@ $("dir-seg").addEventListener("click", (e) => {
   if (b) setDirection(Number(b.dataset.dir));
 });
 
+// ---- where the sensor is worn ---------------------------------------------------------
+function setMode(m) {
+  st.mode = m;
+  try {
+    localStorage.setItem("ai-pose-trainer.sensorMode", m);
+  } catch (_e) {}
+  for (const b of $("mode-seg").children) b.classList.toggle("on", b.dataset.mode === m);
+  $("dir-seg").hidden = m === "thigh";
+  $("mode-note-wrist").hidden = m === "thigh";
+  $("mode-note-thigh").hidden = m !== "thigh";
+  if (m === "thigh") {
+    const sel = $("ex-select");
+    if ([...sel.options].some((o) => o.value === "squat")) sel.value = st.exId = "squat";
+  }
+  renderReps();
+  scheduleDraw();
+}
+$("mode-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (b) setMode(b.dataset.mode);
+});
+
 // ---- Bluetooth --------------------------------------------------------------------
 async function connect() {
   if (!navigator.bluetooth) return toast("이 브라우저는 블루투스를 못 써요. 안드로이드 크롬에서 열어 주세요", 4000);
@@ -88,7 +119,7 @@ async function openGatt() {
   st.lastSeq = null;
   newSet(false);
   renderConn();
-  toast("센서가 연결됐어요. 1초 가만히 있으면 준비 끝");
+  toast("센서가 연결됐어요. 자세를 잡으면 저절로 준비돼요");
 }
 
 function onDisconnected() {
@@ -151,10 +182,13 @@ function onData(view) {
   let changed = false;
   for (const s of p.samples) {
     st.samples.push(s);
+    // both run all the time, so switching the mode mid-set loses nothing
     const ev = st.proc.push(s);
-    if (ev) changed = true;
-    if (ev === "rep") navigator.vibrate?.(30);
-    st.trace.push([s.t, st.proc.v]);
+    const evT = st.thigh.push(s);
+    const e = st.mode === "thigh" ? evT : ev;
+    if (ev || evT) changed = true;
+    if (e === "rep") navigator.vibrate?.(30);
+    st.trace.push([s.t, st.proc.v, st.thigh.angle]);
   }
   const cutoff = p.samples[p.samples.length - 1].t - 8;
   while (st.trace.length && st.trace[0][0] < cutoff) st.trace.shift();
@@ -171,22 +205,43 @@ function onData(view) {
 }
 
 function renderReps() {
+  const f = (x, d = 2) => (x == null || !Number.isFinite(x) ? "-" : x.toFixed(d));
+  $("btn-csv").disabled = !st.samples.length;
+  if (st.mode === "thigh") {
+    const reps = st.thigh.reps;
+    const s = st.thigh.summary();
+    $("v-reps").textContent = reps.length;
+    $("v-last-label").textContent = "마지막 깊이";
+    $("v-loss-label").textContent = "일어서기 속도 저하";
+    $("v-last").innerHTML = s.reps ? `${Math.round(reps[reps.length - 1].depth)}<small>°</small>` : "-<small>°</small>";
+    $("v-loss").innerHTML = s.reps > 1 ? `${s.speedLoss}<small>%</small>` : "-<small>%</small>";
+    $("result").hidden = !reps.length && !s.halfReps;
+    $("rep-head").innerHTML = "<th>#</th><th>깊이°</th><th>판정</th><th>내림 s</th><th>바닥 s</th><th>올림 s</th><th>올림 °/s</th>";
+    $("rep-rows").innerHTML = st.thigh.attempts
+      .map((r) => `<tr${r.full ? "" : ' class="muted"'}><td>${r.full ? r.n : "-"}</td><td><b>${Math.round(r.depth)}</b></td><td>${r.full ? depthWord(r.depth) : "얕음 (안 셈)"}</td><td>${f(r.eccentric, 1)}</td><td>${f(r.pause, 1)}</td><td>${f(r.concentric, 1)}</td><td>${f(r.upSpeed, 0)}</td></tr>`)
+      .join("");
+    $("result-note").textContent = `깊이는 서 있을 때 대비 허벅지가 돌아간 각도예요 (약 ${THIGH_DEFAULTS.parallel}° = 평행). 서 있을 때 허벅지가 살짝 기운 만큼 ±5° 정도 오차가 있어요. 올림 °/s가 세트 끝으로 갈수록 떨어지면 지친 거예요.`;
+    return;
+  }
   const reps = st.proc.reps;
   const s = st.proc.summary();
   $("v-reps").textContent = reps.length;
+  $("v-last-label").textContent = "마지막 속도";
+  $("v-loss-label").textContent = "속도 저하";
   $("v-last").innerHTML = s.reps ? `${s.lastVelocity.toFixed(2)}<small>m/s</small>` : "-<small>m/s</small>";
   $("v-loss").innerHTML = s.reps > 1 ? `${s.velocityLoss}<small>%</small>` : "-<small>%</small>";
   $("result").hidden = !reps.length;
-  $("btn-csv").disabled = !st.samples.length;
-  const f = (x, d = 2) => (x == null ? "-" : x.toFixed(d));
+  $("rep-head").innerHTML = "<th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th>";
   $("rep-rows").innerHTML = reps
     .map((r) => `<tr><td>${r.n}</td><td><b>${f(r.meanVelocity)}</b></td><td>${f(r.peakVelocity)}</td><td>${f(r.travelCm, 0)}</td><td>${f(r.concentric, 1)}</td><td>${f(r.eccentric, 1)}</td></tr>`)
     .join("");
+  $("result-note").textContent = "속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요. 시작 전에 '준비됨'이 안 떴다면 처음 몇 회 속도가 낮게 나올 수 있어요.";
 }
 
 function newSet(ask = true) {
   if (ask && st.proc.reps.length && !confirm("지금 세트 기록을 지우고 새로 시작할까요? (저장 안 한 반복은 사라져요)")) return;
   st.proc.startSet();
+  st.thigh.startSet();
   st.samples = [];
   st.trace = [];
   st.startedAt = Date.now();
@@ -208,11 +263,13 @@ function draw() {
   const ctx = c.getContext("2d");
   const W = c.width, H = c.height;
   ctx.clearRect(0, 0, W, H);
-  const maxV = 1.2;
-  const y = (v) => H / 2 - (v / maxV) * (H / 2 - 12);
-  ctx.strokeStyle = "rgba(255,255,255,.08)";
+  const thigh = st.mode === "thigh";
+  // wrist: speed -1.2..1.2 m/s around the middle; thigh: angle 0 (top) .. 120° (bottom)
+  const y = thigh ? (deg) => 12 + (Math.min(deg, 120) / 120) * (H - 24) : (v) => H / 2 - (v / 1.2) * (H / 2 - 12);
+  const lines = thigh ? [0, 45, THIGH_DEFAULTS.parallel, 120] : [-1, -0.5, 0, 0.5, 1];
   ctx.lineWidth = 2;
-  for (const v of [-1, -0.5, 0, 0.5, 1]) {
+  for (const v of lines) {
+    ctx.strokeStyle = thigh && v === THIGH_DEFAULTS.parallel ? "rgba(52,211,153,.45)" : "rgba(255,255,255,.08)";
     ctx.beginPath();
     ctx.moveTo(0, y(v));
     ctx.lineTo(W, y(v));
@@ -220,8 +277,13 @@ function draw() {
   }
   ctx.fillStyle = "#8b95a5";
   ctx.font = "22px system-ui";
-  ctx.fillText("+1 m/s", 8, y(1) - 6);
-  ctx.fillText("0", 8, y(0) - 6);
+  if (thigh) {
+    ctx.fillText("서 있음 0°", 8, y(0) + 22);
+    ctx.fillText(`평행 ${THIGH_DEFAULTS.parallel}°`, 8, y(THIGH_DEFAULTS.parallel) - 6);
+  } else {
+    ctx.fillText("+1 m/s", 8, y(1) - 6);
+    ctx.fillText("0", 8, y(0) - 6);
+  }
   const tr = st.trace;
   if (tr.length > 1) {
     const t1 = tr[tr.length - 1][0];
@@ -229,20 +291,30 @@ function draw() {
     ctx.strokeStyle = "#ff7b63";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    tr.forEach(([t, v], i) => (i ? ctx.lineTo(x(t), y(v)) : ctx.moveTo(x(t), y(v))));
+    tr.forEach((p, i) => {
+      const v = thigh ? p[2] : p[1];
+      return i ? ctx.lineTo(x(p[0]), y(v)) : ctx.moveTo(x(p[0]), y(v));
+    });
     ctx.stroke();
     // finished reps as green marks
     ctx.fillStyle = "#34d399";
-    for (const r of st.proc.reps) if (r.at > t1 - 8) ctx.fillRect(x(r.at) - 3, 6, 6, H - 12);
+    for (const r of thigh ? st.thigh.reps : st.proc.reps) if (r.at > t1 - 8) ctx.fillRect(x(r.at) - 3, 6, 6, H - 12);
   }
-  const p = st.proc;
-  $("live-line").textContent = st.device?.gatt?.connected
-    ? `지금 속도 ${p.v.toFixed(2)} m/s · 기울기 ${Math.round(p.tilt)}° · ${p.still ? "멈춤" : "움직이는 중"}${st.lost ? ` · 끊긴 데이터 ${st.lost}` : ""}`
-    : "센서를 연결하면 실시간 속도가 그려져요";
+  const on = st.device?.gatt?.connected;
+  const lost = st.lost ? ` · 끊긴 데이터 ${st.lost}` : "";
+  if (!on) $("live-line").textContent = thigh ? "센서를 연결하면 허벅지 각도가 그려져요" : "센서를 연결하면 실시간 속도가 그려져요";
+  else if (thigh) {
+    const t = st.thigh;
+    $("live-line").textContent = t.ready ? `준비됨 ✓ · 허벅지 ${Math.round(t.angle)}°${lost}` : `기준 잡는 중 — 서서 자세를 잡아 주세요${lost}`;
+  } else {
+    const p = st.proc;
+    $("live-line").textContent = `${p.ready ? "준비됨 ✓" : "자세 잡고 잠깐(약 1초) 멈추면 준비돼요"} · 지금 속도 ${p.v.toFixed(2)} m/s · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
+  }
 }
 
 // ---- save --------------------------------------------------------------------------
 function saveSet() {
+  if (st.mode === "thigh") return saveThighSet();
   const s = st.proc.summary();
   if (!s.reps) return toast("센 반복이 없어요");
   const kgText = $("kg").value.trim();
@@ -261,9 +333,29 @@ function saveSet() {
   } else toast("저장하지 못했어요 (저장 공간 확인)", 4000);
 }
 
+function saveThighSet() {
+  st.thigh.finish(); // the last rep's standing-up time
+  const s = st.thigh.summary();
+  if (!s.reps) return toast("센 반복이 없어요");
+  const kgText = $("kg").value.trim();
+  const kg = kgText === "" ? null : Number(kgText);
+  const data = loadLog();
+  addCameraSet(data, {
+    exId: st.exId,
+    kg: Number.isFinite(kg) ? kg : null,
+    reps: s.reps,
+    startedAt: st.startedAt,
+    cam: { reps: s.reps, velocityLoss: s.speedLoss },
+  });
+  if (saveLog(data)) {
+    toast(`운동 기록에 ${s.reps}회를 저장했어요 (평균 깊이 ${Math.round(s.avgDepth)}°)`);
+    newSet(false);
+  } else toast("저장하지 못했어요 (저장 공간 확인)", 4000);
+}
+
 function downloadCsv() {
   if (!st.samples.length) return;
-  const name = `센서-${st.exId}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  const name = `센서-${st.mode === "thigh" ? "허벅지" : "손목"}-${st.exId}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
   const blob = new Blob([samplesCsv(st.samples)], { type: "text/csv" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -292,5 +384,6 @@ $("btn-reset").addEventListener("click", () => newSet(true));
 $("btn-csv").addEventListener("click", downloadCsv);
 $("btn-save").addEventListener("click", saveSet);
 initExercise();
+setMode(st.mode);
 renderConn();
 draw();

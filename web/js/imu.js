@@ -153,6 +153,8 @@ export class ImuProcessor {
     this.v = 0; // live vertical speed, m/s (+ = the lifting direction)
     this.calmFor = 0;
     this.still = true;
+    this.ready = false; // has rested long enough since the last long movement (see push)
+    this.movingFor = 0;
     this.seg = null; // samples of the movement going on: { t: [], a: [] }
     this.live = new RepDetector(this.o);
     this.final = []; // reps whose movement has ended (corrected numbers)
@@ -221,6 +223,16 @@ export class ImuProcessor {
     if (o.stackMode && this.still && this.v < -0.05 && this.seg && s.t - this.seg.t[0] < o.maxLower) {
       this.still = false; // experimental (see DEFAULTS.stackMode): still lowering, not resting
     }
+
+    // ready: the speed starts from a real rest. Strapping the sensor on, walking or swinging
+    // the arm drifts the speed estimate, and only a rest of about 1 s (stillTime × 3, or
+    // 0.3 s while the speed is already near 0) resets it — the brace before the first rep
+    // usually is that rest. Without it the first reps read up to ~25 % slow (counts are fine).
+    this.movingFor = this.still ? 0 : this.movingFor + dt;
+    if (this.still) this.ready = true;
+    // before the first rep 2 s of moving (strapping on, walking to the bar) drifts it; during
+    // a set only a long movement does (a touch-and-go set has no rest at all)
+    else if (this.movingFor > (this.final.length || this.live.reps.length ? 6 : 2)) this.ready = false;
 
     let event = null;
     if (this.still) {

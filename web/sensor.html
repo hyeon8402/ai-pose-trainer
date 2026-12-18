@@ -44,6 +44,7 @@
     .warn { color: var(--warn); }
     #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
     ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -70,19 +71,25 @@
     </section>
 
     <section class="card">
+      <div class="row"><b class="grow">센서 위치</b></div>
+      <div class="seg" id="mode-seg">
+        <button type="button" data-mode="wrist" class="on">손목·바벨 (속도)</button>
+        <button type="button" data-mode="thigh">허벅지 (스쿼트 깊이)</button>
+      </div>
       <div class="row"><b class="grow">운동</b><select id="ex-select" class="grow"></select></div>
       <div class="seg" id="dir-seg">
         <button type="button" data-dir="1" class="on">위로 들기 (프레스·스쿼트·컬)</button>
         <button type="button" data-dir="-1">아래로 당기기 (풀다운·푸시다운)</button>
       </div>
-      <p class="note">센서를 <b>손목</b>(덤벨·머신·바벨)이나 <b>바벨</b>에 단단히 붙여요. 위아래로 움직이는 운동만 잴 수 있어요. 로우·플라이처럼 옆으로 움직이는 운동은 아직 안 돼요.</p>
+      <p class="note" id="mode-note-wrist">센서를 <b>손목</b>(손등 쪽, 손목 바로 뒤)이나 <b>바벨</b>에 단단히 붙여요. 위아래로 움직이는 운동만 잴 수 있어요. 로우·플라이처럼 옆으로 움직이는 운동은 아직 안 돼요.</p>
+      <p class="note" id="mode-note-thigh" hidden>센서를 <b>허벅지 앞이나 바깥쪽, 무릎 위 한 뼘</b>에 밴드로 단단히 묶어요 (무릎뼈 바로 위는 굽힐 때 밀려요). 방향은 상관없어요. 허벅지가 돌아간 각도로 <b>깊이</b>(0° 서 있음, 약 85° 평행)와 템포를 재요. 바벨 속도는 못 재요.</p>
     </section>
 
     <section class="card">
       <div class="big">
         <div class="reps"><b id="v-reps">0</b><span>반복</span></div>
-        <div><b id="v-last">-<small>m/s</small></b><span>마지막 속도</span></div>
-        <div><b id="v-loss">-<small>%</small></b><span>속도 저하</span></div>
+        <div><b id="v-last">-<small>m/s</small></b><span id="v-last-label">마지막 속도</span></div>
+        <div><b id="v-loss">-<small>%</small></b><span id="v-loss-label">속도 저하</span></div>
       </div>
       <canvas id="graph" width="900" height="300"></canvas>
       <div class="row"><span class="muted grow" id="live-line">센서를 연결하면 실시간 속도가 그려져요</span></div>
@@ -94,10 +101,10 @@
 
     <section class="card" id="result" hidden>
       <b>반복별 기록</b>
-      <table><thead><tr><th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th></tr></thead><tbody id="rep-rows"></tbody></table>
+      <table><thead><tr id="rep-head"><th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th></tr></thead><tbody id="rep-rows"></tbody></table>
       <div class="row"><input type="number" id="kg" inputmode="decimal" placeholder="kg" style="width:90px">
         <button class="btn primary grow" type="button" id="btn-save">운동 기록에 저장</button></div>
-      <p class="note">속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요.</p>
+      <p class="note" id="result-note">속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요.</p>
     </section>
 
     <section class="card">
@@ -105,7 +112,7 @@
       <ol class="steps">
         <li>센서 옆 전원 버튼을 눌러 켜요 (화면에 WAITING…)</li>
         <li><b>센서 연결</b> → 목록에서 <b>AI PT Sensor</b> 선택</li>
-        <li>센서를 손목이나 바에 붙이고, 시작 전 1초 가만히 있어요</li>
+        <li>센서를 붙이고 운동 시작. <b>따로 멈출 필요는 없어요</b>: 바를 잡고 자세 잡는 동안 저절로 맞춰지고, 화면에 <b>준비됨</b>이 떠요 (손목은 약 1초, 허벅지는 서 있는 0.2초)</li>
         <li>운동하면 반복이 세어지고 속도가 나와요</li>
         <li>세트가 끝나면 kg 넣고 <b>운동 기록에 저장</b></li>
       </ol>
@@ -113,6 +120,6 @@
     </section>
   </main>
   <div id="toast" hidden></div>
-  <script type="module" src="js/sensor.js?v=20261218b"></script>
+  <script type="module" src="js/sensor.js?v=20261218c"></script>
 </body>
 </html>
