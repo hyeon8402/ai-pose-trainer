@@ -24,7 +24,7 @@ import {
 } from "./calc.js";
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, dayPart, load, newId, normalizeSet, restoreBackup, save } from "./store.js";
+import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261219a";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +56,7 @@ const state = {
   calDay: null,
   statsEx: null,
   statsMetric: "best1RM",
+  bodyMetric: "kg", // stats tab body chart: kg | smm | ratio
   pickPart: null, // first row: "전체" | "fav" | "freq" | "recent" | "mine" | "f:<folder id>" (remembered)
   pickMuscle: "전체",
   pickEq: "전체",
@@ -2395,6 +2396,7 @@ function renderHistory() {
   const startDay = new Date(first);
   startDay.setDate(1 - first.getDay());
   const today = dayKey(Date.now());
+  const bodyDays = new Set((state.data.body || []).map((b) => b.day));
   const cells = [];
   for (let i = 0; i < 42; i++) {
     const d = new Date(startDay);
@@ -2405,6 +2407,7 @@ function renderHistory() {
       byDay.has(k) ? "has" : "",
       k === today ? "today" : "",
       k === state.calDay ? "selected" : "",
+      bodyDays.has(k) ? "body" : "",
     ].join(" ");
     cells.push(`<button type="button" class="${cls}" data-day="${k}">${d.getDate()}</button>`);
     if (i >= 34 && d.getMonth() !== month.getMonth() && d.getDay() === 6) break;
@@ -2419,11 +2422,81 @@ function renderHistory() {
       <button class="btn small" type="button" data-month="1" aria-label="다음 달">▶</button>
     </div>
     <div class="calendar">${DOW.map((d) => `<span class="dow">${d}</span>`).join("")}${cells.join("")}</div>
+    <div class="cal-legend small-text muted"><span><i class="c-work"></i>운동</span><span><i class="c-body"></i>체중·골격근량</span></div>
   </section>
+  ${bodyCard(state.calDay || today)}
   <h3 class="muted small-text">${state.calDay ? `${dateText(new Date(state.calDay + "T00:00").getTime())} 기록 <button class="btn small" type="button" data-day="">전체 보기</button>` : "최근 기록"}</h3>
   ${shown.length
     ? shown.map((w) => `<section class="card w-card"><button class="more w-more" type="button" data-wmenu="${esc(w.id)}" aria-label="기록 메뉴">⋯</button>${workoutCardBody(w)}</section>`).join("")
     : `<section class="card empty">${state.calDay ? "이날은 기록이 없어요" : "아직 기록이 없어요"}</section>`}`;
+}
+
+// ---- body weight and skeletal muscle mass ---------------------------------------
+const mmdd = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+function bodyChange(v, prev, key) {
+  if (v == null || !prev || prev[key] == null) return "";
+  const d = Math.round((v - prev[key]) * 10) / 10;
+  const cls = d === 0 ? "" : key === "smm" ? (d > 0 ? "up" : "down") : "";
+  return `<small class="${cls}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${fmt(Math.abs(d), 1)} (${mmdd(prev.day)} 대비)</small>`;
+}
+
+/** Record or change the day's body weight and skeletal muscle mass (InBody etc.). */
+function bodyCard(day) {
+  const today = dayKey(Date.now());
+  if (day > today) return "";
+  const { entry, prevKg, prevSmm } = bodyOn(state.data, day);
+  const label = day === today ? "오늘" : dateText(new Date(day + "T00:00").getTime());
+  const ratio = entry?.kg && entry?.smm ? (entry.smm / entry.kg) * 100 : null;
+  return `
+  <section class="card body-card">
+    <div class="row between"><h2>몸 기록 <span class="muted small-text">${label}</span></h2>${entry ? `<button class="btn small" type="button" data-body-del="${day}">지우기</button>` : ""}</div>
+    <div class="body-inputs">
+      <label><span>체중</span><div class="unit-field"><input id="body-kg" class="field" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="${prevKg ? fmt(prevKg.kg, 1) : "예: 75.0"}" value="${entry?.kg ?? ""}"><i>kg</i></div>${bodyChange(entry?.kg, prevKg, "kg")}</label>
+      <label><span>골격근량</span><div class="unit-field"><input id="body-smm" class="field" type="number" inputmode="decimal" step="0.1" min="5" max="150" placeholder="${prevSmm ? fmt(prevSmm.smm, 1) : "예: 33.0"}" value="${entry?.smm ?? ""}"><i>kg</i></div>${bodyChange(entry?.smm, prevSmm, "smm")}</label>
+    </div>
+    ${ratio ? `<p class="muted small-text">골격근 비율 ${fmt(ratio, 1)}% (골격근량 ÷ 체중)</p>` : ""}
+    <button class="btn primary body-save" type="button" data-body-save="${day}">${entry ? "수정" : "기록"}</button>
+  </section>`;
+}
+
+function onBodySave(day) {
+  const kg = $("body-kg").value.trim();
+  const smm = $("body-smm").value.trim();
+  if (!kg && !smm) return toast("체중이나 골격근량을 넣어 주세요");
+  const e = setBody(state.data, day, { kg, smm });
+  if (!e || (kg && e.kg === null) || (smm && e.smm === null)) {
+    if (e) setBody(state.data, day, {}); // keep nothing half-saved
+    return toast("숫자를 확인해 주세요 (체중 20~300, 골격근량 5~150 kg)");
+  }
+  persist(true);
+  toast(`${mmdd(day)} 몸 기록을 저장했어요`);
+  render();
+}
+
+/** Stats tab: how body weight and skeletal muscle mass changed. */
+function bodyStatsCard() {
+  const list = (state.data.body || []).map((b) => ({ ...b, date: new Date(b.day + "T00:00").getTime(), ratio: b.kg && b.smm ? (b.smm / b.kg) * 100 : null }));
+  const metrics = { kg: "체중", smm: "골격근량", ratio: "골격근 비율" };
+  const unit = { kg: "kg", smm: "kg", ratio: "%" };
+  const key = state.bodyMetric in metrics ? state.bodyMetric : "kg";
+  const has = list.filter((b) => b[key] != null);
+  const last = has[has.length - 1];
+  // change over the last 30 days (from the latest record at least 30 days older, else the first)
+  const base = last ? [...has].reverse().find((b) => b.date <= last.date - 30 * 86400000) || has[0] : null;
+  const change = last && base && base !== last ? last[key] - base[key] : null;
+  return `
+  <section class="card">
+    <div class="row between"><h2>몸 변화</h2><span class="muted small-text">기록 ${list.length}일</span></div>
+    ${list.length
+      ? `<div class="stat-grid">
+          <div class="stat"><b>${last ? fmt(last[key], 1) : "-"}</b><span>최근 ${metrics[key]} (${unit[key]})${last ? ` · ${mmdd(last.day)}` : ""}</span></div>
+          <div class="stat"><b>${change == null ? "-" : `${change > 0 ? "+" : change < 0 ? "−" : "±"}${fmt(Math.abs(change), 1)}`}</b><span>${base && base !== last ? `${mmdd(base.day)} 대비` : "변화"}</span></div>
+        </div>
+        <div class="chips-line">${Object.entries(metrics).map(([k, t]) => `<button type="button" class="chip ${k === key ? "on" : ""}" data-bmetric="${k}">${t}</button>`).join("")}</div>
+        ${lineChart(has, key)}
+        <p class="legend">기록 탭 달력에서 날짜를 눌러 넣거나 고칠 수 있어요. 골격근량은 인바디 같은 체성분 측정기 값을 넣어요 (기계마다 값이 조금씩 달라서 같은 기계로 재는 게 좋아요).</p>`
+      : `<p class="muted small-text">기록 탭 달력 아래 <b>몸 기록</b>에서 체중과 골격근량을 넣으면 여기에 변화 그래프가 나와요.</p>`}
+  </section>`;
 }
 
 // ---- stats tab ------------------------------------------------------------------
@@ -2578,7 +2651,8 @@ function renderStats() {
     ${periodChart(series, average, week)}
     <div class="chart-legend"><span><i class="c-avg"></i>평균</span></div>
   </section>
-  ${radarCard()}`;
+  ${radarCard()}
+  ${bodyStatsCard()}`;
 }
 
 function fatigueCard() {
@@ -3088,6 +3162,24 @@ view.addEventListener("click", (event) => {
   if (show) return showExercise(show.dataset.show);
   const action = t.closest("[data-action]");
   if (action) return onWorkoutClick(action);
+  const bsave = t.closest("[data-body-save]");
+  if (bsave) return onBodySave(bsave.dataset.bodySave);
+  const bdel = t.closest("[data-body-del]");
+  if (bdel) {
+    const day = bdel.dataset.bodyDel;
+    const old = bodyOn(state.data, day).entry;
+    setBody(state.data, day, {});
+    persist(true);
+    render();
+    toast(`${mmdd(day)} 몸 기록을 지웠어요 · 여기를 누르면 되돌려요`, 4500);
+    state.undoFn = () => old && setBody(state.data, day, old);
+    return;
+  }
+  const bm = t.closest("[data-bmetric]");
+  if (bm) {
+    state.bodyMetric = bm.dataset.bmetric;
+    return render();
+  }
   const month = t.closest("[data-month]");
   if (month) {
     const d = new Date(state.calMonth);

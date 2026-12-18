@@ -19,6 +19,7 @@ export function emptyData() {
     folders: [], // [{ id, name, exIds }] e.g. one per gym, holding what can be done there
     favorites: [], // exercise ids marked ♥ in the picker
     routines: [], // [{ id, name, exIds, lastUsed }] saved lists of exercises to start from
+    body: [], // [{ day: "YYYY-MM-DD", kg, smm }] body weight and skeletal muscle mass (kg), one per day
     settings: { restSeconds: 90, sound: true, alarmVolume: "high", bgAlarm: true },
   };
 }
@@ -62,10 +63,54 @@ export function normalize(raw) {
       exIds: Array.isArray(r.exIds) ? r.exIds.map(String) : [],
       ...(typeof r.lastUsed === "number" ? { lastUsed: r.lastUsed } : {}),
     }));
+  data.body = normalizeBody(raw.body);
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
     .map((f) => ({ id: String(f.id), name: f.name, exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
   return data;
+}
+
+// ---- body weight and skeletal muscle mass -----------------------------------------
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const BODY_RANGE = { kg: [20, 300], smm: [5, 150] };
+const bodyNum = (v, key) => {
+  const n = v === "" || v == null ? NaN : Number(v);
+  const [lo, hi] = BODY_RANGE[key];
+  return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 10) / 10 : null;
+};
+
+/** One entry per day (the last one wins), sorted by day, numbers in sane ranges. */
+function normalizeBody(raw) {
+  const byDay = new Map();
+  for (const b of Array.isArray(raw) ? raw : []) {
+    if (!b || !DAY_RE.test(b.day)) continue;
+    const e = { day: b.day, kg: bodyNum(b.kg, "kg"), smm: bodyNum(b.smm, "smm") };
+    if (e.kg !== null || e.smm !== null) byDay.set(e.day, e);
+  }
+  return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+
+/**
+ * Set (or clear) the body record of a day. Empty / out-of-range values are dropped; a day
+ * with neither number is removed. Returns the entry or null.
+ */
+export function setBody(data, day, { kg = null, smm = null } = {}) {
+  if (!DAY_RE.test(day)) throw new Error("bad day");
+  data.body = (data.body || []).filter((b) => b.day !== day);
+  const e = { day, kg: bodyNum(kg, "kg"), smm: bodyNum(smm, "smm") };
+  if (e.kg === null && e.smm === null) return null;
+  data.body.push(e);
+  data.body.sort((a, b) => (a.day < b.day ? -1 : 1));
+  return e;
+}
+
+/** The record of a day, and the latest earlier value of each number (for the change). */
+export function bodyOn(data, day) {
+  const list = data.body || [];
+  const entry = list.find((b) => b.day === day) || null;
+  const before = list.filter((b) => b.day < day);
+  const last = (key) => [...before].reverse().find((b) => b[key] !== null) || null;
+  return { entry, prevKg: last("kg"), prevSmm: last("smm") };
 }
 
 export function normalizeSet(s = {}) {
@@ -205,6 +250,8 @@ export function restoreBackup(text, current, { merge = true } = {}) {
     hiddenExercises: [...new Set([...current.hiddenExercises, ...incoming.hiddenExercises])],
     favorites: [...new Set([...current.favorites, ...incoming.favorites])],
     routines: [...current.routines, ...incoming.routines.filter((r) => !current.routines.some((c) => c.id === r.id))],
+    // body records: this phone's entry wins on the same day
+    body: normalizeBody([...incoming.body, ...(current.body || [])]),
     folders: [
       ...current.folders,
       ...incoming.folders.filter((f) => !current.folders.some((c) => c.id === f.id)),

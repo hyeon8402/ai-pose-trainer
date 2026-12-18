@@ -277,3 +277,31 @@ test("a set keeps its own rest time, and bad values are dropped", () => {
   assert.equal("rest" in sets[2], false);
   assert.equal(sets[3].rest, 0);
 });
+
+// ---- body weight and skeletal muscle mass --------------------------------------------
+import { setBody as _setBody, bodyOn as _bodyOn, normalize as _normalize, restoreBackup as _restore, backupText as _backupText, emptyData as _empty } from "../js/log/store.js";
+test("body records: one per day, sane numbers, change from the previous record, kept through backup", () => {
+  const d = _empty();
+  _setBody(d, "2026-12-18", { kg: "78.44", smm: "35.2" });
+  _setBody(d, "2026-12-10", { kg: 79.1 });
+  _setBody(d, "2026-12-18", { kg: 78.4, smm: 35.3 }); // same day again: replaced
+  assert.deepEqual(d.body.map((b) => b.day), ["2026-12-10", "2026-12-18"]);
+  assert.equal(d.body[1].smm, 35.3);
+  assert.equal(_setBody(d, "2026-12-12", { kg: 900 }), null); // out of range: nothing kept
+  assert.equal(d.body.length, 2);
+  const on = _bodyOn(d, "2026-12-19");
+  assert.equal(on.entry, null);
+  assert.equal(on.prevKg.kg, 78.4);
+  assert.equal(_bodyOn(d, "2026-12-18").prevSmm, null); // no earlier muscle record
+  _setBody(d, "2026-12-10", {}); // clear
+  assert.equal(d.body.length, 1);
+  // old data without body still loads, junk is dropped
+  assert.deepEqual(_normalize({ workouts: [] }).body, []);
+  assert.deepEqual(_normalize({ body: [{ day: "x", kg: 70 }, { day: "2026-01-01", kg: "abc" }, null] }).body, []);
+  // merging a backup: this phone's entry wins on the same day, others are added
+  const other = _empty();
+  _setBody(other, "2026-12-18", { kg: 70 });
+  _setBody(other, "2026-12-01", { kg: 80, smm: 34 });
+  const merged = _restore(_backupText(other), d);
+  assert.deepEqual(merged.body.map((b) => [b.day, b.kg]), [["2026-12-01", 80], ["2026-12-18", 78.4]]);
+});
