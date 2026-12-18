@@ -181,3 +181,65 @@ export class SensorLink {
     } catch (_e) {}
   }
 }
+
+// ---- connecting by itself when a page opens ------------------------------------------------
+// A Web Bluetooth connection belongs to the page: going from one screen to another drops it.
+// Chrome can remember sensors the person already allowed (navigator.bluetooth.getDevices);
+// then a page can connect to it without the chooser. Not every Chrome has it on yet.
+export const DEVICE_KEY = "ai-pose-trainer.sensorDevice";
+
+export function rememberDevice(device, storage = globalThis.localStorage) {
+  try {
+    storage.setItem(DEVICE_KEY, JSON.stringify({ id: device.id ?? null, name: device.name ?? null, at: Date.now() }));
+  } catch (_e) {}
+}
+
+/** "on" (can connect by itself), "off" (this Chrome cannot), "none" (no Bluetooth at all). */
+export function autoSupport(bt = globalThis.navigator?.bluetooth) {
+  if (!bt) return "none";
+  return typeof bt.getDevices === "function" ? "on" : "off";
+}
+
+const withTimeout = (p, ms, what) =>
+  Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error(`${what} 시간 초과`)), ms))]);
+
+/**
+ * Finds the sensor this phone allowed before and connects to it, no chooser.
+ * Returns { device } (GATT connected), or { reason } — "unsupported" | "never" (nothing
+ * remembered/allowed) | "away" (allowed, but not answering: off or out of reach).
+ */
+export async function autoConnect({ bt = globalThis.navigator?.bluetooth, storage = globalThis.localStorage, timeoutMs = 7000 } = {}) {
+  if (autoSupport(bt) !== "on") return { reason: "unsupported" };
+  let saved = null;
+  try {
+    saved = JSON.parse(storage.getItem(DEVICE_KEY) || "null");
+  } catch (_e) {}
+  let devices = [];
+  try {
+    devices = await bt.getDevices();
+  } catch (_e) {
+    return { reason: "unsupported" };
+  }
+  const ours = devices.filter((d) => (saved?.id && d.id === saved.id) || /AI PT/i.test(d.name || ""));
+  ours.sort((a, b) => (b.id === saved?.id) - (a.id === saved?.id));
+  const device = ours[0];
+  if (!device) return { reason: "never" };
+  try {
+    await withTimeout(device.gatt.connect(), timeoutMs, "연결");
+    return { device };
+  } catch (_e) {
+    // some Chromes only connect to a remembered device after hearing it advertise
+    if (typeof device.watchAdvertisements !== "function") return { reason: "away", device };
+    try {
+      const heard = new Promise((resolve) => device.addEventListener("advertisementreceived", resolve, { once: true }));
+      await device.watchAdvertisements();
+      await withTimeout(heard, timeoutMs, "센서 찾기");
+      await withTimeout(device.gatt.connect(), timeoutMs, "연결");
+      return { device };
+    } catch (_e2) {
+      return { reason: "away", device };
+    } finally {
+      device.unwatchAdvertisements?.();
+    }
+  }
+}

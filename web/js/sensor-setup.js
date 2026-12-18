@@ -3,7 +3,7 @@
 import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js?v=20261219c";
 import { FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js?v=20261219b";
 import { OTA_UUID, sendFirmware } from "./ota.js?v=20261219b";
-import { RESET_REASON, SensorLink, durationText, loadLog } from "./sensor-link.js?v=20261219c";
+import { RESET_REASON, SensorLink, autoConnect, autoSupport, durationText, loadLog, rememberDevice } from "./sensor-link.js?v=20261219d";
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = "ai-pose-trainer.sensorMode";
@@ -43,6 +43,7 @@ async function connect() {
   try {
     const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC_UUID] }], optionalServices: [SVC_UUID] });
     st.device = device;
+    rememberDevice(device);
     device.addEventListener("gattserverdisconnected", onDisconnected);
     await openGatt();
   } catch (error) {
@@ -333,6 +334,35 @@ function renderLog() {
     .join("");
 }
 
+// ---- on opening the page: connect to the sensor allowed before, no chooser -----------------
+const AUTO_TEXT = {
+  on: "다른 화면으로 가도 이 센서에 <b>저절로 다시 연결</b>돼요.",
+  off: "이 크롬은 화면을 옮기면 <b>연결을 다시 눌러야</b> 해요. 켜는 법: 주소창에 <b>chrome://flags</b> → 검색에 <b>Web Bluetooth</b> → \"new permissions backend\"를 <b>Enabled</b> → 크롬 다시 시작",
+  none: "",
+};
+async function tryAuto() {
+  const support = autoSupport();
+  $("auto-note").innerHTML = AUTO_TEXT[support];
+  $("auto-note").hidden = support === "none";
+  if (support !== "on" || connected()) return;
+  $("dev-line").innerHTML = '<span class="muted">예전에 연결한 센서를 찾는 중...</span>';
+  const r = await autoConnect();
+  if (r.device && !connected()) {
+    st.device = r.device;
+    st.device.addEventListener("gattserverdisconnected", onDisconnected);
+    try {
+      await openGatt();
+      toast("센서에 저절로 연결했어요");
+    } catch (_e) {
+      render();
+    }
+    return;
+  }
+  if (r.reason === "away") $("dev-line").innerHTML = '<span class="muted">예전 센서가 꺼져 있거나 멀리 있어요. 켜고 연결을 눌러 주세요.</span>';
+  else render();
+}
+
 render();
 renderLog();
 loadLatest();
+tryAuto();

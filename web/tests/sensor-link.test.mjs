@@ -94,3 +94,39 @@ test("a sensor that restarts soon after it was switched on is still seen as a re
   const r = classify({ before: status(3), beforeAt: 1000, after: status(0, 9), reconnectAt: 1400 });
   assert.equal(r.kind, "restart");
 });
+
+// ---- connecting by itself when a page opens
+import { autoConnect, autoSupport, rememberDevice } from "../js/sensor-link.js";
+const btWith = (devices) => ({ getDevices: async () => devices, requestDevice: async () => devices[0] });
+const dev = ({ id = "x1", name = "AI PT Sensor", connects = true, needsAdvert = false } = {}) => {
+  const d = {
+    id, name, heard: false, listeners: {},
+    addEventListener: (ev, f) => (d.listeners[ev] = f),
+    watchAdvertisements: async () => setTimeout(() => ((d.heard = true), d.listeners.advertisementreceived?.()), 5),
+    unwatchAdvertisements: () => {},
+    gatt: { connected: false, connect: async () => { if (!connects || (needsAdvert && !d.heard)) throw new Error("not in range"); d.gatt.connected = true; return {}; } },
+  };
+  return d;
+};
+
+test("auto connect: support check, nothing allowed yet, the remembered sensor first, after hearing it advertise, away", async () => {
+  assert.equal(autoSupport(undefined), "none");
+  assert.equal(autoSupport({ requestDevice() {} }), "off");
+  assert.equal((await autoConnect({ bt: { requestDevice() {} }, storage: memory() })).reason, "unsupported");
+  assert.equal((await autoConnect({ bt: btWith([]), storage: memory() })).reason, "never");
+  // two sensors allowed: the one this page used last wins
+  const storage = memory();
+  const a = dev({ id: "A" }), b = dev({ id: "B" });
+  rememberDevice(b, storage);
+  assert.equal((await autoConnect({ bt: btWith([a, b]), storage })).device.id, "B");
+  // a Chrome that needs to hear it first
+  const c = dev({ id: "C", needsAdvert: true });
+  assert.equal((await autoConnect({ bt: btWith([c]), storage: memory(), timeoutMs: 200 })).device.id, "C");
+  // switched off
+  const off = dev({ id: "D", connects: false });
+  off.watchAdvertisements = async () => {};
+  const r = await autoConnect({ bt: btWith([off]), storage: memory(), timeoutMs: 50 });
+  assert.equal(r.reason, "away");
+  // something else allowed on this site but not ours
+  assert.equal((await autoConnect({ bt: btWith([dev({ id: "E", name: "Heart band" })]), storage: memory() })).reason, "never");
+});

@@ -4,7 +4,7 @@
 import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219c";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219b";
-import { SensorLink } from "./sensor-link.js?v=20261219c";
+import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
 import { exerciseList, findExercise } from "./log/catalog.js";
 import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 
@@ -105,6 +105,7 @@ async function connect() {
   try {
     const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC_UUID] }], optionalServices: [SVC_UUID] });
     st.device = device;
+    rememberDevice(device);
     device.addEventListener("gattserverdisconnected", onDisconnected);
     await openGatt();
   } catch (error) {
@@ -399,4 +400,17 @@ $("btn-save").addEventListener("click", saveSet);
 initExercise();
 setMode(st.mode);
 renderConn();
+// on opening the page: connect to the sensor allowed before, no chooser (sensor-link.js)
+(async () => {
+  if (autoSupport() !== "on") return;
+  const r = await autoConnect();
+  if (!r.device || st.device?.gatt?.connected) return;
+  st.device = r.device;
+  st.device.addEventListener("gattserverdisconnected", onDisconnected);
+  try {
+    await openGatt();
+  } catch (_e) {
+    renderConn();
+  }
+})();
 draw();
