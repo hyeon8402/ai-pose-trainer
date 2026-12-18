@@ -28,6 +28,11 @@ export const TRUTH = {
   "42060hack": { done: 6 },
   "42066hack": { done: 8, unfinished: 1 }, // ends going down again: no 9th rep
   "42070hack": { done: 7 },
+  // the user's own sets (2026-12-18), touch-and-go with soft knees at the top
+  my27159: { done: 4, unfinished: 1 }, // back-diagonal; ends with the 5th rep almost up
+  my42071: { done: 7 }, // front, pauses standing between some reps
+  my29689: { done: 5, unfinished: 1 }, // front; ends with the 6th rep coming up
+  my28993: { done: 8, unfinished: 1 }, // Smith machine, side-back; ends coming up
 };
 function vsTruth(t, video, c) {
   const diff = c.count - TRUTH[video].done;
@@ -70,9 +75,10 @@ for (const model of ["lite", "full", "heavy"]) {
     test(`41949 (4 reps + the 5th cut off coming up), ${way}`, (t) => {
       const c = replay(load("41949", model), { pick });
       vsTruth(t, "41949", c);
-      // today's output, NOT the truth: lite merges 3.4-15.5 s into one rep and misses others
-      // (-2); full counts the cut-off 5th rep as done (+1); heavy matches (4 + not finished)
-      const expected = { lite: 2, full: 5, heavy: 4 }[model];
+      // today's output, NOT the truth: lite and full count the cut-off 5th rep as done (+1,
+      // their knee angle reads it straight); heavy matches (4 + not finished). Before the hip
+      // return (touch-and-go) lite merged 3.4-15.5 s into one rep and gave 2.
+      const expected = { lite: 5, full: 5, heavy: 4 }[model];
       assert.equal(c.count, expected);
       assert.ok(c.attempts.every((a) => !a.check));
     });
@@ -163,3 +169,25 @@ for (const model of ["heavy", "full"]) test(`42070 hack squat (third lifter, sid
   assert.equal(c.count, 7);
   assert.ok(c.attempts.filter((a) => a.full).every((a) => !a.check && a.asym === null));
 });
+
+// The user's own squats: touch-and-go reps with soft knees at the top. From the front or back
+// the knee angle there reads 113-141°, under the learned finish line, so before the hips were
+// used (SquatCounter._hipBack) these gave 0 (29689), 2 (27159 heavy) and 6 (42071 full).
+const MINE = {
+  my27159: { W: 614, H: 672, heavy: [4, 1, 0], full: [5, 0, 1] }, // [counted, not finished, set aside]
+  my42071: { W: 574, H: 578, heavy: [7, 0, 0], full: [7, 0, 0] },
+  my29689: { W: 570, H: 598, heavy: [5, 1, 0], full: [5, 1, 0] },
+  my28993: { W: 632, H: 914, heavy: [8, 1, 0], full: [8, 1, 0] },
+};
+for (const [video, v] of Object.entries(MINE)) for (const model of ["heavy", "full"]) {
+  test(`${video} (user's own touch-and-go squats), ${model}`, (t) => {
+    const c = replay(load(video, model), { pick: false, W: v.W, H: v.H });
+    vsTruth(t, video, c);
+    const [n, half, check] = v[model];
+    assert.equal(c.count, n);
+    assert.equal(c.attempts.filter((a) => !a.full).length, half);
+    assert.equal(c.attempts.filter((a) => a.full && a.check).length, check);
+  });
+}
+// 27159 full: +1 vs truth — the backlit stand-up at 15-16 s puts the hips at chest height
+// (one rep set aside as "stand"), and the cut-off last rep reads 175° (counted as done).

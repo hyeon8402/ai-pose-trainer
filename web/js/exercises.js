@@ -97,6 +97,7 @@ export function linScore(value, full, zero) {
 }
 /** "good" (on target), "borderline" or "error" for a 0..1 part score. */
 export const partStatus = (s) => (s === null ? null : s >= 0.8 ? "good" : s >= 0.5 ? "borderline" : "error");
+const HIP_TOP_S = 0.25; // hips still this long at the top: the rep is finished (SquatCounter._hipBack)
 export const SCORE_WEIGHTS = { depth: 40, form: 25, tempo: 20, balance: 15 };
 const CUT_JUMP = 0.3; // metres the tracked point may not jump between two close frames (scene cut)
 const MAX_STUCK = 6; // seconds from the bottom back to the top; longer = stuck / failed (a 2-3 s pause squat still counts)
@@ -214,6 +215,8 @@ export class Exercise {
   /** Forget the movement in progress but keep the count and statistics. */
   restartMotion() {
     this._stand = {}; this._shortStand = false;
+    this._hipY = null; this._hipRef = []; this._repHipMax = null; this.lastDoneBy = null;
+    this._hipTop = this._hipTopT = null;
     this.torso = this._torsoSeenT = this._torsoStates = null;
     // the distance scale is learned again (camera, zoom or person may have changed)
     this._scale = null;
@@ -613,6 +616,14 @@ export class Exercise {
   }
 
   _trackReps(angle) {
+    const { up: up0 } = this.thresholds();
+    if (this.stage === "up" && !this._descending && angle >= up0 && this._hipY !== null) {
+      // where the hips are while really standing (knees past the finish line): see _hipBack
+      this._hipRef.push(this._hipY);
+      if (this._hipRef.length > 30) this._hipRef.shift();
+    }
+    if ((this._descending || this.stage === "down") && this._hipY !== null)
+      this._repHipMax = this._repHipMax === null ? this._hipY : Math.max(this._repHipMax, this._hipY);
     if (this.stage === "up" && !this._descending) {
       this._peak = this._peak === null ? angle : Math.max(this._peak, angle);
       // the last moment still at the top: the lowering is timed from here
@@ -627,6 +638,8 @@ export class Exercise {
             this._lockout = this._lockout === null ? this._peak : 0.6 * this._lockout + 0.4 * this._peak;
           }
           this._descending = true;
+          this._repHipMax = this._hipY;
+          this._hipTop = this._hipTopT = null;
           this._repStart = this._t;
           this._ecStart = this._topT ?? this._t;
           this._minAngle = angle;
@@ -662,10 +675,18 @@ export class Exercise {
       this._noteBottom(angle);
       this._minAngle = Math.min(this._minAngle, angle);
       if (this._bottomT !== null && this._t > this._bottomT) this._peakV = Math.max(this._peakV, this._speed);
-      if (angle > up) {
+      const byHip = !(angle > up) && this._hipBack(angle);
+      if (angle > up || byHip) {
+        this.lastDoneBy = byHip ? "hip" : "knee";
         this.stage = "up";
         this._descending = false;
-        this._record(true);
+        if (byHip) {
+          // the rep ended at the top the hips reached, a few frames ago (rising time, speed)
+          const now = this._t;
+          this._t = this._hipTopT;
+          this._record(true);
+          this._t = now;
+        } else this._record(true);
         this._peak = angle;
         if (this.lastRep.check) {
           this._setSticky("Check this rep", false, 1.5);
@@ -675,6 +696,11 @@ export class Exercise {
         }
       }
     }
+  }
+
+  /** Optional second way to finish a rep (see SquatCounter._hipBack). */
+  _hipBack() {
+    return false;
   }
 
   _state(angle, feedback, feedbackOk) {
@@ -716,6 +742,40 @@ export class SquatCounter extends Exercise {
   ];
   VISIBLE = [1, 2, 3];
 
+  HIP_RETURN = true; // also finish a rep when the hips are back up (touch-and-go, soft knees)
+
+  /**
+   * Touch-and-go reps: many lifters go straight into the next rep with the knees still a
+   * little bent, and from the front or back the knee angle at those tops reads 120-140°,
+   * under the finish line learned from the first lockout (user's own videos 2026-12-18:
+   * 5 reps counted as 0, 3 reps merged into 1). The hips tell it plainly: they come back to
+   * within a few centimetres of where they were while standing. So a rep is also finished
+   * when, after a real descent (hips at least 25% of the standing hip-ankle span lower),
+   * the hips are back within 15% of that descent from the standing height, the knee has
+   * opened 40° from the bottom and is above DOWN_ANGLE. Needs at least 4 frames of really
+   * standing first (otherwise only the knee angle counts, as before). Picture coordinates,
+   * y grows downwards.
+   */
+  _hipBack(angle) {
+    if (!this.HIP_RETURN || this._hipY === null || this._repHipMax === null || this._hipRef.length < 4) return false;
+    const spans = Object.values(this._stand).filter((xs) => xs.length >= 4).map((xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1]);
+    if (!spans.length) return false;
+    const ref = [...this._hipRef].sort((a, b) => a - b)[this._hipRef.length >> 1];
+    const travel = this._repHipMax - ref;
+    if (!(travel >= 0.25 * Math.max(...spans))) return false;
+    const near = this._hipY - ref <= 0.15 * travel && angle >= this._minAngle + 40 && angle > this.DOWN_ANGLE;
+    if (!near && this._hipTop === null) return false;
+    // the top is where the hips stop rising: wait until they start down again (3% of the
+    // descent) or stay put for HIP_TOP_S. A video that ends while they are still rising
+    // leaves the rep unfinished, as before.
+    if (this._hipTop === null || this._hipY < this._hipTop) {
+      this._hipTop = this._hipY;
+      this._hipTopT = this._t;
+      return false;
+    }
+    return this._hipY - this._hipTop > 0.03 * travel || this._t - this._hipTopT >= HIP_TOP_S;
+  }
+
   _checkStand(lm, sides, angle) {
     const {up} = this.thresholds();
     const spans = sides.map(({side:[,h,,a]}) =>
@@ -749,6 +809,7 @@ export class SquatCounter extends Exercise {
     }
 
     const hip = this._middle(lm, sides, 1); // the moving point (hips are what the legs track)
+    this._hipY = hip ? hip[1] : null;
     // Torso: only from shoulders that are really seen (a barbell often hides them). A hidden
     // shoulder used to keep its last position and still be measured and scored.
     const tp = this._torsoPoints(lm);
@@ -1004,6 +1065,7 @@ export class HackSquatCounter extends SquatCounter {
   DOWN_ANGLE = 80; // deep enough: below this
   MAX_TORSO_LEAN = 999; // the pad sets the back angle
   TRACK_DEPTH = false;
+  HIP_RETURN = false; // fixed lines checked on 3 videos; the hips travel along a slanted sled here
 
   /**
    * Fixed lines, not learned from the top like the squat: people stop at very different

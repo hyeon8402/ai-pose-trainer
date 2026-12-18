@@ -24,6 +24,8 @@
 ## 지금 진행 중
 - [핵 스쿼트 인식](hack-squat/README.md) — 영상 3개 검증 → GPT 검토(4·5번) → 반영 완료. 다음은 새 촬영 자료 필요: [5번 반영보고](reviews/2026-12-18_5_Claude_반영보고.md) 4절
 
+- [사용자 본인 스쿼트](my-squat/README.md) — 터치앤고에서 0~2회로 세던 문제 수정(골반 복귀 규칙), GPT 검토 대기
+
 ## 테스트 영상·데이터 목록
 
 영상은 확인용으로 540 폭·30fps로 줄인 것. 관절 데이터 파일 이름은 바벨 스쿼트 `e2e/41946_heavy_landmarks.json.gz`, 핵 스쿼트는 `hack`이 붙어 `e2e/42066hack_heavy_landmarks.json.gz`. 재생할 때 폭·높이는 축소 영상이 아니라 원본 기준(41946·41948·41949 540×1170, 41951 540×810, 42060 1080×620, 42066 890×1268, 42070 812×946). 정답(사람이 본 값)은 `web/tests/videos.test.mjs`의 `TRUTH`에 모델별 현재 출력과 따로 적혀 있음. 관절 데이터(`e2e/<번호>_<모델>_landmarks.json.gz`)는 원본 해상도 기준이고 자동 테스트(`node --test web/tests/*.test.mjs`)가 이걸로 돌아감. 정답은 사용자·Claude가 눈으로 센 값.
@@ -37,6 +39,10 @@
 | 42060 | 핵 스쿼트 | `hack-squat/hack_side_cropped_1080x620.mp4` | 실제, 옆 | 6회 | full·heavy |
 | 42066 | 핵 스쿼트 | `hack-squat/hack2_front_diagonal_42066.mp4` | 실제(인스타), 앞쪽 대각선 | 8회 + 끝에 내려가다 끊김 | full·heavy |
 | 42070 | 핵 스쿼트 | `hack-squat/hack3_diagonal_42070.mp4` | 실제, 앞 옆 대각선·깊게 | 7회 | full·heavy |
+| my27159 | 바벨 스쿼트 | (사용자 본인, 미공개) | 뒤쪽 대각선, 터치앤고 | 4회 + 미완료 1 | full·heavy |
+| my42071 | 바벨 스쿼트 | (사용자 본인, 미공개) | 정면 | 7회 | full·heavy |
+| my29689 | 바벨 스쿼트 | (사용자 본인, 미공개) | 정면, 터치앤고 | 5회 + 미완료 1 | full·heavy |
+| my28993 | 스미스 스쿼트 | (사용자 본인, 미공개) | 옆뒤 대각선 | 8회 + 미완료 1 | full·heavy |
 
 ## 지난 검토 (collab/reviews)
 | 날짜 | 내용 | 반영 결과 (개발기록) |

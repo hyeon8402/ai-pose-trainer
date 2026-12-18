@@ -3,15 +3,15 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawLayers, drawSkeleton } from "./draw.js?v=20261218i";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218i";
-import { LandmarkFilter } from "./filter.js?v=20261218i";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218i";
-import { findExercise } from "./log/catalog.js?v=20261218i";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218i";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218i";
-import { PoseDetector } from "./pose.js?v=20261218i";
-import { betterHip, rail, timingStatus } from "./machine-motion.js?v=20261218i";
+import { drawLayers, drawSkeleton } from "./draw.js?v=20261218j";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218j";
+import { LandmarkFilter } from "./filter.js?v=20261218j";
+import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218j";
+import { findExercise } from "./log/catalog.js?v=20261218j";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218j";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218j";
+import { PoseDetector } from "./pose.js?v=20261218j";
+import { betterHip, rail, timingStatus } from "./machine-motion.js?v=20261218j";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
