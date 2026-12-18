@@ -65,3 +65,10 @@ test("hack squat 42066 (another lifter, front-diagonal): the hip's travel finds 
   assert.equal(f.reps.length, 8);
   h.reps.forEach((r, i) => assert.ok(Math.abs(r.bottom - f.reps[i].bottom) <= 0.2, `rep ${i + 1}: ${r.bottom} vs ${f.reps[i].bottom}`));
 });
+
+test("hack squat 42070 (third lifter): the hip's travel finds 7 reps with both models", () => {
+  const [h, f] = [rail(hipTrack("heavy", "42070hack", 812, 946)), rail(hipTrack("full", "42070hack", 812, 946))];
+  assert.equal(h.reps.length, 7);
+  assert.equal(f.reps.length, 7);
+  h.reps.forEach((r, i) => assert.ok(Math.abs(r.bottom - f.reps[i].bottom) <= 0.2, `rep ${i + 1}: ${r.bottom} vs ${f.reps[i].bottom}`));
+});

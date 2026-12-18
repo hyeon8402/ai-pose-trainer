@@ -121,3 +121,24 @@ for (const model of ["heavy", "full"]) test(`42066 hack squat (another lifter, f
   // left-right is not measured on this machine (the full model used to read 19-30° here)
   assert.ok(full.every((a) => a.asym === null));
 });
+
+for (const model of ["heavy", "full"]) test(`42070 hack squat (third lifter, side-front diagonal, deep), ${model}: 7 reps`, () => {
+  // 812x946 at 120 fps, resampled to 30. 7 bottoms at about 2.6, 6.0, 10.2, 14.8, 20.2, 25.1, 29.2 s
+  // (counted by eye from the hip's travel); both models read the bottom knee angle at 46-53°.
+  const frames = load("42070hack", model);
+  const c = new HackSquatCounter();
+  c.setUp(null);
+  const f = new LandmarkFilter();
+  const dur = frames.at(-1).t;
+  let j = 0;
+  for (let i = 0; i <= Math.floor(dur * 30); i++) {
+    const t = i / 30;
+    while (j + 1 < frames.length && Math.abs(frames[j + 1].t - t) <= Math.abs(frames[j].t - t)) j++;
+    const fr = frames[j];
+    const raw = fr.l ? fr.l.map(([x, y, z, v], k) => [x * 812, y * 946, v, ...fr.w[k]]) : null;
+    c.update(f.apply(raw, 100 + t), 100 + t);
+  }
+  c.finish(100 + dur);
+  assert.equal(c.count, 7);
+  assert.ok(c.attempts.filter((a) => a.full).every((a) => !a.check && a.asym === null));
+});
