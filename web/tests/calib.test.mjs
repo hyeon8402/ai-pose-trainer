@@ -1,0 +1,197 @@
+// Six-face calibration and the automatic gyro offset (web/js/calib.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Corrector, FACES, FaceCalibrator, checkCalibration, clearCal, loadCal, saveCal, solveCalibration } from "../js/calib.js";
+import { ImuProcessor } from "../js/imu.js";
+import { ThighProcessor } from "../js/thigh.js";
+import { D2R, mul, rotAxis, rng, simulate } from "./sim.mjs";
+
+const BAD = { ab: [0.06, -0.06, 0.08], sc: [1.03, 0.97, 1.04], gb: [4, -3, 2.5] };
+const TYPICAL = { ab: [0.03, -0.02, 0.04], sc: [1.01, 0.99, 1.02], gb: [1.5, -1, 0.7] };
+const distort = (S, c, t0 = 0) => S.map((s) => ({ t: s.t + t0, a: s.a.map((x, i) => x * c.sc[i] + c.ab[i]), g: s.g.map((x, i) => x + c.gb[i]) }));
+// world-from-sensor rotation that lays the sensor on each face (that axis pointing up)
+const FACE_R = { "+z": [[1, 0, 0], 0], "-z": [[1, 0, 0], 180], "+x": [[0, 1, 0], -90], "-x": [[0, 1, 0], 90], "+y": [[1, 0, 0], 90], "-y": [[1, 0, 0], -90] };
+
+/** Lay the sensor on each face for `hold` s (on a table tilted `tilt`°), picking it up in between. */
+function sixFaces(chip, { hold = 2, tilt = 2, order = FACES.map((f) => f.key), seed = 1 } = {}) {
+  const table = rotAxis([0.3, 1, 0], tilt * D2R);
+  const out = [];
+  let t0 = 0;
+  for (const key of order) {
+    const [axis, deg] = FACE_R[key];
+    const R = mul(table, rotAxis(axis, deg * D2R));
+    out.push(...distort(simulate(() => R, () => [0, 0, 0], hold, { seed: seed++, gyroBias: [0, 0, 0] }), chip, t0));
+    t0 += hold + 0.01;
+    // picking it up and turning it over: shaky and rotating
+    const turn = simulate((t) => mul(R, rotAxis([1, 1, 0], 2 * t)), (t) => [0, 0, 0.05 * Math.sin(8 * t)], 0.8, { seed: seed++, gyroBias: [0, 0, 0] });
+    out.push(...distort(turn, chip, t0));
+    t0 += 0.81;
+  }
+  return out;
+}
+
+test("six faces of a bad chip: offsets, scales and gyro offset come back (table tilted 2°)", () => {
+  const c = new FaceCalibrator();
+  const events = [];
+  for (const s of sixFaces(BAD)) {
+    const e = c.push(s);
+    if (e === "captured") events.push(c.current);
+  }
+  assert.deepEqual(events.sort(), FACES.map((f) => f.key).sort());
+  const cal = c.result();
+  cal.offset.forEach((x, i) => assert.ok(Math.abs(x - BAD.ab[i]) < 0.006, `offset ${i}: ${x.toFixed(4)} vs ${BAD.ab[i]}`));
+  cal.scale.forEach((x, i) => assert.ok(Math.abs(x - BAD.sc[i]) < 0.006, `scale ${i}: ${x.toFixed(4)} vs ${BAD.sc[i]}`));
+  cal.gyroBias.forEach((x, i) => assert.ok(Math.abs(x - BAD.gb[i]) < 0.4, `gyro ${i}: ${x.toFixed(2)} vs ${BAD.gb[i]}`));
+});
+
+test("calibration: any face order, a face twice is 'same', not done until all six, too short a hold is not captured", () => {
+  const c = new FaceCalibrator();
+  const order = ["-y", "+x", "+x", "-z", "+z", "+y"];
+  let same = 0;
+  for (const s of sixFaces(TYPICAL, { order })) if (c.push(s) === "same") same++;
+  assert.ok(same > 0);
+  assert.equal(c.done, false); // -x missing
+  assert.equal(c.result(), null);
+  const short = new FaceCalibrator();
+  for (const s of sixFaces(TYPICAL, { hold: 0.8 })) short.push(s);
+  assert.equal(Object.keys(short.faces).length, 0);
+});
+
+test("calibration: a sensor that kept moving is not captured, and wild values are refused", () => {
+  const c = new FaceCalibrator();
+  const shaky = simulate((t) => rotAxis([1, 0, 0], 0.2 * Math.sin(6 * t)), (t) => [0, 0, 0.01 * Math.sin(20 * t)], 4, { seed: 3 });
+  for (const s of shaky) c.push(s);
+  assert.equal(Object.keys(c.faces).length, 0);
+  assert.match(checkCalibration({ offset: [0.3, 0, 0], scale: [1, 1, 1], gyroBias: [0, 0, 0] }), /오차가 너무 커요/);
+  assert.match(checkCalibration({ offset: [0, 0, 0], scale: [1.2, 1, 1], gyroBias: [0, 0, 0] }), /배율/);
+  assert.equal(checkCalibration({ offset: [0.02, 0, 0], scale: [1.01, 1, 1], gyroBias: [1, 0, 0] }), null);
+  const faces = Object.fromEntries(FACES.map((f) => [f.key, { a: [0, 1, 2].map((i) => (i === f.axis ? f.sign * 1.5 : 0)), g: [0, 0, 0] }]));
+  assert.throws(() => solveCalibration(faces), /배율/);
+});
+
+test("the gyro offset is learned by itself while the sensor rests (no calibration)", () => {
+  const corr = new Corrector(null);
+  const still = distort(simulate(() => rotAxis([1, 2, 3], 1), () => [0, 0, 0], 8, { seed: 4, gyroBias: [0, 0, 0] }), TYPICAL);
+  let last;
+  for (const s of still) last = corr.apply(s);
+  corr.gyroBias.forEach((x, i) => assert.ok(Math.abs(x - TYPICAL.gb[i]) < 0.3, `gyro ${i}: ${x.toFixed(2)}`));
+  assert.ok(Math.hypot(...last.g) < 2);
+});
+
+test("bad chip, wrist: calibration brings the speed back (−26 % at worst without it)", () => {
+  const cal = (() => {
+    const c = new FaceCalibrator();
+    for (const s of sixFaces(BAD)) c.push(s);
+    return c.result();
+  })();
+  for (const seed of [11, 12, 13]) {
+    const r = rng(seed);
+    const mount = rotAxis([r(), r(), r() + 0.1], Math.PI * r());
+    const reps = 5, depth = 0.45, down = 1.4, up = 0.9, cycle = down + up + 0.3, brace = 1.5;
+    const z = (t) => {
+      const u = t - brace;
+      if (u < 0 || u >= reps * cycle) return 0;
+      const k = u % cycle;
+      if (k < down) return (-depth * (1 - Math.cos((Math.PI * k) / down))) / 2;
+      if (k < down + up) return (-depth * (1 + Math.cos((Math.PI * (k - down)) / up))) / 2;
+      return 0;
+    };
+    const S = distort(simulate(() => mount, (t) => [0, 0, z(t)], brace + reps * cycle + 1.5, { seed, gyroBias: [0, 0, 0] }), BAD);
+    const corr = new Corrector(cal);
+    const p = new ImuProcessor();
+    for (const s of S) p.push(corr.apply(s));
+    assert.equal(p.reps.length, 5);
+    for (const rep of p.reps) assert.ok(Math.abs(rep.meanVelocity - depth / up) / (depth / up) < 0.08, `mount ${seed}: ${rep.meanVelocity.toFixed(3)}`);
+  }
+});
+
+test("typical chip, thigh: calibration brings the depth within 2.5° (3–6° off without it)", () => {
+  const cal = (() => {
+    const c = new FaceCalibrator();
+    for (const s of sixFaces(TYPICAL)) c.push(s);
+    return c.result();
+  })();
+  for (const seed of [1, 2, 3]) {
+    const r = rng(seed * 7 + 3);
+    const mount = rotAxis([r(), r(), r() + 0.1], Math.PI * r());
+    const depth = (k) => 95 - 3 * k;
+    const theta = (t) => {
+      const u = t - 1;
+      if (u < 0 || u >= 5 * 2.9) return 0;
+      const k = Math.floor(u / 2.9), w = u % 2.9;
+      const d = depth(k) * D2R;
+      if (w < 1.5) return (d * (1 - Math.cos((Math.PI * w) / 1.5))) / 2;
+      if (w < 1.7) return d;
+      if (w < 2.7) return (d * (1 + Math.cos((Math.PI * (w - 1.7)) / 1))) / 2;
+      return 0;
+    };
+    const R = (t) => mul([[1, 0, 0], [0, Math.cos(theta(t)), -Math.sin(theta(t))], [0, Math.sin(theta(t)), Math.cos(theta(t))]], mount);
+    const p = (t) => [0, 0.05 * Math.sin(theta(t)), -0.45 * (1 - Math.cos(theta(t))) - 0.3 * Math.cos(theta(t))];
+    const S = distort(simulate(R, p, 17, { seed, gyroBias: [0, 0, 0] }), TYPICAL);
+    const corr = new Corrector(cal);
+    const tp = new ThighProcessor();
+    for (const s of S) tp.push(corr.apply(s));
+    assert.equal(tp.reps.length, 5, `mount ${seed}`);
+    tp.reps.forEach((x, k) => assert.ok(Math.abs(x.depth - depth(k)) < 2.5, `mount ${seed} rep ${k + 1}: ${x.depth.toFixed(1)} vs ${depth(k)}`));
+  }
+});
+
+test("calibration is kept per sensor", () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  const cal = { offset: [0.01, 0, -0.02], scale: [1, 1.01, 0.99], gyroBias: [1, 0, 0], at: 1 };
+  assert.ok(saveCal("dev-A", cal, storage));
+  assert.deepEqual(loadCal("dev-A", storage), cal);
+  assert.equal(loadCal("dev-B", storage), null);
+  storage.setItem("ai-pose-trainer.sensorCal.dev-C", JSON.stringify({ offset: [1, 1, 1], scale: [1, 1, 1], gyroBias: [0, 0, 0] }));
+  assert.equal(loadCal("dev-C", storage), null); // implausible: ignored
+  clearCal("dev-A", storage);
+  assert.equal(loadCal("dev-A", storage), null);
+});
+
+test("after calibrating, strapping the sensor on (a big turn) needs ~2 s of rest: shown as 'ready', then speeds are right", () => {
+  const cal = (() => {
+    const c = new FaceCalibrator();
+    for (const s of sixFaces(TYPICAL)) c.push(s);
+    return c.result();
+  })();
+  const r = rng(12);
+  const mount = rotAxis([r(), r(), r() + 0.1], Math.PI * r());
+  const lastR = mul(rotAxis([0.3, 1, 0], 2 * D2R), rotAxis([1, 0, 0], -90 * D2R));
+  const M = mul(mount, [0, 1, 2].map((i) => [0, 1, 2].map((j) => lastR[j][i])));
+  const ang = Math.acos(Math.max(-1, Math.min(1, (M[0][0] + M[1][1] + M[2][2] - 1) / 2)));
+  const ax = [M[2][1] - M[1][2], M[0][2] - M[2][0], M[1][0] - M[0][1]];
+  const strapR = (t) => mul(rotAxis(ax, ang * Math.min(1, Math.max(0, t / 1.5))), lastR);
+  const reps = 5, depth = 0.45, down = 1.4, up = 0.9, cycle = down + up + 0.3;
+  const run = (brace) => {
+    const z = (t) => {
+      const u = t - brace;
+      if (u < 0 || u >= reps * cycle) return 0;
+      const k = u % cycle;
+      if (k < down) return (-depth * (1 - Math.cos((Math.PI * k) / down))) / 2;
+      if (k < down + up) return (-depth * (1 + Math.cos((Math.PI * (k - down)) / up))) / 2;
+      return 0;
+    };
+    const flips = sixFaces(TYPICAL);
+    const t1 = flips.at(-1).t + 0.01;
+    const strap = distort(simulate(strapR, (t) => [0, 0.1 * Math.sin(Math.PI * Math.min(1, t / 1.5)), 0], 1.5, { seed: 98, gyroBias: [0, 0, 0] }), TYPICAL, t1);
+    const t2 = t1 + 1.51;
+    const set = distort(simulate(() => mount, (t) => [0, 0, z(t)], brace + reps * cycle + 1.5, { seed: 99, gyroBias: [0, 0, 0] }), TYPICAL, t2);
+    const corr = new Corrector(cal);
+    const p = new ImuProcessor();
+    for (const s of flips) p.push(corr.apply(s));
+    p.startSet();
+    let readyAtStart = null;
+    for (const s of [...strap, ...set]) {
+      p.push(corr.apply(s));
+      if (readyAtStart === null && s.t >= t2 + brace) readyAtStart = p.ready;
+    }
+    return { p, readyAtStart };
+  };
+  const ok = run(2.5);
+  assert.ok(ok.readyAtStart);
+  assert.equal(ok.p.reps.length, 5);
+  for (const rep of ok.p.reps) assert.ok(Math.abs(rep.meanVelocity - depth / up) / (depth / up) < 0.08, `${rep.meanVelocity.toFixed(3)}`);
+  // started 1 s after strapping on: not ready yet — the screen says so
+  assert.equal(run(1).readyAtStart, false);
+});

@@ -3,6 +3,7 @@
 
 import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261218c";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261218c";
+import { Corrector, FACES, FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js?v=20261219a";
 import { exerciseList, findExercise } from "./log/catalog.js";
 import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 
@@ -14,6 +15,9 @@ const st = {
   device: null,
   ctrl: null,
   proc: new ImuProcessor(),
+  corr: new Corrector(null), // six-face calibration (per sensor) + automatic gyro offset
+  cal: null,
+  calib: null, // a FaceCalibrator while calibrating
   thigh: new ThighProcessor(),
   mode: (() => {
     try {
@@ -89,6 +93,74 @@ $("mode-seg").addEventListener("click", (e) => {
   if (b) setMode(b.dataset.mode);
 });
 
+// ---- calibration (web/js/calib.js) ------------------------------------------------------
+const calId = () => st.device?.id || st.device?.name || "sensor";
+const fmtCal = (c) => `가속도 오차 ${c.offset.map((x) => Math.round(x * 1000)).join(" / ")} mg · 배율 ${c.scale.map((x) => (x * 100).toFixed(1)).join(" / ")}% · 자이로 ${c.gyroBias.map((x) => x.toFixed(1)).join(" / ")} °/s`;
+function renderCal() {
+  const on = st.device?.gatt?.connected;
+  $("cal-card").hidden = !on;
+  if (!on) return;
+  const running = Boolean(st.calib);
+  $("cal-run").hidden = !running;
+  $("btn-cal").textContent = running ? "그만하기" : st.cal ? "다시 하기" : "캘리브레이션 시작";
+  $("btn-cal-clear").hidden = running || !st.cal;
+  $("cal-state").textContent = running ? `${Object.keys(st.calib.faces).length}/6` : st.cal ? "완료" : "안 함";
+  $("cal-state").classList.toggle("on", Boolean(st.cal) && !running);
+  $("cal-note").innerHTML = st.cal && !running
+    ? `${new Date(st.cal.at).toLocaleDateString("ko-KR")}에 한 값을 쓰고 있어요.<br><span class="muted">${fmtCal(st.cal)}</span>`
+    : "센서마다 조금씩 다른 오차를 한 번 재서 이 폰에 저장해요 (30초쯤). <b>센서마다 처음 한 번만</b> 하면 돼요.";
+  if (running) {
+    const c = st.calib;
+    $("cal-faces").innerHTML = FACES.map((f) => {
+      const ok = c.faces[f.key];
+      const now = c.current === f.key && !ok;
+      return `<div class="${ok ? "ok" : now ? "now" : ""}">${ok ? "✓" : f.key.toUpperCase()}${now ? `<i style="width:${Math.round(c.progress * 100)}%"></i>` : ""}</div>`;
+    }).join("");
+    const cur = c.current && c.faces[c.current] ? "이 면은 끝났어요. 다른 면으로 돌려 주세요" : c.current ? "좋아요, 그대로 두세요…" : "센서를 책상에 놓아 주세요";
+    $("cal-now").textContent = cur;
+  }
+}
+let calDrawn = 0;
+function onCalSample(raw) {
+  const e = st.calib.push(raw);
+  if (e === "captured") {
+    navigator.vibrate?.(40);
+    if (st.calib.done) return finishCal();
+  }
+  const now = performance.now();
+  if (e === "captured" || now - calDrawn > 150) {
+    calDrawn = now;
+    renderCal();
+  }
+}
+function finishCal() {
+  try {
+    const cal = st.calib.result();
+    st.calib = null;
+    st.cal = cal;
+    saveCal(calId(), cal);
+    st.corr = new Corrector(cal);
+    newSet(false);
+    toast("캘리브레이션을 저장했어요. 이제 이 센서는 이 값으로 재요", 3500);
+  } catch (error) {
+    st.calib = null;
+    toast(error.message, 5000);
+  }
+  renderCal();
+}
+$("btn-cal").addEventListener("click", () => {
+  st.calib = st.calib ? null : new FaceCalibrator();
+  renderCal();
+});
+$("btn-cal-clear").addEventListener("click", () => {
+  clearCal(calId());
+  st.cal = null;
+  st.corr = new Corrector(null);
+  newSet(false);
+  renderCal();
+  toast("캘리브레이션을 지웠어요");
+});
+
 // ---- Bluetooth --------------------------------------------------------------------
 async function connect() {
   if (!navigator.bluetooth) return toast("이 브라우저는 블루투스를 못 써요. 안드로이드 크롬에서 열어 주세요", 4000);
@@ -117,8 +189,11 @@ async function openGatt() {
   data.addEventListener("characteristicvaluechanged", (e) => onData(e.target.value));
   await data.startNotifications();
   st.lastSeq = null;
+  st.cal = loadCal(calId());
+  st.corr = new Corrector(st.cal);
   newSet(false);
   renderConn();
+  renderCal();
   toast("센서가 연결됐어요. 자세를 잡으면 저절로 준비돼요");
 }
 
@@ -160,6 +235,8 @@ async function sendCtrl(ch) {
 
 function renderConn() {
   const on = Boolean(st.device && st.device.gatt && st.device.gatt.connected);
+  if (!on) st.calib = null;
+  renderCal();
   $("conn-pill").textContent = on ? "연결됨" : "연결 안 됨";
   $("conn-pill").classList.toggle("on", on);
   $("btn-connect").hidden = on;
@@ -180,8 +257,10 @@ function onData(view) {
   }
   st.lastSeq = p.seq;
   let changed = false;
-  for (const s of p.samples) {
-    st.samples.push(s);
+  for (const raw of p.samples) {
+    st.samples.push(raw); // the CSV keeps what the sensor sent
+    if (st.calib) onCalSample(raw);
+    const s = st.corr.apply(raw);
     // both run all the time, so switching the mode mid-set loses nothing
     const ev = st.proc.push(s);
     const evT = st.thigh.push(s);
@@ -308,7 +387,7 @@ function draw() {
     $("live-line").textContent = t.ready ? `준비됨 ✓ · 허벅지 ${Math.round(t.angle)}°${lost}` : `기준 잡는 중 — 서서 자세를 잡아 주세요${lost}`;
   } else {
     const p = st.proc;
-    $("live-line").textContent = `${p.ready ? "준비됨 ✓" : "자세 잡고 잠깐(약 1초) 멈추면 준비돼요"} · 지금 속도 ${p.v.toFixed(2)} m/s · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
+    $("live-line").textContent = `${p.ready ? "준비됨 ✓" : "자세 잡고 잠깐(2초쯤) 멈추면 준비돼요"} · 지금 속도 ${p.v.toFixed(2)} m/s · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
   }
 }
 

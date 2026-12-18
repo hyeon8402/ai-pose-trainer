@@ -45,6 +45,11 @@
     #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
     ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
     [hidden] { display: none !important; }
+    .cal-faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0; }
+    .cal-faces div { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 8px 2px; text-align: center; font-size: .72rem; font-weight: 800; color: var(--muted); position: relative; overflow: hidden; }
+    .cal-faces div i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acct); }
+    .cal-faces div.now { border-color: var(--acct); color: var(--text); }
+    .cal-faces div.ok { background: rgba(52,211,153,.16); border-color: rgba(52,211,153,.45); color: var(--good); }
   </style>
 </head>
 <body>
@@ -68,6 +73,20 @@
         <button class="btn small grow" type="button" id="btn-off">센서 끄기</button>
       </div>
       <p class="note">처음이면 센서에 프로그램을 먼저 넣어 주세요 → <a href="sensor/install.html" style="color:var(--acct)">센서 설치 페이지</a> (PC 크롬)</p>
+    </section>
+
+    <section class="card" id="cal-card" hidden>
+      <div class="row"><b class="grow">캘리브레이션</b><span class="pill" id="cal-state">안 함</span></div>
+      <p class="note" id="cal-note">센서마다 조금씩 다른 오차를 한 번 재서 이 폰에 저장해요 (30초쯤). <b>센서마다 처음 한 번만</b> 하면 돼요.</p>
+      <div id="cal-run" hidden>
+        <p class="note">센서를 <b>책상 위에</b> 6가지로 하나씩 눕혀 두세요: <b>화면 위</b>, <b>화면 아래</b>, <b>긴 옆면 두 쪽</b>, <b>위아래 끝으로 세우기 두 가지</b>. 놓을 때마다 1초쯤 손을 떼고 기다리면 칸이 초록이 돼요. 순서는 상관없어요.</p>
+        <div class="cal-faces" id="cal-faces"></div>
+        <p class="note" id="cal-now">센서를 책상에 놓아 주세요</p>
+      </div>
+      <div class="row">
+        <button class="btn small grow" type="button" id="btn-cal">캘리브레이션 시작</button>
+        <button class="btn small" type="button" id="btn-cal-clear" hidden>지우기</button>
+      </div>
     </section>
 
     <section class="card">
@@ -112,7 +131,7 @@
       <ol class="steps">
         <li>센서 옆 전원 버튼을 눌러 켜요 (화면에 WAITING…)</li>
         <li><b>센서 연결</b> → 목록에서 <b>AI PT Sensor</b> 선택</li>
-        <li>센서를 붙이고 운동 시작. <b>따로 멈출 필요는 없어요</b>: 바를 잡고 자세 잡는 동안 저절로 맞춰지고, 화면에 <b>준비됨</b>이 떠요 (손목은 약 1초, 허벅지는 서 있는 0.2초)</li>
+        <li>센서를 차고 화면에 <b>준비됨 ✓</b>이 뜨면 시작해요. 따로 멈추는 단계는 없어요: 바를 잡고 자세 잡는 동안 저절로 맞춰져요 (손목은 찬 뒤 보통 2초, 허벅지는 서 있는 0.2초). 준비됨이 뜨기 전에 시작하면 처음 몇 회 속도가 틀릴 수 있어요</li>
         <li>운동하면 반복이 세어지고 속도가 나와요</li>
         <li>세트가 끝나면 kg 넣고 <b>운동 기록에 저장</b></li>
       </ol>
@@ -120,6 +139,6 @@
     </section>
   </main>
   <div id="toast" hidden></div>
-  <script type="module" src="js/sensor.js?v=20261218c"></script>
+  <script type="module" src="js/sensor.js?v=20261219a"></script>
 </body>
 </html>

@@ -137,13 +137,14 @@ export class RepDetector {
  * live as they happen and get their final numbers when the sensor rests (e.g. at the
  * top between reps, or at the end of the set).
  */
+const MAX_SPEED = 4; // m/s: faster than any lift (jumps and snatches peak near 2.5–3)
+
 export class ImuProcessor {
   constructor(options = {}) {
     this.o = { ...DEFAULTS, ...options };
     this.up = null;
     this.bias = 0; // accelerometer offset along "up", g
     this.rawAvg = null; // "up" reading averaged over ~0.3 s (calm = it stays put)
-    this.gyroBias = [0, 0, 0]; // °/s, learned while resting
     this.reset();
   }
 
@@ -161,7 +162,7 @@ export class ImuProcessor {
     this.live = new RepDetector(this.o);
     this.final = []; // reps whose movement has ended (corrected numbers)
     this.pendingEcc = null; // a lowering that ended in a pause, waiting for its lift
-    this.ref = this.up ? [...this.up] : null;
+    this.ref = null; // the pose of the first rest of the set: the start pose (see push)
     this.tilt = 0;
     this.accV = 0;
     this.aSm = 0; // smoothed acceleration along the lift, m/s²
@@ -194,12 +195,22 @@ export class ImuProcessor {
       const c = cross(w, this.up);
       this.up = unit(this.up.map((x, i) => x - c[i]));
       const calm = Math.abs(aN - 1) < 0.05 && gyroMag < 30;
-      const k = calm ? 0.02 : 0.002;
       const ua = unit(s.a);
+      this.aFast ??= [...s.a];
+      this.aSlow ??= [...s.a];
+      // Resting (no turning, steady reading) but "up" is more than 5° off what the
+      // accelerometer says: the turn was missed (Bluetooth lost the packets while the
+      // sensor was being turned over, e.g. after calibration) — catch up in ~0.1 s
+      // instead of drifting for seconds. Steady = the reading barely changes (any offset).
+      // steady: a 0.05 s average of the reading sits on its 0.3 s average (noise averaged out)
+      const steadyA = Math.hypot(...this.aFast.map((x, i) => x - this.aSlow[i])) < 0.02;
+      const off = Math.acos(Math.max(-1, Math.min(1, dot(this.up, ua))));
+      const k = gyroMag < 8 && steadyA && off > (5 * Math.PI) / 180 ? 0.1 : calm ? 0.02 : 0.002;
       this.up = unit(this.up.map((x, i) => x * (1 - k) + ua[i] * k));
     }
-    if (!this.ref) this.ref = [...this.up];
-    this.tilt = (Math.acos(Math.max(-1, Math.min(1, dot(this.up, this.ref)))) * 180) / Math.PI;
+    this.aFast = this.aFast ? this.aFast.map((x, i) => x + (s.a[i] - x) * Math.min(1, dt / 0.05)) : [...s.a];
+    this.aSlow = this.aSlow ? this.aSlow.map((x, i) => x + (s.a[i] - x) * Math.min(1, dt / 0.3)) : [...s.a];
+    this.tilt = this.ref ? (Math.acos(Math.max(-1, Math.min(1, dot(this.up, this.ref)))) * 180) / Math.PI : 0;
 
     // 2. vertical acceleration (m/s², + = lifting direction) and stillness
     // the accelerometer reads a little off (offset of a few hundredths of a g): learn
@@ -212,8 +223,10 @@ export class ImuProcessor {
     // also: a reading that holds steady with no rotation for stillTime × 3 (0.9 s) is a
     // rest, whatever it reads — learn the offset right there. (0.9 s of calm was already
     // always a rest; this only stops the offset from hiding it.)
+    // (compared on a 0.05 s average so sensor noise alone doesn't break "steady")
     this.rawAvg = this.rawAvg === null ? raw : this.rawAvg + (raw - this.rawAvg) * Math.min(1, dt / 0.3);
-    const steady = gyroMag < o.stillGyro && Math.abs(raw - this.rawAvg) < o.stillAcc / 2;
+    this.rawFast = this.rawFast == null ? raw : this.rawFast + (raw - this.rawFast) * Math.min(1, dt / 0.05);
+    const steady = gyroMag < o.stillGyro && Math.abs(this.rawFast - this.rawAvg) < o.stillAcc / 2;
     this.steadyFor = steady ? (this.steadyFor ?? 0) + dt : 0;
     if (this.steadyFor >= o.stillTime * 3 && this.calmFor < o.stillTime * 3) {
       this.bias = this.rawAvg;
@@ -250,6 +263,10 @@ export class ImuProcessor {
     // a set only a long movement does (a touch-and-go set has no rest at all)
     else if (this.movingFor > (this.final.length || this.live.reps.length ? 6 : 2)) this.ready = false;
 
+    // the start pose: where the sensor rests before the set's first rep; tilt = how far it
+    // has turned from there (speed itself always runs along gravity, the true up)
+    if (this.still && !this.ref && !this.final.length && !this.live.reps.length) this.ref = [...this.up];
+
     let event = null;
     if (this.still) {
       this.bias += (raw - this.bias) * 0.05;
@@ -262,7 +279,16 @@ export class ImuProcessor {
       this.seg.t.push(s.t);
       this.seg.a.push(aUp);
       this.v += aUp * dt;
-      if (this.live.push(s.t, this.v)) event = "rep";
+      if (Math.abs(this.v) > MAX_SPEED) {
+        // no lift goes this fast: the estimate has run away (the sensor was turned over or
+        // shaken, e.g. during calibration). Drop this movement instead of carrying a huge
+        // speed into the set — it would take seconds of rest to come back from.
+        this.v = 0;
+        this.seg = null;
+        this.live = new RepDetector(o);
+        this.calmFor = 0;
+        this.lost = (this.lost ?? 0) + 1;
+      } else if (this.live.push(s.t, this.v)) event = "rep";
     }
     // lifting now: the next push the other way starts the next lowering
     const wasLifting = this.lifting;
