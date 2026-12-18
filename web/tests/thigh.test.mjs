@@ -190,3 +190,35 @@ test("wrist: only a 0.4 s brace: the reps are still counted, the app shows it wa
   assert.equal(p.reps.length, 5);
   assert.equal(readyAtStart, false);
 });
+
+// ---- chip errors (MPU6886-class: accelerometer offset up to ~±0.06 g per axis, scale ±3 %,
+// gyro offset a few °/s). Before 2026-12-19 an offset over 0.03 g along "up" meant the wrist
+// mode never saw a rest, never learned the offset and counted nothing.
+const CHIPS = {
+  typical: { ab: [0.03, -0.02, 0.04], sc: [1.01, 0.99, 1.02], gb: [1.5, -1, 0.7] },
+  bad: { ab: [0.06, -0.06, 0.08], sc: [1.03, 0.97, 1.04], gb: [4, -3, 2.5] },
+};
+export const distort = (S, c) => S.map((s) => ({ t: s.t, a: s.a.map((x, i) => x * c.sc[i] + c.ab[i]), g: s.g.map((x, i) => x + c.gb[i]) }));
+function wristPlain(seed) {
+  const r = rng(seed);
+  const mount = rotAxis([r(), r(), r() + 0.1], Math.PI * r());
+  const reps = 5, depth = 0.45, down = 1.4, up = 0.9, cycle = down + up + 0.3, brace = 1.5;
+  const z = (t) => {
+    const u = t - brace;
+    if (u < 0 || u >= reps * cycle) return 0;
+    const k = u % cycle;
+    if (k < down) return (-depth * (1 - Math.cos((Math.PI * k) / down))) / 2;
+    if (k < down + up) return (-depth * (1 + Math.cos((Math.PI * (k - down)) / up))) / 2;
+    return 0;
+  };
+  return { samples: simulate(() => mount, (t) => [0, 0, z(t)], brace + reps * cycle + 1.5, { seed, gyroBias: [0, 0, 0] }), truth: depth / up };
+}
+for (const [name, chip] of Object.entries(CHIPS)) test(`wrist: a ${name} chip's offsets still give 5 reps (3 mounts)`, () => {
+  for (const seed of [11, 12, 13]) {
+    const { samples, truth } = wristPlain(seed);
+    const p = new ImuProcessor();
+    for (const s of distort(samples, chip)) p.push(s);
+    assert.equal(p.reps.length, 5, `mount ${seed}`);
+    if (name === "typical") for (const rep of p.reps) assert.ok(Math.abs(rep.meanVelocity - truth) / truth < 0.1, `mount ${seed}: ${rep.meanVelocity.toFixed(3)}`);
+  }
+});

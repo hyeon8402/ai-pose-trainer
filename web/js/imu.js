@@ -142,6 +142,8 @@ export class ImuProcessor {
     this.o = { ...DEFAULTS, ...options };
     this.up = null;
     this.bias = 0; // accelerometer offset along "up", g
+    this.rawAvg = null; // "up" reading averaged over ~0.3 s (calm = it stays put)
+    this.gyroBias = [0, 0, 0]; // °/s, learned while resting
     this.reset();
   }
 
@@ -201,8 +203,22 @@ export class ImuProcessor {
 
     // 2. vertical acceleration (m/s², + = lifting direction) and stillness
     // the accelerometer reads a little off (offset of a few hundredths of a g): learn
-    // that offset whenever the sensor rests, and take it away
+    // that offset whenever the sensor rests, and take it away.
     const raw = dot(s.a, this.up) - 1;
+    // The offset is learned while still, and "still" needs the reading near 0 after the
+    // offset — so a chip whose offset is over stillAcc (0.03 g; they read up to ±0.06 g off,
+    // and the part along "up" changes when the sensor turns) was never still, never learned
+    // it and counted nothing (or flickered in and out when the offset sat near 0.03 g). So
+    // also: a reading that holds steady with no rotation for stillTime × 3 (0.9 s) is a
+    // rest, whatever it reads — learn the offset right there. (0.9 s of calm was already
+    // always a rest; this only stops the offset from hiding it.)
+    this.rawAvg = this.rawAvg === null ? raw : this.rawAvg + (raw - this.rawAvg) * Math.min(1, dt / 0.3);
+    const steady = gyroMag < o.stillGyro && Math.abs(raw - this.rawAvg) < o.stillAcc / 2;
+    this.steadyFor = steady ? (this.steadyFor ?? 0) + dt : 0;
+    if (this.steadyFor >= o.stillTime * 3 && this.calmFor < o.stillTime * 3) {
+      this.bias = this.rawAvg;
+      this.calmFor = Math.max(this.calmFor, o.stillTime * 3); // it has been resting all along
+    }
     const aUp = (raw - this.bias) * G * o.direction;
     this.accV = aUp / G;
     // A slow, steady lowering (a 3 s negative on a weight stack, with no rotation at all)
