@@ -1,7 +1,10 @@
-// Real videos as regression cases: landmarks precomputed with the LITE pose model in Python
-// (e2e/*_lite_landmarks.json[.gz]) and replayed at 30 fps like the app's video analysis.
-// Lite counts fewer reps than the phone's full/heavy model (41949 has 5 real reps, lite
-// finds 2), so these check "no change for the worse", not true accuracy.
+// Real videos as regression cases: landmarks precomputed in Python with the same MediaPipe
+// models the phone uses (full: live camera, heavy: video analysis) and with lite, saved as
+// e2e/<video>_<model>_landmarks.json[.gz], replayed at 30 fps like the app's video analysis.
+// What really happens in each video (checked by eye):
+//   41948: 1 good rep, then a failed rep (bar dumped) right before an edited cut
+//   41946: 3 reps (back view, edited), 41951: 2 reps (AI video, 540x810)
+//   41949: 5 reps, the video ends while the 5th rep is still coming up
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,10 +13,10 @@ import { LandmarkFilter } from "../js/filter.js";
 import { SquatCounter } from "../js/exercises.js";
 
 const dir = new URL("../../e2e/", import.meta.url);
-function load(name) {
-  const plain = new URL(`${name}_lite_landmarks.json`, dir);
+function load(name, model = "lite") {
+  const plain = new URL(`${name}_${model}_landmarks.json`, dir);
   if (fs.existsSync(plain)) return JSON.parse(fs.readFileSync(plain, "utf8"));
-  return JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`${name}_lite_landmarks.json.gz`, dir))).toString("utf8"));
+  return JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`${name}_${model}_landmarks.json.gz`, dir))).toString("utf8"));
 }
 
 function replay(frames, { pick, W = 540, H = 1170, fps = 30 }) {
@@ -33,27 +36,33 @@ function replay(frames, { pick, W = 540, H = 1170, fps = 30 }) {
   return c;
 }
 
-for (const pick of [false, true]) {
-  const way = pick ? "body-profile way" : "old way";
-  test(`41948 (failed rep + edited cut), ${way}: 1 good rep, the failed one set aside`, () => {
-    const c = replay(load("41948"), { pick });
-    const full = c.attempts.filter((a) => a.full);
-    assert.equal(c.count, 1);
-    assert.equal(full.length, 2);
-    assert.equal(full[0].check, null);
-    assert.ok(["cut", "stand"].includes(full[1].check), `second rep: ${full[1].check}`);
-  });
-  test(`41946 (3 reps, back view, cuts), ${way}: 3 reps, none set aside`, () => {
-    const c = replay(load("41946"), { pick });
-    assert.equal(c.count, 3);
-    assert.ok(c.attempts.every((a) => !a.check));
-  });
-  test(`41949 (5 reps; lite finds 2), ${way}: no fewer than before`, () => {
-    const c = replay(load("41949"), { pick });
-    assert.ok(c.count >= 2, `count ${c.count}`);
-  });
-  test(`41951 (AI video, 2 reps), ${way}: 2 reps`, () => {
-    const c = replay(load("41951"), { pick, H: 810 });
-    assert.equal(c.count, 2);
-  });
+for (const model of ["lite", "full", "heavy"]) {
+  for (const pick of [false, true]) {
+    const way = `${model}, ${pick ? "body-profile way" : "old way"}`;
+    test(`41948 (failed rep + edited cut), ${way}: 1 good rep, the failed one set aside`, () => {
+      const c = replay(load("41948", model), { pick });
+      const full = c.attempts.filter((a) => a.full);
+      assert.equal(c.count, 1);
+      assert.equal(full.length, 2);
+      assert.equal(full[0].check, null);
+      assert.ok(["cut", "stand"].includes(full[1].check), `second rep: ${full[1].check}`);
+    });
+    test(`41946 (3 reps, back view, cuts), ${way}: 3 reps, none set aside`, () => {
+      const c = replay(load("41946", model), { pick });
+      assert.equal(c.count, 3);
+      assert.ok(c.attempts.every((a) => !a.check));
+    });
+    test(`41949 (5 reps, video ends mid-rep), ${way}`, () => {
+      const c = replay(load("41949", model), { pick });
+      // lite misses reps; full sees the 5th rep reach the top just before the end; heavy
+      // sees it still coming up when the video stops (counted as not finished)
+      const expected = { lite: 2, full: 5, heavy: 4 }[model];
+      assert.equal(c.count, expected);
+      assert.ok(c.attempts.every((a) => !a.check));
+    });
+    test(`41951 (AI video, 2 reps), ${way}: 2 reps`, () => {
+      const c = replay(load("41951", model), { pick, H: 810 });
+      assert.equal(c.count, 2);
+    });
+  }
 }

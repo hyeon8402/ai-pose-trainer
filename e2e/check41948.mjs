@@ -1,10 +1,12 @@
 import fs from "node:fs";
+import zlib from "node:zlib";
 import assert from "node:assert/strict";
 import { LandmarkFilter } from "../web/js/filter.js";
 import { SquatCounter } from "../web/js/exercises.js";
 
-const path = process.argv[2] ?? new URL("./41948_lite_landmarks.json", import.meta.url);
-const frames = JSON.parse(fs.readFileSync(path, "utf8"));
+const path = process.argv[2] ?? new URL("./41948_lite_landmarks.json.gz", import.meta.url);
+const buf = fs.readFileSync(path);
+const frames = JSON.parse(String(path).endsWith(".gz") ? zlib.gunzipSync(buf).toString("utf8") : buf.toString("utf8"));
 const duration = frames.at(-1).t;
 for (const fps of [30, 15, 20, 24, 25, 60]) {
   for (const pick of [false, true]) {
