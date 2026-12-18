@@ -3,14 +3,14 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawLayers, drawSkeleton } from "./draw.js?v=20261218c";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218c";
-import { LandmarkFilter } from "./filter.js?v=20261218c";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218c";
-import { findExercise } from "./log/catalog.js?v=20261218c";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218c";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218c";
-import { PoseDetector } from "./pose.js?v=20261218c";
+import { drawLayers, drawSkeleton } from "./draw.js?v=20261218d";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218d";
+import { LandmarkFilter } from "./filter.js?v=20261218d";
+import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218d";
+import { findExercise } from "./log/catalog.js?v=20261218d";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218d";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218d";
+import { PoseDetector } from "./pose.js?v=20261218d";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -159,7 +159,13 @@ function saveSetting(key, value) {
  * display-only virtual skeleton). See filter.js and body-profile.js.
  */
 function makeFilter(mode) {
-  return mode === "profile" ? new LandmarkFilter({ pick: true, profile: app.profile, estimate: true }) : new LandmarkFilter();
+  if (mode !== "profile") return new LandmarkFilter();
+  // registered lengths are the pose model's own estimates: only used with the same model
+  const model = app.detector?.modelName;
+  const profile = model && app.profile && model === app.profile.model ? app.profile : null;
+  const f = new LandmarkFilter({ pick: true, estimate: true, profile });
+  f.profileNote = !app.profile ? "체형 등록 전 (이 영상에서 배운 길이만 사용)" : profile ? `등록값 사용 (${model} 모델)` : `등록값 안 씀: 등록 모델(${app.profile.model ?? "-"})과 지금 모델(${model ?? "-"})이 달라요`;
+  return f;
 }
 const mainMode = () => (app.useProfile ? "profile" : "base");
 app.filter = makeFilter(mainMode());
@@ -559,6 +565,7 @@ function replayOther() {
   const main = mainMode();
   const other = main === "profile" ? "base" : "profile";
   const f = makeFilter(other);
+  app.profileNote = (other === "profile" ? f : app.filter).profileNote;
   const c = newCounter(app.exerciseName);
   c.setUp(null);
   for (const fr of log) {
@@ -590,7 +597,7 @@ function pipeStats(counter, log, mode) {
   }
   const torso = { both: 0, one: 0, held: 0, missing: 0 };
   for (const a of full) for (const k of Object.keys(torso)) torso[k] += a.torsoSeen?.[k] ?? 0;
-  return { mode, s: counter.summary(), full, hipLost: hipRaw ? hipLost / hipRaw : null, torso, est, frames: log.length };
+  return { mode, s: counter.summary(), full, hipLost: hipRaw ? hipLost / hipRaw : null, hipLostCount: hipLost, hipRawCount: hipRaw, torso, est, frames: log.length };
 }
 
 /** Seek the paused video to time t and wait until that frame is ready. */
@@ -869,6 +876,7 @@ async function toggleModel() {
   } finally {
     el.btnModel.disabled = app.running;
     renderModel();
+    app.filter = makeFilter(mainMode()); // registered lengths depend on the model
   }
 }
 
@@ -1199,7 +1207,7 @@ function showResult() {
   const c = app.counter;
   const s = c.summary();
   const full = c.attempts.filter((a) => a.full && !a.check);
-  const CHECK_KO = { cut: "장면이 갑자기 바뀜 (편집·사람 놓침)", stuck: "올라오는 데 6초 넘음 (멈춤·실패?)" };
+  const CHECK_KO = { stand: "무릎 각도와 골반·발목 간격 불일치", cut: "장면이 갑자기 바뀜 (편집·사람 놓침)", stuck: "올라오는 데 6초 넘음 (멈춤·실패?)" };
   const logEx = findExercise(CAMERA_TO_LOG[app.exerciseName]);
   const weighted = logEx && logEx.kind === "weight";
   const lastKg = (() => {
@@ -1279,7 +1287,6 @@ function profileCompareHtml() {
   const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
   const val = (r, f) => avg(r.full.map(f).filter((v) => v != null));
   const fmt = (v, d = 0, unit = "") => (v == null || Number.isNaN(v) ? "-" : `${Number(v).toFixed(d)}${unit}`);
-  const pct = (v) => (v == null ? "-" : `${Math.round(v * 100)}%`);
   const torso = (r) => {
     const n = Object.values(r.torso).reduce((x, y) => x + y, 0);
     if (!n) return "-";
@@ -1301,11 +1308,11 @@ function profileCompareHtml() {
     ${line("몸통 흔들림", (r) => fmt(val(r, (a) => a.torsoSway), 0, "°"))}
     ${line("내려가는 시간", (r) => fmt(val(r, (a) => a.eccentric), 1, "초"))}
     ${line("올라오는 속도", (r) => fmt(val(r, (a) => a.meanVelocity), 2, "m/s"))}
-    ${line("골반을 놓친 장면", (r) => pct(r.hipLost))}
+    ${line("골반을 놓친 장면", (r) => (r.hipRawCount ? `${r.hipLostCount}/${r.hipRawCount} (${((100 * r.hipLostCount) / r.hipRawCount).toFixed(2)}%)` : "-"))}
     ${line("몸통 양쪽·한쪽·유지·없음", torso)}
     ${line("추정선 표시 장면", (r) => (r.mode === "profile" ? `${r.est} / ${r.frames}` : "-"))}
     </tbody></table>
-    <p class="legend-line">AI 모델은 한 번만 돌리고, 같은 결과를 두 방식에 똑같이 넣어 비교해요. ✓ = 위 결과에 쓰인 방식. "골반을 놓친 장면"은 모델은 골반을 찾았는데 필터가 버린 비율이에요(낮을수록 좋아요). 몸통은 반복 중 장면 비율(%)이에요. 추정선은 화면 표시용이라 점수·횟수에 안 써요. ${app.profile ? "등록한 체형을 썼어요." : "체형 등록 전이라 이 영상에서 배운 길이만 썼어요."}</p>
+    <p class="legend-line">AI 모델은 한 번만 돌리고, 같은 결과를 두 방식에 똑같이 넣어 비교해요. ✓ = 위 결과에 쓰인 방식. "골반을 놓친 장면"은 모델은 골반을 찾았는데 필터가 버린 비율이에요(낮을수록 좋아요). 몸통은 반복 중 장면 비율(%)이에요. 추정선은 화면 표시용이라 점수·횟수에 안 써요. 체형 보정: ${app.profileNote ?? "-"}.</p>
     <p class="legend-line">점수가 올라갔다고 더 정확해진 건 아니에요. 관절선을 보면서 실제 영상과 어느 쪽이 맞는지 확인해 주세요.</p>
     <div class="save-row">${views}</div>`;
 }
@@ -1361,7 +1368,7 @@ function askPrompt(situation) {
   const ex = EXERCISE_KO[app.exerciseName] ?? app.exerciseName;
   const r = (v, d = 0) => (v == null ? "-" : String(Math.round(v * 10 ** d) / 10 ** d));
   const lines = c.attempts.map((a, i) => a.check
-    ? `${i + 1}회: 앱이 믿기 어려워 뺀 반복 (${a.check === "cut" ? "영상 장면이 갑자기 바뀜" : "바닥에서 올라오는 데 6초 넘게 걸림, 실패했을 수 있음"})`
+    ? `${i + 1}회: 앱이 믿기 어려워 뺀 반복 (${a.check === "stand" ? "무릎 각도와 골반·발목 간격 불일치" : a.check === "cut" ? "영상 장면이 갑자기 바뀜" : "바닥에서 올라오는 데 6초 넘게 걸림, 실패했을 수 있음"})`
     : a.full
     ? `${i + 1}회: 점수 ${a.score ?? "-"}, 가장 접힌 각도 ${r(a.minAngle)}°, 가동범위 ${r(a.range)}°${a.depth != null ? `, 앉은 깊이 ${r(a.depth)}°(0=패럴렐, 음수=더 깊음)` : ""}, 몸통 ${r(a.torso)}°, 몸통 흔들림 ${r(a.torsoSway)}°, 내려가는 시간 ${r(a.eccentric, 1)}초, 올라오는 속도 ${r(a.meanVelocity, 2)}m/s, 좌우 차이 ${r(a.asym)}°`
     : `${i + 1}회: 덜 내려가서 세지 않음 (가장 접힌 각도 ${r(a.minAngle)}°)`);

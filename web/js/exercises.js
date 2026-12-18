@@ -213,6 +213,8 @@ export class Exercise {
 
   /** Forget the movement in progress but keep the count and statistics. */
   restartMotion() {
+    this._stand = {}; this._shortStand = false;
+    this.torso = this._torsoSeenT = this._torsoStates = null;
     // the distance scale is learned again (camera, zoom or person may have changed)
     this._scale = null;
     this._calib = [];
@@ -578,7 +580,7 @@ export class Exercise {
       backView: this._away > 0,
       torsoSeen: this._torsoStates ? { ...this._torsoStates } : null, // frames: both / one side / held / missing
       // not trusted: the picture jumped (edited video) or the way up took too long (stuck, failed)
-      check: !full ? null : this._cut ? "cut" : concentric !== null && concentric > MAX_STUCK ? "stuck" : null,
+      check: !full ? null : this._cut ? "cut" : concentric !== null && concentric > MAX_STUCK ? "stuck" : this._shortStand ? "stand" : null,
     });
     const last = this.attempts[this.attempts.length - 1];
     if (full && !last.check) Object.assign(last, this.scoreRep(last));
@@ -711,11 +713,37 @@ export class SquatCounter extends Exercise {
   ];
   VISIBLE = [1, 2, 3];
 
+  _checkStand(lm, sides, angle) {
+    const {up} = this.thresholds();
+    const spans = sides.map(({side:[,h,,a]}) =>
+      [h, Math.hypot(lm[h][0]-lm[a][0],lm[h][1]-lm[a][1])]);
+    if (this.stage === "up" && !this._descending && angle >= up) {
+      for (const [h,d] of spans) {
+        const xs = this._stand[h] ??= [];
+        xs.push(d);
+        if (xs.length > 12) xs.shift();
+      }
+    }
+    const ratios = [];
+    for (const [h,d] of spans) {
+      const xs = this._stand[h];
+      if (xs?.length >= 4) {
+        const ref = [...xs].sort((a,b)=>a-b)[xs.length>>1];
+        if (ref > 0) ratios.push(d/ref);
+      }
+    }
+    this._shortStand = this.stage === "down" && angle > up &&
+      ratios.length === sides.length && Math.max(...ratios) < 0.8;
+  }
   update(lm, t) {
     this._beginFrame(t);
-    if (!lm) return this._state(null, "No person detected", false);
-    const sides = this._visibleSides(lm);
-    if (!sides.length) return this._state(null, "Step back: show hips, knees and ankles", false);
+    const sides = lm ? this._visibleSides(lm) : [];
+    if (!sides.length) {
+      // nobody / no legs: the held torso still expires and the gap is counted
+      this._holdTorso();
+      this._noteTorsoState(this.torso !== null ? "held" : "missing");
+      return this._state(null, lm ? "Step back: show hips, knees and ankles" : "No person detected", false);
+    }
 
     const hip = this._middle(lm, sides, 1); // the moving point (hips are what the legs track)
     // Torso: only from shoulders that are really seen (a barbell often hides them). A hidden
@@ -732,6 +760,7 @@ export class SquatCounter extends Exercise {
       form: tp ? torsoNow : null, // this frame's measured lean only (never a held or old value)
     });
     const angle = this._smooth(this._bothSides(lm, sides, kneeAngle));
+    this._checkStand(lm, sides, angle);
     this._trackReps(angle);
     // How low the hips went: knee -> hip height angle (0 = parallel), both legs when visible
     this._trackDepth(this._bothSides(lm, sides, ([, h, k]) => elevation(k, h, this.up)));

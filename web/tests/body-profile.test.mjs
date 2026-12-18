@@ -206,8 +206,14 @@ test("registration: still frames make a profile; moving or cut-off frames say wh
   };
   const moving = front();
   r.collectFrame(front(), (t += 1 / FPS), "front", size);
-  moving[25] = [moving[25][0] + 60, moving[25][1], 0.95, (moving[25][0] + 60) * M, moving[25][1] * M, 0];
+  // the whole body sways (the median joint moves 6 cm in one frame)
+  for (const i of [11, 12, 23, 24, 25, 26, 27, 28]) moving[i] = [moving[i][0] + 30, moving[i][1], 0.95, (moving[i][0] + 30) * M, moving[i][1] * M, 0];
   assert.match(r.collectFrame(moving, (t += 1 / FPS), "front", size).reason, /움직/);
+  // a waving wrist alone does not stop the recording
+  const wave = front();
+  wave[15] = [wave[15][0] + 80, wave[15][1], 0.95, (wave[15][0] + 80) * M, wave[15][1] * M, 0];
+  r.collectFrame(front(), (t += 1 / FPS), "front", size);
+  assert.equal(r.collectFrame(wave, (t += 1 / FPS), "front", size).ok, true);
   const cut = front();
   cut[28] = [cut[28][0], 2000, 0.95, cut[28][0] * M, 4, 0];
   assert.equal(r.collectFrame(cut, (t += 1 / FPS), "front", size).reason, "오른쪽 발목이 화면 밖에 있어요");
@@ -222,6 +228,23 @@ test("registration: still frames make a profile; moving or cut-off frames say wh
   assert.deepEqual(p.parts, { 어깨: true, 골반: true, 몸통: true, 팔: true, 다리: true });
   assert.ok(Math.abs(p.bones["23-25"].median - 200 * M) < 1e-6);
   assert.ok(p.earOffset !== null);
+});
+
+test("registration: a bone whose length keeps jumping around is not registered", () => {
+  const r = new ProfileRecorder();
+  let t = 0;
+  let k = 0;
+  while (!r.done("side")) {
+    const lm = person({ world: true });
+    const s = 1 + (k++ % 2 ? 0.3 : -0.3); // the shin reads 30% longer or shorter every other frame
+    lm[27] = [lm[25][0], lm[25][1] + 200 * s, 0.95, lm[25][0] * M, (lm[25][1] + 200 * s) * M, 0];
+    r.collectFrame(lm, (t += 1 / FPS), "side");
+    r.prev = null; // judge the length spread only, not the movement
+  }
+  const p = r.buildProfile();
+  assert.equal(p.bones["25-27"], undefined);
+  assert.ok(p.all["25-27"].variation > 0.12);
+  assert.ok(p.bones["23-25"]);
 });
 
 test("registration with a hidden arm: the rest is still usable", () => {
@@ -274,4 +297,30 @@ test("a registered profile catches a wrong shoulder from the very first frame", 
   assert.ok(a[11][2] >= 0.4, "without a profile the wrong shoulder looks normal");
   assert.ok(b[11][2] < 0.4, "with a profile it is caught");
   assert.ok(b[23][2] >= 0.4, "and the hip is kept");
+});
+
+test("outside review counterexample: a shoulder with few neighbours that jumps is the wrong one", () => {
+  // shoulder 11 jumps (0,0) -> (200,0); 12 and 23 stay. The shoulder width still looks fine,
+  // so by bone votes alone the hip looked guilty. The jump decides.
+  const frame = (x) => {
+    const lm = Array.from({ length: 33 }, () => [0, 0, 0]);
+    lm[11] = [x, 0, 1];
+    lm[12] = [100, 0, 1];
+    lm[23] = [0, 100, 1];
+    return lm;
+  };
+  for (const profile of [null, { bones: { "11-23": { median: 1 } } }]) {
+    const f = new LandmarkFilter({ pick: true, smooth: false, profile });
+    for (let i = 0; i < 160; i++) {
+      let lm = frame(i < 10 ? 0 : 200);
+      if (profile) lm = lm.map(([x, y, v]) => [x, y, v, x / 100, y / 100, 0]);
+      const out = f.apply(lm, i / FPS);
+      if (i === 10 || i === 40) {
+        assert.ok(out[11][2] < 0.4, `${profile ? "profile" : "no profile"} frame ${i}: wrong shoulder dropped`);
+        assert.equal(out[23][2], 1, `${profile ? "profile" : "no profile"} frame ${i}: hip kept`);
+      }
+      // with a registered length the good hip is never blamed later on either
+      if (profile && i === 159) assert.equal(out[23][2], 1);
+    }
+  }
 });

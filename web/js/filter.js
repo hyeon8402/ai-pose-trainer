@@ -31,6 +31,7 @@ export const BONES = [
 
 const VISIBLE = 0.4;
 const EST_MAX = 0.5; // s a virtual joint may follow its neighbour after it was last seen
+const RECOVER_S = 0.7; // pick: a bone off for this long (in time, not frames) may learn the new length
 const BLAME_KEEP = 0.5; // s a joint found wrong stays the prime suspect…
 const BLAME_MAX = 3; // …for at most this long in a row (then a new length may be learned)
 const JUMP_CLEAR = 2; // pick: one end must have moved this many times more than the other
@@ -154,9 +155,13 @@ export class LandmarkFilter {
     const oddN = new Map(); // joint -> bones that are off
     const add = (m, i) => m.set(i, (m.get(i) ?? 0) + 1);
     const has3d = (p) => p.length >= 6 && [p[3], p[4], p[5]].every(Number.isFinite);
-    const blamed = (i) => {
-      const b = this.blame.get(i);
-      return !!b && t - b.last <= BLAME_KEEP && t - b.since <= BLAME_MAX;
+    // judged on the state BEFORE this frame, so the order of the bones does not matter
+    const previousBlame = new Map(this.blame);
+    // refBad: the bone disagrees with the REGISTERED length; then the suspect stays the
+    // suspect past BLAME_MAX (otherwise the blame would flip onto the good end)
+    const blamed = (i, refBad = false) => {
+      const b = previousBlame.get(i);
+      return !!b && t >= b.last && t - b.last <= BLAME_KEEP && (refBad || t - b.since <= BLAME_MAX);
     };
     for (const [a, b] of BONES) {
       const pa = lm[a];
@@ -168,29 +173,40 @@ export class LandmarkFilter {
       const key = `${a}-${b}`;
       let bone = this.bones.get(key);
       if (bone && bone.unit && bone.unit !== unit) {
-        // no 3D this frame: the registered (3D) length can't be compared with picture units
+        // picture units can't be compared with 3D. A registered/3D length is kept through a
+        // short loss of 3D; a length first learned in 2D is relearned once 3D appears.
+        if (bone.unit === "2d" && unit === "3d" && Number.isFinite(length) && length > 0) this.bones.set(key, { length, seen: 1, rejected: 0, unit });
         continue;
       }
+      if (!Number.isFinite(length)) continue;
       if (!bone) {
         this.bones.set(key, { length, seen: 1, rejected: 0, unit });
         continue;
       }
       const ratio = length / bone.length;
       const off = ratio > this.tolerance || ratio < 1 / this.tolerance;
+      // how long it has been off, in seconds (frame counts mean different times at 15 and 60 fps);
+      // a gap or time going backwards starts over
+      if (bone.lastT == null || t == null || t < bone.lastT || t - bone.lastT > 0.3) bone.offSince = null;
+      bone.lastT = t;
+      if (off) bone.offSince ??= t;
+      else bone.offSince = null;
+      const recovering = off && t != null && t - bone.offSince < RECOVER_S;
       // with a registered length, a long occlusion can't make a wrong length "normal"
       const refOk = !bone.ref || (length / bone.ref <= this.tolerance && length / bone.ref >= 1 / this.tolerance);
       // a bone whose end is the known suspect does not "get used to" the wrong length
-      if (off && bone.seen >= this.warmup && (bone.rejected < this.recover || !refOk || blamed(a) || blamed(b))) {
+      if (off && bone.seen >= this.warmup && (recovering || !refOk || blamed(a) || blamed(b))) {
         bone.rejected += 1;
-        odd.push([a, b]);
+        odd.push([a, b, !refOk]);
         add(oddN, a);
         add(oddN, b);
         continue;
       }
-      const rate = bone.seen < this.warmup || bone.rejected >= this.recover ? 0.5 : 0.1;
+      const rate = bone.seen < this.warmup || off ? 0.5 : 0.1; // off here = recovered after RECOVER_S
       bone.length += rate * (length - bone.length);
       bone.seen += 1;
       bone.rejected = 0;
+      bone.offSince = null;
       add(okN, a);
       add(okN, b);
     }
@@ -200,19 +216,26 @@ export class LandmarkFilter {
       if (!r || t == null || t - r.t > 0.3) return null;
       return Math.hypot(lm[i][0] - r.p[0], lm[i][1] - r.p[1]);
     };
-    for (const [a, b] of odd) {
+    for (const [a, b, refBad] of odd) {
       const score = (i) => (oddN.get(i) ?? 0) - (okN.get(i) ?? 0); // higher = more suspicious
+      const [sa, sb] = [score(a), score(b)];
       let culprit = null;
-      if (score(a) !== score(b)) culprit = score(a) > score(b) ? a : b;
-      else {
-        const [ja, jb] = [jump(a), jump(b)];
-        if (ja !== null && jb !== null) {
-          if (ja > JUMP_CLEAR * Math.max(jb, 1)) culprit = a;
-          else if (jb > JUMP_CLEAR * Math.max(ja, 1)) culprit = b;
-        }
-        // still unclear: the end that was found wrong a moment ago is the one still wrong
-        if (culprit === null && blamed(a) !== blamed(b)) culprit = blamed(a) ? a : b;
+      // 1. strong movement evidence: one end jumped, the other did not, both last seen
+      //    at about the same moment. A joint with few neighbours has little evidence of
+      //    being right (e.g. a shoulder whose arm is not seen), so a jump may overrule a
+      //    one-point score difference. (Outside review 2026-12-18: the wrong shoulder
+      //    was kept and the good hip dropped.)
+      const [ja, jb] = [jump(a), jump(b)];
+      if (ja !== null && jb !== null && Math.abs(this.raw.get(a).t - this.raw.get(b).t) < 0.05) {
+        const span = Math.hypot(lm[a][0] - lm[b][0], lm[a][1] - lm[b][1]);
+        const minJump = Math.max(4, span * 0.15);
+        if (ja > minJump && ja > 3 * Math.max(jb, 1) && sb - sa <= 1) culprit = a;
+        else if (jb > minJump && jb > 3 * Math.max(ja, 1) && sa - sb <= 1) culprit = b;
       }
+      // 2. the end found wrong a moment ago stays the suspect unless clearly outvoted
+      if (culprit === null && blamed(a, refBad) !== blamed(b, refBad) && (refBad || Math.abs(sa - sb) <= 1)) culprit = blamed(a, refBad) ? a : b;
+      // 3. the end whose other bones disagree more
+      if (culprit === null && sa !== sb) culprit = sa > sb ? a : b;
       if (culprit !== null) {
         const b0 = this.blame.get(culprit);
         this.blame.set(culprit, { since: b0 && t - b0.last <= BLAME_KEEP ? b0.since : t, last: t });

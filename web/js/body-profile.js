@@ -13,7 +13,9 @@ export const PROFILE_KEY = "ai-pose-trainer.bodyProfile.v1";
 export const PROFILE_VERSION = 1;
 export const MIN_SAMPLES = 30; // per bone
 export const MIN_VIS = 0.7; // both ends at least this well seen
-export const STILL_M = 0.03; // a joint moving more than this between frames = "moving" (3D metres)
+export const STILL_M = 0.012; // typical joint change between frames above this (+ STILL_PER_S per second) = "moving" (3D metres)
+export const STILL_PER_S = 0.15;
+export const MAX_VARIATION = 0.12; // a bone whose lengths spread more than this (MAD / median) is not registered
 export const VIEW_SECONDS = 5; // accepted (still, complete) seconds per view
 
 export const JOINT_KO = {
@@ -77,11 +79,15 @@ export class ProfileRecorder {
     const sideOk = (i) => view !== "side" || i % 2 === near % 2;
     const seen = (i) => sideOk(i) && lm[i]?.[2] >= MIN_VIS && has3d(lm[i]) && (!size || (lm[i][0] >= 0 && lm[i][1] >= 0 && lm[i][0] <= size.width && lm[i][1] <= size.height));
     const need = JOINTS.filter(seen);
-    if (this.prev) {
-      const moved = Math.max(...need.map((i) => Math.hypot(lm[i][3] - this.prev[i][3], lm[i][4] - this.prev[i][4], lm[i][5] - this.prev[i][5])));
-      if (moved > STILL_M) {
+    // still enough? the typical (median) change of the main joints, allowing a little per
+    // second for the model's own jitter; a moving wrist alone does not stop the recording
+    if (this.prev && dt > 0) {
+      const ids = core.filter((i) => has3d(this.prev[i]) && this.prev[i][2] >= MIN_VIS);
+      const changes = ids.map((i) => Math.hypot(lm[i][3] - this.prev[i][3], lm[i][4] - this.prev[i][4], lm[i][5] - this.prev[i][5]));
+      if (ids.length < 3 || median(changes) > STILL_M + STILL_PER_S * dt) {
         this.prev = lm;
-        return this._skip(t, "움직이고 있어요. 잠깐 멈춰 주세요");
+        this.prevT = t;
+        return { ok: false, reason: "움직이고 있어요. 자세를 잠시 유지해 주세요" };
       }
     }
     this.prev = lm;
@@ -126,7 +132,9 @@ export class ProfileRecorder {
     for (const [key, xs] of Object.entries(this.samples)) {
       if (!xs.length) continue;
       const m = median(xs);
-      bones[key] = { median: m, mad: median(xs.map((x) => Math.abs(x - m))), n: xs.length, ok: xs.length >= MIN_SAMPLES };
+      const mad = median(xs.map((x) => Math.abs(x - m)));
+      const variation = m > 0 ? mad / m : Infinity;
+      bones[key] = { median: m, mad, n: xs.length, variation, ok: xs.length >= MIN_SAMPLES && Number.isFinite(m) && m > 0 && variation <= MAX_VARIATION };
     }
     const picture = {};
     for (const [view, map] of Object.entries(this.samples2d)) {
