@@ -216,7 +216,7 @@ export class Exercise {
   restartMotion() {
     this._stand = {}; this._shortStand = false;
     this._hipY = null; this._hipRef = []; this._repHipMax = null; this.lastDoneBy = null;
-    this._hipTop = this._hipTopT = null;
+    this._hipTop = this._hipTopT = this._hipTopP = this._hipTopV = null;
     this.torso = this._torsoSeenT = this._torsoStates = null;
     // the distance scale is learned again (camera, zoom or person may have changed)
     this._scale = null;
@@ -224,6 +224,7 @@ export class Exercise {
     this._topT = this._ecStart = this._bottomAngle = null;
     this.stage = "up";
     this._angle = null;
+    this._angleT = null;
     this._descending = false;
     this._sticky = null; // { message, ok, expiresAt }
     this._repStart = null;
@@ -358,11 +359,18 @@ export class Exercise {
     return Array.from({ length: n }, (_, k) => (k === 2 ? Math.min(a[2], b[2]) : (a[k] + b[k]) / 2));
   }
 
+  /**
+   * Smooth the joint angle over TIME, not over frames: SMOOTHING is the weight of a new
+   * frame at 30 fps, and at other frame rates it is converted so the same time constant
+   * applies (a phone that only manages 15 fps used to smooth twice as long in seconds and
+   * the tops of touch-and-go reps never crossed the finish line: GPT review 6, 42071 at
+   * 15 Hz 3-4 reps instead of 7). At 30 fps this is exactly the old formula.
+   */
   _smooth(raw) {
-    this._angle =
-      this._angle === null
-        ? raw
-        : this.SMOOTHING * raw + (1 - this.SMOOTHING) * this._angle;
+    const dt = this._angleT === null ? 1 / 30 : Math.max(0, Math.min(this._t - this._angleT, 0.1));
+    this._angleT = this._t;
+    const a = 1 - (1 - this.SMOOTHING) ** (30 * dt);
+    this._angle = this._angle === null ? raw : a * raw + (1 - a) * this._angle;
     return this._angle;
   }
 
@@ -639,7 +647,7 @@ export class Exercise {
           }
           this._descending = true;
           this._repHipMax = this._hipY;
-          this._hipTop = this._hipTopT = null;
+          this._hipTop = this._hipTopT = this._hipTopP = this._hipTopV = null;
           this._repStart = this._t;
           this._ecStart = this._topT ?? this._t;
           this._minAngle = angle;
@@ -669,6 +677,7 @@ export class Exercise {
           this._setSticky("Go lower", false);
         }
         this._peak = angle;
+        this._topT = this._t; // the next lowering is timed from here, never from an older rep
       }
     } else {
       // stage === "down"
@@ -681,12 +690,19 @@ export class Exercise {
         this.stage = "up";
         this._descending = false;
         if (byHip) {
-          // the rep ended at the top the hips reached, a few frames ago (rising time, speed)
-          const now = this._t;
+          // the rep ended at the top the hips reached, a few frames ago: rising time,
+          // distance and peak speed all from that moment (GPT review 6: the position used
+          // to be the confirming frame's, already on the way down into the next rep)
+          const [now, p, v] = [this._t, this._p, this._peakV];
           this._t = this._hipTopT;
+          this._p = this._hipTopP ?? p;
+          this._peakV = this._hipTopV ?? v;
           this._record(true);
-          this._t = now;
+          [this._t, this._p, this._peakV] = [now, p, v];
         } else this._record(true);
+        this.lastRep.doneBy = this.lastDoneBy; // "knee" | "hip"
+        this.lastRep.confirmedAt = this._t;
+        this._topT = this._t; // the next lowering is timed from here, never from an older rep
         this._peak = angle;
         if (this.lastRep.check) {
           this._setSticky("Check this rep", false, 1.5);
@@ -765,15 +781,25 @@ export class SquatCounter extends Exercise {
     if (!(travel >= 0.25 * Math.max(...spans))) return false;
     const near = this._hipY - ref <= 0.15 * travel && angle >= this._minAngle + 40 && angle > this.DOWN_ANGLE;
     if (!near && this._hipTop === null) return false;
+    const reversed = this._hipTop !== null && this._hipY - this._hipTop > 0.03 * travel;
+    if (!near && !reversed) {
+      // left the top zone without a real turn (e.g. the knee angle collapsed): start over,
+      // so time spent outside the zone never counts as "staying at the top" (GPT review 6)
+      this._hipTop = this._hipTopT = this._hipTopP = this._hipTopV = null;
+      return false;
+    }
+    if (reversed) return true;
     // the top is where the hips stop rising: wait until they start down again (3% of the
     // descent) or stay put for HIP_TOP_S. A video that ends while they are still rising
     // leaves the rep unfinished, as before.
     if (this._hipTop === null || this._hipY < this._hipTop) {
       this._hipTop = this._hipY;
       this._hipTopT = this._t;
+      this._hipTopP = this._p ? [...this._p] : null;
+      this._hipTopV = this._peakV;
       return false;
     }
-    return this._hipY - this._hipTop > 0.03 * travel || this._t - this._hipTopT >= HIP_TOP_S;
+    return this._t - this._hipTopT >= HIP_TOP_S;
   }
 
   _checkStand(lm, sides, angle) {
