@@ -3,13 +3,13 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawSkeleton } from "./draw.js?v=20261217f";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261217f";
-import { LandmarkFilter } from "./filter.js?v=20261217f";
-import { findExercise } from "./log/catalog.js?v=20261217f";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261217f";
-import { fixMp4Duration } from "./mp4fix.js?v=20261217f";
-import { PoseDetector } from "./pose.js?v=20261217f";
+import { drawSkeleton } from "./draw.js?v=20261218a";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218a";
+import { LandmarkFilter } from "./filter.js?v=20261218a";
+import { findExercise } from "./log/catalog.js?v=20261218a";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218a";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218a";
+import { PoseDetector } from "./pose.js?v=20261218a";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -405,30 +405,102 @@ async function analyseFile(file) {
   el.stage.classList.add("file");
   el.splash.hidden = true;
   el.hud.hidden = false;
-  app.filter.reset();
-  app.lastVideoTime = -1;
-  app.reviewing = false;
-  app.repTimes = [];
   for (const button of [el.btnFlip, el.btnRec, el.btnCameraOff]) button.disabled = true;
   el.btnReset.disabled = false;
   el.btnStart.disabled = false;
-  // count from the first frame: no countdown
-  app.counter.reset();
   app.sessionStartedAt = file.lastModified && Date.now() - file.lastModified < 6 * 3600e3 ? file.lastModified : Date.now();
-  app.seenCount = 0;
-  app.lastElapsed = 0;
-  app.runStart = nowSeconds();
+  app.compare = []; // results of this video per model, to compare them
+  if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
+  await runFile(FILE_MODEL);
+}
+
+// A saved video has no hurry: it is analysed with the most accurate model, frame by frame
+// (every frame, none dropped), and the video's own clock is used for all timings.
+const FILE_MODEL = "heavy";
+const FILE_FPS = 30;
+
+/** Switch the pose model if needed; returns the model actually in use. */
+async function ensureModel(name) {
+  if (app.detector.modelName === name) return name;
+  setStatus(name === "heavy" ? "정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)" : "기본 모델로 바꾸는 중...");
+  try {
+    await app.detector.useModel(name);
+  } catch (_error) {
+    notify(`${MODEL_KO[name]} 모델을 못 불러와서 ${MODEL_KO[app.detector.modelName]} 모델로 분석해요`, 5000);
+  }
+  app.heavy = app.detector.modelName === "heavy";
+  renderModel();
+  return app.detector.modelName;
+}
+
+/** Seek the paused video to time t and wait until that frame is ready. */
+function seekTo(video, t) {
+  return new Promise((resolve) => {
+    if (Math.abs(video.currentTime - t) < 1e-4) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, 1500); // never hang on a frame the browser can't find
+    video.addEventListener("seeked", done, { once: true });
+    video.currentTime = t;
+  });
+}
+
+/** Analyse the opened video from the start with the given model. */
+async function runFile(model) {
+  const video = el.video;
+  video.pause();
+  video.controls = false;
+  app.reviewing = false;
   app.running = true;
   renderControls();
-  setStatus(`영상 분석 중 (${Math.round(video.duration || 0)}초)`);
-  video.addEventListener("ended", onFileEnded, { once: true });
-  video.currentTime = 0;
-  await video.play().catch(() => {});
-  if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
+  const used = await ensureModel(model);
+  if (!app.file || !app.running) return;
+  app.filter.reset();
+  app.lastVideoTime = -1;
+  app.repTimes = [];
+  app.counter.reset();
+  app.seenCount = 0;
+  app.lastElapsed = 0;
+  const run = Symbol("file run");
+  app.fileRun = run;
+  const base = performance.now() / 1000 + 1; // timestamps keep increasing across runs
+  app.fileBase = base;
+  app.fileModel = used;
+  app.runStart = base;
+  app.fileNow = base;
+  const duration = video.duration || 0;
+  const frames = Math.max(1, Math.floor(duration * FILE_FPS));
+  for (let i = 0; i <= frames; i++) {
+    if (app.fileRun !== run || !app.file || !app.running) return;
+    const t = Math.min(duration, i / FILE_FPS);
+    await seekTo(video, t);
+    if (app.fileRun !== run || !app.file || !app.running) return;
+    const now = base + t;
+    app.fileNow = now;
+    const landmarks = app.filter.apply(app.detector.detect(video, now * 1000), now);
+    drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
+    app.counter.setUp(null); // the phone's tilt says nothing about a saved video
+    app.up = null;
+    const state = app.counter.update(landmarks, now);
+    if (state.count > app.seenCount) celebrateRep();
+    app.seenCount = state.count;
+    while (app.repTimes.length < app.counter.attempts.length) app.repTimes.push(t);
+    render(state, now);
+    if (i % 10 === 0) setStatus(`영상 분석 중 ${Math.round((100 * i) / frames)}% · ${MODEL_KO[used]} 모델`);
+  }
+  if (app.fileRun === run) onFileEnded();
 }
 
 function onFileEnded() {
   if (!app.file || app.reviewing) return;
+  app.fileRun = null;
+  if (app.counter.attempts.length || app.running) {
+    const s = app.counter.summary();
+    app.compare = (app.compare ?? []).filter((x) => x.model !== app.fileModel);
+    app.compare.push({ model: app.fileModel, s, full: app.counter.attempts.filter((a) => a.full && !a.check) });
+  }
   if (app.running) stopSession();
   app.reviewing = true;
   el.video.controls = true;
@@ -444,6 +516,8 @@ function closeFile(showSplash = true) {
     app.running = false;
     app.counter.finish(nowSeconds());
   }
+  app.fileRun = null;
+  app.compare = [];
   el.video.pause();
   el.video.removeEventListener("ended", onFileEnded);
   el.video.removeAttribute("src");
@@ -585,7 +659,7 @@ function startSession() {
 }
 
 function stopSession() {
-  const now = nowSeconds();
+  const now = app.file && app.fileNow != null ? app.fileNow : nowSeconds();
   app.lastElapsed = Math.max(0, now - app.runStart);
   app.running = false;
   app.counter.finish(now);
@@ -815,6 +889,7 @@ function loop() {
   }
   app.loopId = requestAnimationFrame(loop);
   const video = el.video;
+  if (app.file && app.running) return; // runFile() handles the frames itself
   if (video.readyState < 2 || video.currentTime === app.lastVideoTime) return;
   app.lastVideoTime = video.currentTime;
 
@@ -995,6 +1070,7 @@ function showResult() {
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
     ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
     ${s.backView ? '<p class="legend-line">좌우 차이는 정면에서 찍은 영상에서만 재요. 옆·대각선·뒤에서는 카메라 하나로 양쪽 다리를 정확히 비교할 수 없어서 뺐어요. 깊이·몸통·템포는 옆이나 앞쪽 대각선 45°가 가장 정확해요.</p>' : ""}
+    ${app.file ? compareHtml() : ""}
     ${s.checkReps ? '<p class="legend-line">확인 필요 회차는 횟수·점수에서 뺐어요. 편집된 영상(장면 전환)이거나, 바닥에서 오래 멈췄거나 실패한 반복일 수 있어요.</p>' : ""}
     <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
     ${logEx && s.reps ? `<div class="save-row">
@@ -1012,6 +1088,35 @@ function showResult() {
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0; // start at the score, not at the save button
+}
+
+/** The same video analysed with two models, side by side. */
+function compareHtml() {
+  const runs = app.compare ?? [];
+  const other = app.fileModel === "heavy" ? "full" : "heavy";
+  const button = `<button class="btn" type="button" data-rerun="${other}">${MODEL_KO[other]} 모델로 다시 분석해서 비교</button>`;
+  if (runs.length < 2) {
+    return `<h3>모델 비교</h3><p class="legend-line">지금 결과는 <b>${MODEL_KO[app.fileModel] ?? "-"}</b> 모델이에요. 같은 영상을 다른 모델로 한 번 더 돌려서 값이 얼마나 다른지 볼 수 있어요.</p>${button}`;
+  }
+  const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
+  const val = (r, f) => avg(r.full.map(f).filter((v) => v != null));
+  const fmt = (v, d = 0, unit = "") => (v == null ? "-" : `${Number(v).toFixed(d)}${unit}`);
+  const order = ["full", "heavy"].map((m) => runs.find((r) => r.model === m)).filter(Boolean);
+  const line = (label, get) => `<tr><td>${label}</td>${order.map((r) => `<td>${get(r)}</td>`).join("")}</tr>`;
+  return `<h3>모델 비교</h3>
+    <table class="rep-table"><thead><tr><th></th>${order.map((r) => `<th>${MODEL_KO[r.model]}${r.model === app.fileModel ? " ✓" : ""}</th>`).join("")}</tr></thead><tbody>
+    ${line("횟수", (r) => `${r.s.reps}회${r.s.checkReps ? ` (+확인 ${r.s.checkReps})` : ""}${r.s.halfReps ? ` (+덜 ${r.s.halfReps})` : ""}`)}
+    ${line("평균 점수", (r) => fmt(r.s.avgScore))}
+    ${line("가장 접힌 각도", (r) => fmt(val(r, (a) => a.minAngle), 0, "°"))}
+    ${line("앉은 깊이", (r) => fmt(val(r, (a) => a.depth), 0, "°"))}
+    ${line("몸통", (r) => fmt(val(r, (a) => a.torso), 0, "°"))}
+    ${line("몸통 흔들림", (r) => fmt(val(r, (a) => a.torsoSway), 0, "°"))}
+    ${line("내려가는 시간", (r) => fmt(val(r, (a) => a.eccentric), 1, "초"))}
+    ${line("올라오는 속도", (r) => fmt(val(r, (a) => a.meanVelocity), 2, "m/s"))}
+    ${line("좌우 차이", (r) => fmt(val(r, (a) => a.asym), 0, "°"))}
+    </tbody></table>
+    <p class="legend-line">✓ = 위 결과에 쓰인 모델. 두 값이 크게 다르면 그 항목은 이 영상에서 믿기 어려운 값이에요. 영상 아래 재생 버튼으로 관절선을 보면서 어느 쪽이 맞는지 확인해 보세요.</p>
+    ${button}`;
 }
 
 /** Copy text synchronously (works inside the tap, before focus leaves the page). */
@@ -1055,6 +1160,11 @@ function askPrompt(situation) {
 
 $("result-body").addEventListener("click", async (event) => {
   if (event.target.id === "close-result") $("result").close();
+  const rerun = event.target.closest("[data-rerun]");
+  if (rerun && app.file) {
+    $("result").close();
+    return runFile(rerun.dataset.rerun);
+  }
   const row = event.target.closest("[data-rep]");
   if (row) return jumpToRep(Number(row.dataset.rep));
   const ask = event.target.closest("[data-ask]");
@@ -1144,11 +1254,9 @@ el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startReco
 el.btnCameraOff.addEventListener("click", () => stopCamera());
 // 탭을 닫거나 다른 앱으로 가면 카메라를 꺼요 (녹화 중이면 거기까지 저장해요).
 document.addEventListener("visibilitychange", () => {
-  if (app.file && document.visibilityState === "visible" && app.running) el.video.play().catch(() => {});
   if (document.visibilityState !== "hidden") return;
   if (app.file) {
-    el.video.pause();
-    if (app.running) notify("다른 화면으로 가서 잠깐 멈췄어요. 돌아오면 이어서 분석해요", 6000);
+    if (!app.running) el.video.pause(); // the analysis itself goes on frame by frame
     return;
   }
   stopCamera("다른 화면으로 가서 카메라를 껐어요.");
