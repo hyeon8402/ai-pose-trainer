@@ -3,14 +3,15 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { drawLayers, drawSkeleton } from "./draw.js?v=20261218f";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218f";
-import { LandmarkFilter } from "./filter.js?v=20261218f";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218f";
-import { findExercise } from "./log/catalog.js?v=20261218f";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218f";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218f";
-import { PoseDetector } from "./pose.js?v=20261218f";
+import { drawLayers, drawSkeleton } from "./draw.js?v=20261218g";
+import { EXERCISES, depthLabel } from "./exercises.js?v=20261218g";
+import { LandmarkFilter } from "./filter.js?v=20261218g";
+import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218g";
+import { findExercise } from "./log/catalog.js?v=20261218g";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218g";
+import { fixMp4Duration } from "./mp4fix.js?v=20261218g";
+import { PoseDetector } from "./pose.js?v=20261218g";
+import { betterHip, rail } from "./machine-motion.js?v=20261218g";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -1260,6 +1261,8 @@ function showResult() {
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
     ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
     ${s.backView ? '<p class="legend-line">좌우 차이는 정면에서 찍은 영상에서만 재요. 옆·대각선·뒤에서는 카메라 하나로 양쪽 다리를 정확히 비교할 수 없어서 뺐어요. 깊이·몸통·템포는 옆이나 앞쪽 대각선 45°가 가장 정확해요.</p>' : ""}
+    ${measuredNote(full)}
+    ${app.file && app.exerciseName === "Hack squat" ? railHtml() : ""}
     ${app.file ? profileCompareHtml() : ""}
     ${app.file ? compareHtml() : ""}
     ${s.checkReps ? '<p class="legend-line">확인 필요 회차는 횟수·점수에서 뺐어요. 편집된 영상(장면 전환)이거나, 바닥에서 오래 멈췄거나 실패한 반복일 수 있어요.</p>' : ""}
@@ -1279,6 +1282,35 @@ function showResult() {
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0; // start at the score, not at the save button
+}
+
+/** When part of the 100 points could not be judged, say what the score covers. */
+function measuredNote(full) {
+  const w = full.map((a) => a.measuredWeight).filter((v) => v != null);
+  if (!w.length) return "";
+  const m = Math.round(Math.min(...w));
+  if (m >= 100) return "";
+  return `<p class="legend-line">점수는 100점 중 평가할 수 있었던 ${m}점 배점(깊이·템포 등)만으로 환산한 값이에요. 몸통·좌우처럼 이 촬영에서 잴 수 없었던 항목은 빠져 있어요.</p>`;
+}
+
+/**
+ * Hack squat, video analysis only: an experimental second opinion from how far the hip
+ * travels along the machine (machine-motion.js). It never changes the count; when it
+ * disagrees with the knee-angle count the user is asked to check the video.
+ */
+function railHtml() {
+  const log = app.frameLog;
+  if (!log?.length) return "";
+  const lms = log.map((fr) => fr[mainMode()]);
+  const hip = betterHip(lms);
+  const pts = log.map((fr, i) => [fr.t, lms[i]]).filter(([, lm]) => lm && lm[hip][2] >= 0.4).map(([t, lm]) => [t, lm[hip][0], lm[hip][1]]);
+  const r = rail(pts);
+  const knee = app.counter.count;
+  const n = r.reps.length;
+  const same = n === knee;
+  return `<h3>골반 이동으로 본 반복 (실험)</h3>
+    <p class="legend-line">${n}회 · 바닥 ${r.reps.map((x) => x.bottom.toFixed(1)).join(", ") || "-"}초 (${hip === 24 ? "오른쪽" : "왼쪽"} 골반이 기구를 따라 움직인 거리로 센 값)</p>
+    <p class="legend-line ${same ? "" : "r-borderline"}">${same ? "무릎 각도로 센 횟수와 같아요." : `무릎 각도로 센 ${knee}회와 달라요. 영상을 보면서 실제 횟수를 확인해 주세요.`} 이 값은 참고용이라 횟수·점수에 반영하지 않아요.</p>`;
 }
 
 /** The same video, the same detections: the old way vs body-profile correction. */

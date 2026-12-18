@@ -526,7 +526,9 @@ export class Exercise {
       sum += SCORE_WEIGHTS[key] * part.score;
       weight += SCORE_WEIGHTS[key];
     }
-    return { score: weight ? Math.round((100 * sum) / weight) : null, parts };
+    // measuredWeight: share of the 100 points that could be judged (e.g. a hack squat has no
+    // torso part, a side view no left-right part): 100 then means "good on what was measured"
+    return { score: weight ? Math.round((100 * sum) / weight) : null, parts, measuredWeight: Math.round(100 * weight) / 100 };
   }
 
   /** Squat depth for this frame (smoothed a little); remembers the deepest point of a rep. */
