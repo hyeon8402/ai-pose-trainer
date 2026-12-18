@@ -97,3 +97,27 @@ test("the plain squat counter does not count these hack squats (needs its own ru
   const c = replay(frames, { pick: false, W: 1080, H: 620 });
   assert.equal(c.count, 0);
 });
+
+for (const model of ["heavy", "full"]) test(`42066 hack squat (another lifter, front-diagonal, full lockout), ${model}: 8 reps`, () => {
+  // Instagram screen recording 890x1268. 8 bottoms at about 1.6, 4.0, 6.2, 9.1, 12.1, 14.8,
+  // 17.7, 20.7 s (knee angles and hip travel agree); the video ends going down again.
+  const frames = load("42066hack", model);
+  const c = new HackSquatCounter();
+  c.setUp(null);
+  const f = new LandmarkFilter();
+  const dur = frames.at(-1).t;
+  let j = 0;
+  for (let i = 0; i <= Math.floor(dur * 30); i++) {
+    const t = i / 30;
+    while (j + 1 < frames.length && Math.abs(frames[j + 1].t - t) <= Math.abs(frames[j].t - t)) j++;
+    const fr = frames[j];
+    const raw = fr.l ? fr.l.map(([x, y, z, v], k) => [x * 890, y * 1268, v, ...fr.w[k]]) : null;
+    c.update(f.apply(raw, 100 + t), 100 + t);
+  }
+  c.finish(100 + dur);
+  assert.equal(c.count, 8);
+  const full = c.attempts.filter((a) => a.full);
+  assert.ok(full.every((a) => !a.check));
+  // left-right is not measured on this machine (the full model used to read 19-30° here)
+  assert.ok(full.every((a) => a.asym === null));
+});

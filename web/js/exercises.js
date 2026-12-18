@@ -1024,6 +1024,15 @@ export class HackSquatCounter extends SquatCounter {
   formPart() {
     return { value: null, score: null };
   }
+
+  /**
+   * Not measured on this machine: leaning back on the pad makes the torso look short, so a
+   * front-diagonal view passes the "facing the camera" test and the near and far knee read
+   * 19-30° apart on a symmetric lifter (video 42066, full model).
+   */
+  _asymmetry() {
+    return null;
+  }
 }
 
 export const EXERCISES = {

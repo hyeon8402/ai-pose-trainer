@@ -7,10 +7,10 @@ import { LandmarkFilter } from "../js/filter.js";
 import { rail, betterHip } from "../js/machine-motion.js";
 
 const dir = new URL("../../e2e/", import.meta.url);
-const load = (model) => JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`42060hack_${model}_landmarks.json.gz`, dir))).toString());
+const load = (model, video = "42060hack") => JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`${video}_${model}_landmarks.json.gz`, dir))).toString());
 
-function hipTrack(model) {
-  const frames = load(model);
+function hipTrack(model, video = "42060hack", W = 1080, H = 620) {
+  const frames = load(model, video);
   const f = new LandmarkFilter();
   const out = [];
   let j = 0;
@@ -18,7 +18,7 @@ function hipTrack(model) {
     const t = i / 30;
     while (j + 1 < frames.length && Math.abs(frames[j + 1].t - t) <= Math.abs(frames[j].t - t)) j++;
     const fr = frames[j];
-    out.push({ t, lm: f.apply(fr.l ? fr.l.map(([x, y, z, v], k) => [1080 * x, 620 * y, v, ...fr.w[k]]) : null, 100 + t) });
+    out.push({ t, lm: f.apply(fr.l ? fr.l.map(([x, y, z, v], k) => [W * x, H * y, v, ...fr.w[k]]) : null, 100 + t) });
   }
   const hip = betterHip(out.map((o) => o.lm));
   return out.filter((o) => o.lm && o.lm[hip][2] >= 0.4).map((o) => [o.t, o.lm[hip][0], o.lm[hip][1]]);
@@ -57,4 +57,11 @@ test("too few points or bad input: no reps, no crash", () => {
   assert.deepEqual(rail([]).reps, []);
   assert.deepEqual(rail(null).reps, []);
   assert.deepEqual(rail([[0, 1, 1]]).reps, []);
+});
+
+test("hack squat 42066 (another lifter, front-diagonal): the hip's travel finds 8 reps with both models", () => {
+  const [h, f] = [rail(hipTrack("heavy", "42066hack", 890, 1268)), rail(hipTrack("full", "42066hack", 890, 1268))];
+  assert.equal(h.reps.length, 8);
+  assert.equal(f.reps.length, 8);
+  h.reps.forEach((r, i) => assert.ok(Math.abs(r.bottom - f.reps[i].bottom) <= 0.2, `rep ${i + 1}: ${r.bottom} vs ${f.reps[i].bottom}`));
 });
