@@ -48,6 +48,10 @@ jobs:
           mkdir -p fw
           cp $out/bootloader.bin $out/partitions.bin $out/firmware.bin fw/
           cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin fw/
+          # the app compares this with what the sensor reports, to offer a Bluetooth update
+          ver=$(grep -oP 'FW_VERSION = \K[0-9]+' firmware/m5stick-imu/src/main.cpp)
+          echo "{\"version\": $ver, \"size\": $(stat -c%s fw/firmware.bin)}" > fw/version.json
+          cat fw/version.json
           ls -l fw
       - uses: actions/upload-artifact@v4
         with:

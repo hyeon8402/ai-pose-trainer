@@ -1,0 +1,34 @@
+name: Build the sensor firmware (check only)
+
+# Push a branch named fw-* to compile the M5StickC Plus2 firmware without deploying the
+# site: the log shows compile errors, the size and the partition table.
+on:
+  push:
+    branches: ["fw-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/m5stick-imu/platformio.ini') }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          pip install -q platformio
+          pio run -d firmware/m5stick-imu
+      - name: Size and partition table
+        run: |
+          out=firmware/m5stick-imu/.pio/build/m5stickc-plus2
+          ls -l $out/firmware.bin
+          python3 ~/.platformio/packages/framework-arduinoespressif32/tools/gen_esp32part.py $out/partitions.bin
+          grep -oP 'FW_VERSION = \K[0-9]+' firmware/m5stick-imu/src/main.cpp
