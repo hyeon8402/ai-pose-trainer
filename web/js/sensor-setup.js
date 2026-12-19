@@ -336,7 +336,7 @@ function renderLog() {
 
 // ---- on opening the page: connect to the sensor allowed before, no chooser -----------------
 const AUTO_TEXT = {
-  on: "다른 화면으로 가도 이 센서에 <b>저절로 다시 연결</b>돼요.",
+  on: navigator.bluetooth?.native ? "앱에서는 화면을 옮기거나 화면이 꺼져도 <b>연결이 그대로</b> 유지돼요." : "다른 화면으로 가도 이 센서에 <b>저절로 다시 연결</b>돼요.",
   off: "이 크롬은 화면을 옮기면 <b>연결을 다시 눌러야</b> 해요. 켜는 법: 주소창에 <b>chrome://flags</b> → 검색에 <b>Web Bluetooth</b> → \"new permissions backend\"를 <b>Enabled</b> → 크롬 다시 시작",
   none: "",
 };

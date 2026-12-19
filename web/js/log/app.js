@@ -2301,6 +2301,10 @@ sheetBody.addEventListener("click", (event) => {
     },
     export: exportBackup,
     "gh-connect": ghConnect,
+    "gh-open": () => {
+      state.ghOpen = true;
+      renderGhBox();
+    },
     "gh-push": () => ghAutoBackup("직접 백업", { loud: true }),
     "gh-restore": ghRestoreList,
     "gh-off": () => {
@@ -2309,7 +2313,11 @@ sheetBody.addEventListener("click", (event) => {
       renderGhBox();
       toast("연결을 끊었어요");
     },
-    settings: openSettings,
+    settings: () => openSettings("list"),
+    "set-rest": () => openSettings("rest"),
+    "set-me": () => openSettings("me"),
+    "set-data": () => openSettings("data"),
+    "set-app": () => openSettings("app"),
     import: () => $("import-file").click(),
     "wipe": wipeAll,
   };
@@ -2910,62 +2918,80 @@ function openRestNow() {
 }
 
 // ---- settings / backup -------------------------------------------------------
-function openSettings() {
-  const finished = state.data.workouts.filter((w) => w.end).length;
-  const routineCount = (state.data.routines || []).length;
-  const customCount = (state.data.customExercises || []).filter((e) => !e.deleted).length;
-  openSheet(`
-    <div class="row between"><h2>설정</h2><button class="btn small" type="button" data-sheet="close">닫기</button></div>
+// GPT review 8: a short list first (6 rows), each opening one page; nothing to scroll past.
+const IN_APP = () => document.documentElement.classList.contains("in-app");
+const WHERE = () => (IN_APP() ? "이 앱에 저장" : "이 브라우저에 저장");
+const SOUND_NAME = { off: "소리 끔", low: "소리 작게", mid: "소리 보통", high: "소리 크게" };
+const soundKey = () => (state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : "off");
+const chev = '<span class="set-chev" aria-hidden="true">›</span>';
+const counts = (d) => ({
+  workouts: d.workouts.filter((w) => w.end).length,
+  routines: (d.routines || []).length,
+  custom: (d.customExercises || []).filter((e) => !e.deleted).length,
+});
+function ghSummary() {
+  const c = ghConfig();
+  if (!ghReady(c)) return "자동 백업 꺼짐";
+  if (c.pending) return "자동 백업 실패 · 다시 시도 대기";
+  return c.lastAt ? `자동 백업 ${agoText(c.lastAt)}` : "자동 백업 켜짐";
+}
+const pageHead = (title) => `
+  <div class="set-head"><button class="set-back" type="button" data-sheet="settings" aria-label="설정으로">‹</button><h2>${title}</h2>
+    <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">✕</button></div>`;
+
+function openSettings(page = "list") {
+  if (typeof page !== "string") page = "list";
+  state.settingsPage = page;
+  const st = state.data.settings;
+  if (page === "rest") {
+    openSheet(`${pageHead("휴식과 알림")}
     <div class="settings-card">
-      <div class="row between"><b>기본 휴식 시간</b><span class="rest-val-pill" id="rest-value">${restText(state.data.settings.restSeconds)}</span></div>
-      ${durationWheels(state.data.settings.restSeconds)}
-      <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요.</p>
-      <label class="row between setting-line"><span>키 (cm)</span><input type="number" id="set-height" inputmode="numeric" min="120" max="230" placeholder="175" value="${state.data.settings.heightCm ?? ""}" style="width:88px;text-align:center"></label>
-      <p class="legend">카메라 카운터가 이동 거리(cm)와 속도(m/s)를 계산할 때 써요.</p>
-      <label class="row between setting-line"><span>피로도 지도 그림</span><select id="set-body" style="width:auto">
-        <option value="photo" ${state.data.settings.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
-        <option value="drawing" ${state.data.settings.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
+      <div class="row between"><b>기본 휴식 시간</b><span class="rest-val-pill" id="rest-value">${restText(st.restSeconds)}</span></div>
+      ${durationWheels(st.restSeconds)}
+      <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요. 지금 운동의 이번 휴식만 바꾸려면 운동 화면 아래 휴식 시간을 누르세요.</p>
       <div class="row between setting-line"><span>휴식 끝 알림 소리</span>
         <span class="row" style="gap:6px"><select id="set-alarm" style="width:auto">${[["off", "끔"], ["low", "작게"], ["mid", "보통"], ["high", "크게"]]
-          .map(([v, n]) => `<option value="${v}" ${(state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : "off") === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+          .map(([v, n]) => `<option value="${v}" ${soundKey() === v ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn small" type="button" data-sheet="alarm-test">▶ 듣기</button></span></div>
       <p class="legend">폰의 미디어 볼륨을 따라가요. 소리가 작으면 폰 옆 볼륨 버튼으로 미디어 볼륨도 올려 주세요.</p>
-      <label class="row between setting-line"><span>화면이 꺼져도 알림</span><input type="checkbox" id="set-bg-alarm" ${state.data.settings.bgAlarm !== false ? "checked" : ""}></label>
+      <label class="row between setting-line"><span>화면이 꺼져도 알림</span><input type="checkbox" id="set-bg-alarm" ${st.bgAlarm !== false ? "checked" : ""}></label>
       <p class="legend">휴식하는 동안 조용한 소리를 틀어 두는 방식이라, 화면이 꺼지거나 다른 앱에 있어도 알림이 울려요. 다른 앱에서 듣던 음악이 휴식 동안 멈추거나 작아질 수 있어요. 그게 불편하면 꺼 주세요.</p>
-      <button class="btn manage-ex-btn" type="button" data-sheet="manage">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/><path d="M21 9v6"/><line x1="6.5" y1="12" x2="17.5" y2="12"/></svg>
-        <span>운동 종류 · 폴더 관리</span>
-      </button>
-      <a class="btn manage-ex-btn" href="sensor-setup.html">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/><path d="M9.5 12h1.5l1-2 1 4 1-2h.5"/></svg>
-        <span>센서 설정 (연결 · 캘리브레이션 · 업데이트)</span>
-      </a>
-      ${document.documentElement.classList.contains("in-app") ? `<button class="btn manage-ex-btn" type="button" data-app-update>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-        <span>앱 업데이트 확인</span>
-      </button>` : ""}
-    </div>
-
+    </div>`);
+    initWheels((t) => {
+      state.data.settings.restSeconds = t;
+      const label = $("rest-value");
+      if (label) label.textContent = restText(t);
+      persist(true);
+    });
+    return;
+  }
+  if (page === "me") {
+    openSheet(`${pageHead("내 정보와 표시")}
+    <div class="settings-card">
+      <label class="row between"><span>키 (cm)</span><input type="number" id="set-height" inputmode="numeric" min="120" max="230" placeholder="175" value="${st.heightCm ?? ""}" style="width:88px;text-align:center"></label>
+      <p class="legend">카메라 거리·속도 계산에 써요 (이동 거리 cm, 속도 m/s).</p>
+      <label class="row between setting-line"><span>피로도 지도 그림</span><select id="set-body" style="width:auto">
+        <option value="photo" ${st.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
+        <option value="drawing" ${st.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
+    </div>`);
+    return;
+  }
+  if (page === "data") {
+    const n = counts(state.data);
+    openSheet(`${pageHead("백업과 복원")}
     <section class="backup-card">
       <div class="backup-head">
-        <span class="backup-ic">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        </span>
-        <div class="grow">
-          <h3>데이터 백업 및 복원</h3>
-          <span class="muted small-text">기기 내부 브라우저 로컬 저장소</span>
-        </div>
-        <span class="backup-badge ${state.persisted ? "safe" : "local"}">${state.persisted ? "보호 활성" : "로컬 전용"}</span>
+        <span class="backup-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+        <div class="grow"><h3>${WHERE()}</h3><span class="muted small-text">${ghSummary()}</span></div>
       </div>
-
       <div class="backup-stats">
-        <div><b>${finished}회</b><span>완료 운동</span></div>
-        <div><b>${routineCount}개</b><span>저장 루틴</span></div>
-        <div><b>${customCount}개</b><span>커스텀 종목</span></div>
+        <div><b>${n.workouts}회</b><span>완료 운동</span></div>
+        <div><b>${n.routines}개</b><span>저장 루틴</span></div>
+        <div><b>${n.custom}개</b><span>커스텀 종목</span></div>
       </div>
-
-      <p class="backup-note">기록과 직접 넣은 사진·GIF는 이 폰의 브라우저에만 저장됩니다. 기기 변경이나 브라우저 데이터 삭제에 대비해 백업 파일(JSON)을 저장해 두세요.</p>
-
+      <p class="backup-note">${IN_APP()
+        ? "앱과 Chrome의 기록은 따로 저장돼요. 앱을 삭제하거나 폰을 바꾸기 전에 백업해 주세요."
+        : "이 브라우저와 AI PT 앱의 기록은 따로 저장돼요. 사이트 데이터를 지우거나 폰을 바꾸기 전에 백업해 주세요."}</p>
       <div class="backup-actions">
         <button class="btn primary backup-save" type="button" data-sheet="export">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -2978,22 +3004,101 @@ function openSettings() {
       </div>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
       <div class="gh-box" id="gh-box"></div>
-
-      <div class="backup-danger-zone">
-        <button class="btn small danger wipe-btn" type="button" data-sheet="wipe">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          <span>모든 기록 초기화</span>
-        </button>
-      </div>
-    </section>`);
-  renderGhBox();
-  initWheels((t) => {
-    state.data.settings.restSeconds = t;
-    const label = $("rest-value");
-    if (label) label.textContent = restText(t);
-    persist(true);
-  });
+    </section>
+    <div class="set-danger">
+      <button class="btn set-danger-btn" type="button" data-sheet="wipe">기록 삭제 관리…</button>
+    </div>`);
+    renderGhBox();
+    return;
+  }
+  if (page === "app") {
+    openSheet(`${pageHead("앱 정보")}
+    <div class="settings-card">
+      ${IN_APP()
+        ? `<div class="row between"><span>AI PT 앱</span><b id="app-build">버전 확인 중</b></div>
+           <button class="btn primary" type="button" data-app-update>앱 업데이트 확인</button>
+           <p class="legend">화면은 인터넷이 될 때 저절로 새로 받아요. 블루투스 같은 앱 자체가 바뀌면 여기서 업데이트해요.</p>`
+        : `<div class="row between"><span>웹으로 쓰는 중</span><b>Chrome</b></div>
+           <p class="legend">안드로이드 앱(AI PT)으로 쓰면 화면을 옮기거나 꺼도 센서 연결이 유지돼요. 기록은 웹과 따로라 백업 저장 → 앱에서 불러오기로 옮겨요.</p>
+           <a class="btn" href="https://github.com/hyeon8402/ai-pose-trainer/releases" target="_blank" rel="noopener">안드로이드 앱 받기</a>`}
+    </div>`);
+    globalThis.Capacitor?.Plugins?.App?.getInfo?.().then((i) => {
+      const el = $("app-build");
+      if (el) el.textContent = `버전 ${i.build}`;
+    }).catch(() => {});
+    return;
+  }
+  // the list
+  const row = (attrs, title, sub, id = "") =>
+    `<${attrs.startsWith("href") ? "a" : "button type=\"button\""} class="set-row" ${attrs}><span class="grow"><b>${title}</b><small ${id ? `id="${id}"` : ""}>${sub}</small></span>${chev}</${attrs.startsWith("href") ? "a" : "button"}>`;
+  openSheet(`
+    <div class="set-head"><h2>설정</h2><button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">✕</button></div>
+    <div class="set-list">
+      ${row('data-sheet="set-rest"', "휴식과 알림", `${restText(st.restSeconds)} · ${SOUND_NAME[soundKey()]}`)}
+      ${row('href="sensor-setup.html"', "센서 설정", `${sensorBadge.text || "연결"} · 보정 · 센서 업데이트`, "set-sensor-sub")}
+      ${row('data-sheet="manage"', "운동 종류와 폴더", "종목 편집과 폴더 관리")}
+      ${row('data-sheet="set-me"', "내 정보와 표시", `키 ${st.heightCm ? st.heightCm + "cm" : "미입력"} · 피로도 ${st.bodyStyle === "drawing" ? "단순 그림" : "실사"}`)}
+      ${row('data-sheet="set-data"', "백업과 복원", `${WHERE()} · ${ghSummary()}`)}
+      ${row('data-sheet="set-app"', "앱 정보", IN_APP() ? "AI PT 앱 업데이트 확인" : "웹으로 쓰는 중 · 안드로이드 앱")}
+    </div>`);
 }
+
+// ---- sensor status in the header (GPT review 8 §4) ----------------------------
+// Shown once a sensor was set up. Never opens a new connection: in the app the link lives on
+// across screens, so it asks which sensors are connected now and reads the battery once.
+const sensorBadge = { text: "", wasConnected: false };
+async function updateSensorBadge() {
+  const el = $("sensor-badge");
+  if (!el) return;
+  let known = null;
+  try {
+    known = JSON.parse(localStorage.getItem("ai-pose-trainer.sensorDevice") || "null");
+  } catch (_e) {}
+  if (!known) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  const set = (cls, html, text) => {
+    el.className = `sensor-badge ${cls}`;
+    el.innerHTML = `${html} <span aria-hidden="true">›</span>`;
+    sensorBadge.text = text;
+    const sub = $("set-sensor-sub");
+    if (sub) sub.textContent = `${text} · 보정 · 센서 업데이트`;
+  };
+  const bt = navigator.bluetooth;
+  if (!bt?.native) {
+    // Chrome: the connection belongs to the sensor page, so there is nothing to show here
+    set("off", "센서 연결", "연결");
+    return;
+  }
+  if (!sensorBadge.text) set("wait", "확인 중", "확인 중");
+  let ids = [];
+  try {
+    ids = await bt.connectedIds();
+  } catch (_e) {}
+  const dev = ids.length ? (await bt.getDevices()).find((d) => ids.includes(d.id)) : null;
+  if (!dev) {
+    if (sensorBadge.wasConnected) set("lost", "끊김 · 재연결", "끊김");
+    else set("off", "센서 연결", "연결 안 됨");
+    return;
+  }
+  sensorBadge.wasConnected = true;
+  let battery = null;
+  try {
+    const { SVC_UUID, STATUS_UUID, parseStatus } = await import("../imu.js?v=20261219c");
+    const svc = await dev.gatt.getPrimaryService(SVC_UUID);
+    const v = await (await svc.getCharacteristic(STATUS_UUID)).readValue();
+    if (v?.byteLength) battery = parseStatus(v).battery;
+  } catch (_e) {}
+  set("on", `<span class="dot">●</span> 연결됨${battery != null ? ` ${battery}%` : ""}`, battery != null ? `연결됨 ${battery}%` : "연결됨");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") updateSensorBadge();
+});
+setInterval(() => {
+  if (document.visibilityState === "visible") updateSensorBadge();
+}, 20000);
 
 async function exportBackup() {
   const blob = new Blob([backupText(state.data, await exportMedia())], { type: "application/json" });
@@ -3008,10 +3113,66 @@ async function exportBackup() {
   toast("백업 파일을 저장했어요 (다운로드 폴더)");
 }
 
-/** Put a backup's text (and photos) into the app, asking whether to merge or replace. */
+/**
+ * Ask in the sheet and wait for one of its [data-choice] buttons; closing the sheet (back,
+ * outside tap, ✕) answers null.
+ */
+function askSheet(html) {
+  return new Promise((resolve) => {
+    const done = (v) => {
+      sheetBody.removeEventListener("click", onClick);
+      sheet.removeEventListener("close", onClose);
+      resolve(v);
+    };
+    const onClick = (e) => {
+      const c = e.target.closest("[data-choice]");
+      if (c) done(c.dataset.choice);
+    };
+    const onClose = () => done(null);
+    openSheet(html);
+    sheetBody.addEventListener("click", onClick);
+    sheet.addEventListener("close", onClose);
+  });
+}
+
+/** 합치기 / 전체 교체 / 취소, as three plain buttons. Anything else leaves the records alone. */
+async function chooseRestoreMode(now, merged, backup) {
+  return askSheet(`
+    <div class="set-head"><h2>백업 불러오기</h2><button class="sheet-close-x" type="button" data-choice="cancel" aria-label="취소">✕</button></div>
+    <div class="restore-compare"><div><small>지금</small><b>${now.workouts}회</b></div><div><small>백업</small><b>${backup.workouts}회</b></div></div>
+    <div class="set-list">
+      <button class="set-row" type="button" data-choice="merge"><span class="grow"><b>기존 기록에 합치기</b><small>합치면 ${merged.workouts}회 · 같은 기록은 한 번만</small></span>${chev}</button>
+      <button class="set-row" type="button" data-choice="replace"><span class="grow"><b>백업으로 전체 교체</b><small>지금 기록을 지우고 백업 내용만 남겨요</small></span>${chev}</button>
+    </div>
+    <button class="btn" type="button" data-choice="cancel">취소</button>`);
+}
+
+async function confirmReplace(now, backup) {
+  for (;;) {
+    const c = await askSheet(`
+      <div class="set-head"><h2>전체 교체할까요?</h2><button class="sheet-close-x" type="button" data-choice="cancel" aria-label="취소">✕</button></div>
+      <div class="restore-compare"><div><small>지금 (지워져요)</small><b>${now.workouts}회</b><small>루틴 ${now.routines} · 종목 ${now.custom}</small></div>
+        <div><small>백업</small><b>${backup.workouts}회</b><small>루틴 ${backup.routines} · 종목 ${backup.custom}</small></div></div>
+      <p class="legend">되돌릴 수 없어요. 설정(휴식 시간·키 등)도 백업 때 것으로 바뀌어요. 불안하면 지금 기록을 먼저 백업 파일로 저장해 두세요.</p>
+      <button class="btn" type="button" data-choice="backup">지금 기록 먼저 백업 저장</button>
+      <div class="row"><button class="btn grow" type="button" data-choice="cancel">취소</button>
+        <button class="btn grow set-danger-solid" type="button" data-choice="replace">전체 교체</button></div>`);
+    if (c === "backup") {
+      await exportBackup();
+      continue;
+    }
+    return c === "replace";
+  }
+}
+
+/** Put a backup's text (and photos) into the app. Cancel, back or outside tap change nothing. */
 async function applyBackup(text, media) {
-  const merge = confirm("지금 기록에 합칠까요?\n확인: 합치기 (같은 기록은 한 번만)\n취소: 백업으로 통째로 바꾸기");
-  if (!merge && !confirm("지금 기록을 모두 지우고 백업으로 바꿀까요? 되돌릴 수 없어요.")) return false;
+  const backup = restoreBackup(text, state.data, { merge: false }); // throws on a bad file, before asking
+  const now = counts(state.data);
+  const mode = await chooseRestoreMode(now, counts(restoreBackup(text, state.data, { merge: true })), counts(backup));
+  if (mode !== "merge" && mode !== "replace") return back();
+  if (mode === "replace" && !(await confirmReplace(now, counts(backup)))) return back();
+  const merge = mode === "merge";
   state.data = restoreBackup(text, state.data, { merge });
   await importMedia(media ?? backupMedia(text));
   persist(true);
@@ -3019,6 +3180,11 @@ async function applyBackup(text, media) {
   render();
   toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록)`);
   return true;
+  function back() {
+    toast("불러오기를 취소했어요. 기록은 그대로예요");
+    if (sheet.open) openSettings("data"); // ✕/취소 → back to 백업과 복원; back or outside tap just closes
+    return false;
+  }
 }
 
 async function importBackup(file) {
@@ -3082,11 +3248,13 @@ function renderGhBox() {
            <button class="btn primary" type="button" data-sheet="gh-push">지금 백업</button>
            <button class="btn" type="button" data-sheet="gh-restore">불러오기</button>
          </div>
-         <button class="btn small gh-off" type="button" data-sheet="gh-off">연결 해제 (이 폰에서 열쇠 지우기)</button>`
+         <button class="btn small gh-off" type="button" data-sheet="gh-off">연결 해제 (여기서 열쇠 지우기)</button>`
+      : !state.ghOpen
+      ? `<button class="btn" type="button" data-sheet="gh-open">자동 백업 설정하기</button>`
       : `<label class="gh-field"><span>저장소</span><input type="text" id="gh-repo" value="${esc(c.repo || DEFAULT_REPO)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
          <label class="gh-field"><span>열쇠 (토큰)</span><input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
          <button class="btn primary" type="button" data-sheet="gh-connect">연결 확인</button>
-         <p class="legend">열쇠는 저장소 하나에만 쓰기 권한이 있는 "Fine-grained token"으로 만들어 주세요. 이 폰 브라우저에만 저장되고, 백업 파일에는 들어가지 않아요.</p>`}`;
+         <p class="legend">열쇠는 저장소 하나에만 쓰기 권한이 있는 "Fine-grained token"으로 만들어 주세요. ${IN_APP() ? "토큰은 이 앱에 저장되며" : "토큰은 이 브라우저에 저장되며"} 백업 파일에는 포함되지 않아요.</p>`}`;
 }
 
 async function ghConnect() {
@@ -3138,9 +3306,36 @@ async function ghRestore(sha) {
   }
 }
 
-function wipeAll() {
-  if (!confirm("모든 운동 기록과 내 운동을 지울까요?")) return;
-  if (!confirm("정말 지울까요? 백업이 없으면 되돌릴 수 없어요.")) return;
+/** 기록 삭제 관리: what goes, what stays, back up first, then a deliberate second tap. */
+async function wipeAll() {
+  const n = counts(state.data);
+  let armed = false;
+  for (;;) {
+    const c = await askSheet(`
+      ${pageHead("기록 삭제")}
+      <div class="settings-card">
+        <b>지워지는 것</b>
+        <p class="legend" style="margin:0">운동 기록 ${n.workouts}회, 저장 루틴 ${n.routines}개, 커스텀 종목 ${n.custom}개, 몸무게·골격근량 기록, 즐겨찾기·폴더, 종목 편집·숨김</p>
+        <b class="setting-line">남는 것</b>
+        <p class="legend" style="margin:0">설정(휴식 시간·소리·키), GitHub 연결과 저장소에 있는 백업</p>
+      </div>
+      <button class="btn" type="button" data-choice="backup">먼저 백업 저장</button>
+      <div class="row"><button class="btn grow" type="button" data-choice="cancel">취소</button>
+        <button class="btn grow set-danger-solid" type="button" data-choice="wipe">${armed ? "한 번 더 누르면 지워져요" : "기록 삭제"}</button></div>`);
+    if (c === "backup") {
+      await exportBackup();
+      continue;
+    }
+    if (c === "wipe" && !armed) {
+      armed = true;
+      continue;
+    }
+    if (c !== "wipe") {
+      if (c === "cancel") openSettings("data");
+      return;
+    }
+    break;
+  }
   const settings = state.data.settings;
   state.data = load({ getItem: () => null });
   state.data.settings = settings;
@@ -3156,7 +3351,8 @@ $("tabs").addEventListener("click", (event) => {
   const b = event.target.closest("[data-tab]");
   if (b) setTab(b.dataset.tab);
 });
-$("btn-settings").addEventListener("click", openSettings);
+$("btn-settings").addEventListener("click", () => openSettings("list"));
+updateSensorBadge();
 
 view.addEventListener("click", (event) => {
   const t = event.target;

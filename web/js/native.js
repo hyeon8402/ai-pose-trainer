@@ -184,6 +184,12 @@ export function nativeBluetooth(BLE, { storage = globalThis.localStorage, alive 
       });
       return deviceFor(r.deviceId, r.name);
     },
+    /** Ids of the sensors connected right now (the home screen's status; opens nothing). */
+    async connectedIds() {
+      await init().catch(() => {});
+      const now = await BLE.getConnectedDevices({ services: [] }).catch(() => ({ devices: [] }));
+      return (now?.devices ?? []).map((d) => d.deviceId);
+    },
     /** Sensors this app connected to before (and any connected now): no chooser needed. */
     async getDevices() {
       await init().catch(() => {});
