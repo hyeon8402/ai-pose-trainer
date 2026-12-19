@@ -302,27 +302,29 @@ export class ImuProcessor {
       this.seg.t.push(s.t);
       this.seg.a.push(aUp);
       this.v += aUp * dt;
-      if (Math.abs(this.v) > MAX_SPEED) {
+      // A long movement with no rest (touch-and-go) drifts: its speed creeps away from 0
+      // and the live count stops (the lift never reads as a lift). From 2 s into a
+      // movement, count on the speed minus its slow average (~1.5 s), which takes the
+      // creep out; the numbers are redone properly when the movement ends (settle).
+      const moveDur = s.t - this.seg.t[0];
+      this.vBase += (this.v - this.vBase) * Math.min(1, dt / 1.5);
+      const w = Math.max(0, Math.min(1, (moveDur - 2) / 2));
+      this.vShown = this.v - w * this.vBase; // what the live count sees: also what the graph and the live number show
+      if (Math.abs(this.vShown) > MAX_SPEED) {
         // no lift goes this fast: the estimate has run away (the sensor was turned over or
         // shaken, e.g. during calibration). Drop this movement instead of carrying a huge
         // speed into the set — it would take seconds of rest to come back from.
+        // (Judged on the speed with the creep taken out: the raw one passes 4 m/s by itself
+        // late in a long set, and that used to throw away every rep counted so far —
+        // 2026-12-19 08:42, 16 bench reps shown as 4.)
         this.v = 0;
+        this.vBase = 0;
         this.vShown = 0;
         this.seg = null;
         this.live = new RepDetector(o);
         this.calmFor = 0;
         this.lost = (this.lost ?? 0) + 1;
-      } else {
-        // A long movement with no rest (touch-and-go) drifts: its speed creeps away from 0
-        // and the live count stops (the lift never reads as a lift). From 2 s into a
-        // movement, count on the speed minus its slow average (~1.5 s), which takes the
-        // creep out; the numbers are redone properly when the movement ends (settle).
-        const moveDur = s.t - this.seg.t[0];
-        this.vBase += (this.v - this.vBase) * Math.min(1, dt / 1.5);
-        const w = Math.max(0, Math.min(1, (moveDur - 2) / 2));
-        this.vShown = this.v - w * this.vBase; // what the live count sees: also what the graph and the live number show
-        if (this.live.push(s.t, this.vShown)) event = "rep";
-      }
+      } else if (this.live.push(s.t, this.vShown)) event = "rep";
     }
     // lifting now: the next push the other way starts the next lowering
     const wasLifting = this.lifting;

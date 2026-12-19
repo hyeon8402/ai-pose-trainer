@@ -325,9 +325,11 @@ test("19 fast bench reps: counted 19 live and after the end; the shown speed doe
   for (const r of p.reps) assert.ok(r.travelCm > 15 && r.travelCm < 30, `travel ${r.travelCm}`);
 });
 
-// 2026-12-19 08:36 — 15 bench reps, but the page had two data listeners after a reconnect, so every
-// packet arrived twice (time steps back 0.04 s every 5 samples). The app showed 8.
-// The page now drops a packet it has already seen; with that, the same recording gives 15.
+// 2026-12-19 08:36 — 15 bench reps shown as 8. Two things were wrong in this recording:
+// (1) the page had two data listeners after a reconnect, so every packet arrived twice (time steps
+//     back 0.04 s every 5 samples) — the page now drops a packet it has already seen;
+// (2) the raw speed crept past the 4 m/s runaway guard mid-set, which threw away the 6 reps counted
+//     so far — the guard now looks at the speed with the creep taken out. This is what lost the reps.
 test("15 bench reps recorded with every packet doubled: 15 once repeats are dropped", async () => {
   const { readFileSync } = await import("node:fs");
   const { gunzipSync } = await import("node:zlib");
@@ -353,5 +355,32 @@ test("15 bench reps recorded with every packet doubled: 15 once repeats are drop
   const fixed = run(true);
   assert.equal(fixed.final, 15, JSON.stringify(fixed));
   assert.ok(fixed.live >= 14, JSON.stringify(fixed));
-  assert.ok(run(false).final < 15, "doubled packets do break the count (why the page must drop them)");
+  assert.equal(run(false).final, 15, "and the runaway guard no longer eats the set even with the doubled packets");
+});
+
+// 2026-12-19 08:42 — 16 bench reps in one 37 s movement, shown as 4: at 27 s the raw speed had crept
+// past 4 m/s and the runaway guard dropped the movement with the 11 reps counted so far.
+test("16 bench reps in one long movement: the creep must not trip the runaway guard", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_long16.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const cal = { offset: [0.0012347826086958058, -0.017142616191904325, -0.062369565217391454], scale: [1.0011826086956521, 1.000944340329835, 1.0005869565217391], gyroBias: [-4.785257371314343, -4.602487506246881, 1.671319340329833] };
+  const corr = new Corrector(cal), p = new ImuProcessor();
+  let started = false, seen = 0;
+  for (const r of rows) {
+    if (r[0] > 446.646) break;
+    if (!started && r[0] >= 408.796) {
+      p.startSet();
+      started = true;
+    }
+    p.push(corr.apply({ t: r[0], a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+    if (started) {
+      assert.ok(p.reps.length >= seen, `reps went back from ${seen} to ${p.reps.length} at ${r[0]}`);
+      seen = p.reps.length;
+    }
+  }
+  assert.ok(!p.lost, "nothing dropped as a runaway");
+  p.finish();
+  assert.equal(p.reps.length, 16);
+  for (const r of p.reps) assert.ok(r.travelCm > 15 && r.travelCm < 32, `travel ${r.travelCm}`);
 });
