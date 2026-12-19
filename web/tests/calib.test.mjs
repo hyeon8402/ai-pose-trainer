@@ -463,3 +463,29 @@ test("10 full + 5 short quick bench reps: 15, never going back", async () => {
   const up = p.reps.map((r) => r.concentric);
   assert.ok(Math.max(...up.slice(10)) < 0.65 && Math.min(...up.slice(0, 10)) > 0.7, "the quick ones are clearly quicker");
 });
+
+// 2026-12-19 09:09 — 10 full bench reps then 5 short slow ones (17–18 cm, lowered over ~1.8 s). User: 15, app: 15.
+test("10 full + 5 short slow bench reps: 15, the last four marked shallow", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_10full_5slowshort.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const cal = { offset: [-0.0006767241379310729, -0.01904730134932564, -0.0485000000000006], scale: [1.0001939655172416, 0.999073388305847, 1.0001120689655176], gyroBias: [-0.8048950524737636, -0.2130847076461768, 0.38519240379810027] };
+  const corr = new Corrector(cal), p = new ImuProcessor();
+  let started = false, seen = 0;
+  for (const r of rows) {
+    if (r[0] > 2066.546) break;
+    if (!started && r[0] >= 2031.096) {
+      p.startSet();
+      started = true;
+    }
+    p.push(corr.apply({ t: r[0], a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+    if (started) {
+      assert.ok(p.reps.length >= seen);
+      seen = p.reps.length;
+    }
+  }
+  assert.equal(p.reps.length, 15, "live");
+  p.finish();
+  assert.equal(p.reps.length, 15);
+  assert.deepEqual(p.reps.filter(shallowTest(p.reps, true)).map((r) => r.n), [12, 13, 14, 15]);
+});
