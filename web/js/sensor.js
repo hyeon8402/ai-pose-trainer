@@ -1,7 +1,7 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219t";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219w";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219o";
 import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
@@ -233,7 +233,7 @@ function onData(view) {
     const e = st.mode === "thigh" ? evT : ev;
     if (ev || evT) changed = true;
     if (e === "rep" && st.phase === "count") navigator.vibrate?.(30);
-    st.trace.push([s.t, st.proc.v, st.thigh.angle]);
+    st.trace.push([s.t, st.proc.vShown, st.thigh.angle]);
   }
   const cutoff = p.samples[p.samples.length - 1].t - 8;
   while (st.trace.length && st.trace[0][0] < cutoff) st.trace.shift();
@@ -534,7 +534,7 @@ function draw() {
     const p = st.proc;
     const head = st.phase === "count" ? "세는 중" : st.phase === "done" ? "세트 끝" : p.ready ? "준비됨 ✓" : "잠깐(2초쯤) 가만히 두면 준비돼요";
     // a long set's raw speed drifts (the count uses a corrected one): don't show a wrong number
-    const speed = !p.still && Math.abs(p.v) > 1.2 ? "속도 보정 중" : `지금 속도 ${p.v.toFixed(2)} m/s`;
+    const speed = !p.still && Math.abs(p.vShown) > 1.2 ? "속도 보정 중" : `지금 속도 ${p.vShown.toFixed(2)} m/s`;
     $("live-line").textContent = `${head} · ${speed} · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
   }
 }

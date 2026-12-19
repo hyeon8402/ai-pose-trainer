@@ -164,6 +164,7 @@ export class ImuProcessor {
     this.t = null;
     this.v = 0; // live vertical speed, m/s (+ = the lifting direction)
     this.vBase = 0; // its slow average during a movement (see push: long movements)
+    this.vShown = 0; // v with that creep taken out
     this.calmFor = 0;
     this.still = true;
     this.ready = false; // has rested long enough since the last long movement (see push)
@@ -191,6 +192,7 @@ export class ImuProcessor {
     this.seg = null;
     this.v = 0;
     this.vBase = 0;
+    this.vShown = 0;
     this.live = new RepDetector(this.o);
   }
 
@@ -292,6 +294,7 @@ export class ImuProcessor {
       if (!wasStill && this.seg) event = this.settle();
       this.v = 0;
       this.vBase = 0;
+      this.vShown = 0;
       this.seg = null;
       this.live = new RepDetector(o);
     } else {
@@ -304,6 +307,7 @@ export class ImuProcessor {
         // shaken, e.g. during calibration). Drop this movement instead of carrying a huge
         // speed into the set — it would take seconds of rest to come back from.
         this.v = 0;
+        this.vShown = 0;
         this.seg = null;
         this.live = new RepDetector(o);
         this.calmFor = 0;
@@ -316,7 +320,8 @@ export class ImuProcessor {
         const moveDur = s.t - this.seg.t[0];
         this.vBase += (this.v - this.vBase) * Math.min(1, dt / 1.5);
         const w = Math.max(0, Math.min(1, (moveDur - 2) / 2));
-        if (this.live.push(s.t, this.v - w * this.vBase)) event = "rep";
+        this.vShown = this.v - w * this.vBase; // what the live count sees: also what the graph and the live number show
+        if (this.live.push(s.t, this.vShown)) event = "rep";
       }
     }
     // lifting now: the next push the other way starts the next lowering

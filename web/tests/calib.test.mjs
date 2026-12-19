@@ -293,3 +293,34 @@ test("real 10-rep bench, firmware 4 (2026-12-19 04:30): 10 reps whether the set 
   assert.equal(reps.length, 11);
   assert.ok(reps[10].travelCm < 15);
 });
+
+// 2026-12-19 07:41 — 19 fast touch-and-go bench reps (1.75 s each, 35 s, no rest), firmware 4, calibrated.
+// The user counted 19; the graph showed the raw speed creeping down to -2.4 m/s.
+test("19 fast bench reps: counted 19 live and after the end; the shown speed does not creep", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_fast19.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const cal = { offset: [0.0012347826086958058, -0.017142616191904325, -0.062369565217391454], scale: [1.0011826086956521, 1.000944340329835, 1.0005869565217391], gyroBias: [-4.785257371314343, -4.602487506246881, 1.671319340329833] };
+  const corr = new Corrector(cal), p = new ImuProcessor();
+  let started = false, sum = 0, n = 0, worst = 0;
+  for (const r of rows) {
+    if (r[0] > 65.553) break;
+    if (!started && r[0] >= 30.303) {
+      assert.equal(p.ready, true);
+      p.startSet();
+      started = true;
+    }
+    p.push(corr.apply({ t: r[0], a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+    if (started && r[0] > 34 && r[0] < 64) {
+      sum += p.vShown; n++;
+      worst = Math.max(worst, Math.abs(p.vShown));
+    }
+  }
+  assert.equal(p.reps.length, 19, `live ${p.reps.length}`);
+  assert.ok(Math.abs(p.v) > 1.5, "the raw speed does creep in this file"); // what the graph used to draw
+  assert.ok(Math.abs(sum / n) < 0.2, `shown speed mean ${sum / n}`);
+  assert.ok(worst < 1, `shown speed peak ${worst}`);
+  p.finish();
+  assert.equal(p.reps.length, 19);
+  for (const r of p.reps) assert.ok(r.travelCm > 15 && r.travelCm < 30, `travel ${r.travelCm}`);
+});
