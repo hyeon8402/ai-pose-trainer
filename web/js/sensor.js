@@ -74,9 +74,19 @@ function initExercise() {
   });
 }
 
+/** "벤치프레스 · 손목(속도) · 위로 들기" — the setup in one line above the graph (tap to change). */
+function renderSetupBar() {
+  const sel = $("ex-select");
+  const ex = sel?.selectedOptions?.[0]?.textContent || "";
+  const parts = [ex, st.mode === "thigh" ? "허벅지(깊이)" : "손목(속도)"];
+  if (st.mode !== "thigh") parts.push(st.proc.o.direction === -1 ? "아래로 당기기" : "위로 들기");
+  $("setup-summary").textContent = parts.filter(Boolean).join(" · ");
+}
+
 function setDirection(d) {
   st.proc.o.direction = d;
   for (const b of $("dir-seg").children) b.classList.toggle("on", Number(b.dataset.dir) === d);
+  renderSetupBar();
 }
 $("dir-seg").addEventListener("click", (e) => {
   const b = e.target.closest("[data-dir]");
@@ -99,6 +109,7 @@ function setMode(m) {
   }
   renderReps();
   scheduleDraw();
+  renderSetupBar();
 }
 $("mode-seg").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mode]");
@@ -193,10 +204,12 @@ function renderConn() {
   $("conn-pill").classList.toggle("on", on);
   $("btn-connect").hidden = on;
   $("dev-actions").hidden = !on;
+  document.body.classList.toggle("connected", on);
   const b = st.battery;
+  $("conn-batt").textContent = on && b ? `${b.battery}%${b.charging ? "⚡" : ""}` : "";
   $("dev-line").innerHTML = on
     ? `<b>${st.device.name || "AI PT Sensor"}</b> <span class="muted">· 배터리 ${b ? b.battery + "%" + (b.charging ? " (충전 중)" : "") : "-"} · ${st.rate ? st.rate + "Hz" : "받는 중"}</span>`
-    : `<b>M5StickC Plus2</b> <span class="muted">연결 안 됨</span>`;
+    : `<b>AI PT Sensor</b> <span class="muted">연결 안 됨</span>`;
 }
 
 // ---- data → reps ------------------------------------------------------------------
@@ -462,7 +475,7 @@ function draw() {
   const lines = thigh ? [0, 45, THIGH_DEFAULTS.parallel, 120] : [-1, -0.5, 0, 0.5, 1];
   ctx.lineWidth = 2;
   for (const v of lines) {
-    ctx.strokeStyle = thigh && v === THIGH_DEFAULTS.parallel ? "rgba(52,211,153,.45)" : "rgba(255,255,255,.08)";
+    ctx.strokeStyle = thigh && v === THIGH_DEFAULTS.parallel ? "rgba(16,185,129,.4)" : v === 0 && !thigh ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.04)";
     ctx.beginPath();
     ctx.moveTo(0, y(v));
     ctx.lineTo(W, y(v));
@@ -481,8 +494,25 @@ function draw() {
   if (tr.length > 1) {
     const t1 = tr[tr.length - 1][0];
     const x = (t) => W - ((t1 - t) / 8) * W;
-    ctx.strokeStyle = "#ff7b63";
+    // soft area under the curve (to the 0 line / to the top for the thigh angle), then the line
+    const base = thigh ? y(0) : y(0);
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "rgba(255,90,54,.28)");
+    grad.addColorStop(0.5, "rgba(255,90,54,.08)");
+    grad.addColorStop(1, "rgba(255,90,54,.28)");
+    ctx.beginPath();
+    tr.forEach((p, i) => {
+      const v = thigh ? p[2] : p[1];
+      return i ? ctx.lineTo(x(p[0]), y(v)) : ctx.moveTo(x(p[0]), y(v));
+    });
+    ctx.lineTo(x(tr[tr.length - 1][0]), base);
+    ctx.lineTo(x(tr[0][0]), base);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = "#ff5a36";
     ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
     ctx.beginPath();
     tr.forEach((p, i) => {
       const v = thigh ? p[2] : p[1];
@@ -490,7 +520,7 @@ function draw() {
     });
     ctx.stroke();
     // finished reps as green marks
-    ctx.fillStyle = "#34d399";
+    ctx.fillStyle = "rgba(16,185,129,.85)";
     for (const r of thigh ? st.thigh.reps : st.proc.reps) if (r.at > t1 - 8) ctx.fillRect(x(r.at) - 3, 6, 6, H - 12);
   }
   const on = st.device?.gatt?.connected;
@@ -597,6 +627,16 @@ $("btn-off").addEventListener("click", async () => {
   await sendCtrl("O");
 });
 $("btn-set").addEventListener("click", onSetButton);
+// sheets: the sensor menu (status chip) and the setup (one-line bar)
+$("conn-chip").addEventListener("click", () => $("dev-menu").showModal());
+$("dev-close").addEventListener("click", () => $("dev-menu").close());
+$("setup-bar").addEventListener("click", () => {
+  if (st.phase === "count" || st.phase === "prep") return toast("세트 중에는 바꿀 수 없어요");
+  $("setup-sheet").showModal();
+});
+for (const id of ["setup-close", "setup-done"]) $(id).addEventListener("click", () => $("setup-sheet").close());
+for (const d of [$("dev-menu"), $("setup-sheet")]) d.addEventListener("click", (e) => e.target === d && d.close());
+for (const id of ["btn-disconnect", "btn-off"]) $(id).addEventListener("click", () => $("dev-menu").close());
 $("btn-drop").addEventListener("click", () => dropLast(false));
 $("btn-undrop").addEventListener("click", () => dropLast(true));
 $("prep-select").value = String(prepSeconds());
@@ -605,6 +645,7 @@ $("btn-csv").addEventListener("click", downloadCsv);
 $("btn-save").addEventListener("click", saveSet);
 initExercise();
 setMode(st.mode);
+renderSetupBar();
 renderConn();
 renderSet();
 // on opening the page: connect to the sensor allowed before, no chooser (sensor-link.js)

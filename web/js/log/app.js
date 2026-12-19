@@ -1441,6 +1441,7 @@ $("rest-bar").addEventListener("click", (event) => {
 
 // ---- exercise picker ----------------------------------------------------------
 function openSheet(html, size = "") {
+  if (!html.includes("filter-row")) sheetBody.classList.remove("filters-open");
   sheetBody.innerHTML = html;
   sheet.classList.toggle("tall", size === "tall");
   if (!sheet.open) sheet.showModal();
@@ -1478,6 +1479,7 @@ function openPicker(target = "workout", keep = []) {
     <div class="picker-top">
       <button class="btn small icon" type="button" data-sheet="close" aria-label="닫기">‹</button>
       <input type="search" id="pick-search" placeholder="종목 검색 (예: 벤치, 스쿼트)" autocomplete="off">
+      <button class="btn small icon filter-toggle" type="button" data-sheet="pick-filters" aria-label="필터 (즐겨찾기·최근·장비)" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
       <button class="btn small icon" type="button" data-sheet="manage" aria-label="운동 종류 관리">⚙</button>
     </div>
     <div class="filter-row r1" id="pick-row1"></div>
@@ -1506,6 +1508,18 @@ function renderPickFilters() {
   $("pick-row1").innerHTML = chips(row1, state.pickPart, "part");
   $("pick-row2").innerHTML = chips(["전체", ...Object.keys(MUSCLE_GROUPS)].map((g) => [g, g]), state.pickMuscle, "muscle-group");
   $("pick-row3").innerHTML = chips(["전체", ...EQUIPMENT].map((g) => [g, g]), state.pickEq, "eq");
+  markFilters(["pick-row1", state.pickPart !== "전체"], ["pick-row3", state.pickEq !== "전체"]);
+}
+
+/** Gemini UI spec: one filter line (부위) shows; the others open with 필터 — or stay
+ * in view while one of them is chosen, so a filter never hides itself. */
+function markFilters(...rows) {
+  let any = false;
+  for (const [id, active] of rows) {
+    $(id)?.classList.toggle("active", active);
+    any ||= active;
+  }
+  sheetBody.querySelector(".filter-toggle")?.classList.toggle("dot", any);
 }
 
 /** When each exercise was last done (ms), from finished workouts. */
@@ -1615,6 +1629,7 @@ function openManage(fromPicker) {
     <div class="picker-top two">
       <button class="btn small icon" type="button" data-sheet="manage-back" aria-label="뒤로">‹</button>
       <input type="search" id="manage-search" placeholder="종목 검색 (예: 벤치, 스쿼트)" autocomplete="off">
+      <button class="btn small icon filter-toggle" type="button" data-sheet="pick-filters" aria-label="필터 (장비)" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
     </div>
     <div class="filter-row r1" id="manage-row1"></div>
     <div class="filter-row r2" id="manage-row2"></div>
@@ -1636,6 +1651,7 @@ function renderManageFilters() {
   $("manage-row1").innerHTML = chips(row1, state.managePart, "mpart") + `<button type="button" class="new-folder" data-sheet="new-folder">＋ 폴더</button>`;
   $("manage-row2").innerHTML = chips(["전체", ...Object.keys(MUSCLE_GROUPS)].map((g) => [g, g]), state.pickMuscle, "muscle-group");
   $("manage-row3").innerHTML = chips(["전체", ...EQUIPMENT].map((g) => [g, g]), state.pickEq, "eq");
+  markFilters(["manage-row3", state.pickEq !== "전체"]);
   const f = manageFolder();
   $("folder-bar").innerHTML = f
     ? `<div class="folder-bar">
@@ -2151,6 +2167,10 @@ sheetBody.addEventListener("click", (event) => {
     close: () => (state.pickTarget === "routine" && $("pick-list") ? openRoutineEditor() : closeSheet()),
     picker: openPicker,
     manage: () => openManage(Boolean($("pick-list"))),
+    "pick-filters": () => {
+      const open = sheetBody.classList.toggle("filters-open");
+      sheetBody.querySelector(".filter-toggle")?.setAttribute("aria-expanded", String(open));
+    },
     "manage-back": () => (state.manageFromPicker ? openPicker(state.pickTarget, state.pickSelected ?? []) : closeSheet()),
     "rename-folder": renameFolder,
     new: () => openExerciseForm(null, "manage"),

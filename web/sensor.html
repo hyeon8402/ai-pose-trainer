@@ -59,13 +59,45 @@
     .drop-row { flex-wrap: wrap; align-items: center; gap: 8px; }
     .drop-row .btn { min-height: 44px; }
     .small-note { font-size: .8rem; flex: 1 1 100%; }
+
+    /* ==== Gemini UI spec: status chip + menu, one-line setup bar, bottom sheets ==== */
+    .conn-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 9999px; border: 1px solid var(--line); background: var(--card2); color: var(--muted); font: inherit; font-size: .82rem; font-weight: 700; }
+    .conn-chip .pill { border: 0; background: none; padding: 0; font-size: .82rem; display: inline-flex; align-items: center; gap: 6px; }
+    .conn-chip .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+    .conn-chip .pill.on { background: none; color: #f8fafc; }
+    .conn-chip .pill.on::before { background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.18); }
+    #conn-batt:not(:empty)::before { content: "· "; }
+    .set-link { border-radius: 9999px; }
+    body.connected #connect-card { display: none; }
+    .cal-hint { padding: 10px 14px; border-radius: 14px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.25); color: #fcd34d; }
+    .cal-hint a { color: #fff; }
+    .setup-bar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-weight: 700; text-align: left; }
+    .setup-bar span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .setup-bar .chev { color: var(--muted); }
+    dialog.sensor-sheet { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); color: var(--text); }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+    .sheet-head b { font-size: 1.1rem; }
+    .sheet-body { display: grid; gap: 10px; }
+    .menu-list { display: grid; gap: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+    .menu-item { display: flex; align-items: center; min-height: 56px; padding: 0 16px; background: var(--card2); border: 0; border-top: 1px solid var(--line); color: var(--text); font: inherit; font-weight: 700; text-decoration: none; text-align: left; border-radius: 0; }
+    .menu-list .menu-item:first-child { border-top: 0; }
+    a.menu-item { border-radius: 16px; border: 1px solid var(--line); }
+    .menu-item.danger { color: #ef4444; }
+    .big b { font-size: 2rem; letter-spacing: -.03em; }
+    .big .reps b { font-size: 3rem; color: var(--text); }
+    .big div { background: transparent; border: 1px solid var(--line); }
+    .set-ctrl .btn { min-height: 56px; border-radius: 9999px; }
+    .seg button.on { background: #f8fafc !important; color: #0b0c10 !important; border-color: transparent !important; }
+    canvas { background: transparent; border-color: var(--line); }
 </style>
+  <link rel="stylesheet" href="css/theme.css?v=20261219w">
 </head>
 <body>
   <header>
     <a class="btn icon" href="index.html" aria-label="운동 기록으로">‹</a>
     <h1>센서</h1>
-    <span class="pill" id="conn-pill">연결 안 됨</span>
+    <button class="conn-chip" type="button" id="conn-chip" aria-haspopup="dialog" aria-label="센서 메뉴"><span class="pill" id="conn-pill">연결 안 됨</span><span id="conn-batt"></span></button>
+    <a class="btn icon set-link" href="sensor-setup.html" aria-label="센서 설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
   </header>
   <main>
     <section class="card" id="no-bt" hidden>
@@ -73,33 +105,15 @@
       <p class="note">안드로이드 폰의 <b>크롬</b>이나 PC 크롬·엣지에서 열어 주세요. 아이폰 사파리는 웹 블루투스를 지원하지 않아요.</p>
     </section>
 
-    <section class="card">
-      <div class="row"><div class="grow"><span class="eyebrow">AI PT SENSOR</span><div id="dev-line"><b>M5StickC Plus2</b> <span class="muted">연결 안 됨</span></div></div></div>
+    <section class="card connect-card" id="connect-card">
+      <b class="connect-title">센서를 켜고 연결해요</b>
+      <p class="note">센서 옆 전원 버튼을 눌러 켜고(화면에 WAITING…), 아래를 눌러 <b>AI PT Sensor</b>를 골라요.</p>
       <button class="btn primary" type="button" id="btn-connect">센서 연결</button>
-      <div class="row" id="dev-actions" hidden>
-        <button class="btn small grow" type="button" id="btn-beep">삐 소리 (찾기)</button>
-        <button class="btn small grow" type="button" id="btn-disconnect">연결 끊기</button>
-        <button class="btn small grow" type="button" id="btn-off">센서 끄기</button>
-      </div>
-      <p class="note" id="cal-hint" hidden>⚠ 이 센서는 아직 <b>캘리브레이션</b>을 안 했어요 → <a href="sensor-setup.html" style="color:var(--acct)">센서 설정</a>에서 30초면 돼요</p>
-      <p class="note">연결·캘리브레이션·업데이트는 <a href="sensor-setup.html" style="color:var(--acct)">센서 설정</a>에서 해요</p>
     </section>
+    <p class="note cal-hint" id="cal-hint" hidden>⚠ 이 센서는 아직 <b>캘리브레이션</b>을 안 했어요 → <a href="sensor-setup.html">센서 설정</a>에서 30초면 돼요</p>
 
 
-    <section class="card">
-      <div class="row"><b class="grow">센서 위치</b></div>
-      <div class="seg" id="mode-seg">
-        <button type="button" data-mode="wrist" class="on">손목·바벨 (속도)</button>
-        <button type="button" data-mode="thigh">허벅지 (스쿼트 깊이)</button>
-      </div>
-      <div class="row"><b class="grow">운동</b><select id="ex-select" class="grow"></select></div>
-      <div class="seg" id="dir-seg">
-        <button type="button" data-dir="1" class="on">위로 들기 (프레스·스쿼트·컬)</button>
-        <button type="button" data-dir="-1">아래로 당기기 (풀다운·푸시다운)</button>
-      </div>
-      <p class="note" id="mode-note-wrist">센서를 <b>손목</b>(손등 쪽, 손목 바로 뒤)이나 <b>바벨</b>에 단단히 붙여요. 위아래로 움직이는 운동만 잴 수 있어요. 로우·플라이처럼 옆으로 움직이는 운동은 아직 안 돼요.</p>
-      <p class="note" id="mode-note-thigh" hidden>센서를 <b>허벅지 앞이나 바깥쪽, 무릎 위 한 뼘</b>에 밴드로 단단히 묶어요 (무릎뼈 바로 위는 굽힐 때 밀려요). 방향은 상관없어요. 허벅지가 돌아간 각도로 <b>깊이</b>(0° 서 있음, 약 85° 평행)와 템포를 재요. 바벨 속도는 못 재요.</p>
-    </section>
+
 
     <section class="card">
       <div class="big">
@@ -107,6 +121,7 @@
         <div><b id="v-last">-<small>m/s</small></b><span id="v-last-label">마지막 속도</span></div>
         <div><b id="v-loss">-<small>%</small></b><span id="v-loss-label">속도 저하</span></div>
       </div>
+      <button class="setup-bar" type="button" id="setup-bar" aria-haspopup="dialog"><span id="setup-summary">벤치프레스 · 손목(속도) · 위로 들기</span><span class="chev" aria-hidden="true">▾</span></button>
       <canvas id="graph" width="900" height="300"></canvas>
       <div class="row"><span class="muted grow" id="live-line">센서를 연결하면 실시간 속도가 그려져요</span></div>
       <div class="set-ctrl">
@@ -145,8 +160,38 @@
       <p class="note">센서 앞 버튼: 짧게 = 화면 켜기/끄기, 2초 = 전원 끄기. 5분 동안 연결이 없으면 스스로 꺼져요.</p>
     </section>
   </main>
+  <dialog class="sheet sensor-sheet" id="setup-sheet" aria-label="운동과 센서 위치">
+    <div class="sheet-head"><b>운동과 센서 위치</b><button class="btn icon" type="button" id="setup-close" aria-label="닫기">✕</button></div>
+    <div class="sheet-body">
+      <div class="row"><b class="grow">센서 위치</b></div>
+      <div class="seg" id="mode-seg">
+        <button type="button" data-mode="wrist" class="on">손목·바벨 (속도)</button>
+        <button type="button" data-mode="thigh">허벅지 (스쿼트 깊이)</button>
+      </div>
+      <div class="row"><b class="grow">운동</b><select id="ex-select" class="grow"></select></div>
+      <div class="seg" id="dir-seg">
+        <button type="button" data-dir="1" class="on">위로 들기 (프레스·스쿼트·컬)</button>
+        <button type="button" data-dir="-1">아래로 당기기 (풀다운·푸시다운)</button>
+      </div>
+      <p class="note" id="mode-note-wrist">센서를 <b>손목</b>(손등 쪽, 손목 바로 뒤)이나 <b>바벨</b>에 단단히 붙여요. 위아래로 움직이는 운동만 잴 수 있어요. 로우·플라이처럼 옆으로 움직이는 운동은 아직 안 돼요.</p>
+      <p class="note" id="mode-note-thigh" hidden>센서를 <b>허벅지 앞이나 바깥쪽, 무릎 위 한 뼘</b>에 밴드로 단단히 묶어요 (무릎뼈 바로 위는 굽힐 때 밀려요). 방향은 상관없어요. 허벅지가 돌아간 각도로 <b>깊이</b>(0° 서 있음, 약 85° 평행)와 템포를 재요. 바벨 속도는 못 재요.</p>
+      <button class="btn primary" type="button" id="setup-done">확인</button>
+      </div>
+  </dialog>
+  <dialog class="sheet sensor-sheet" id="dev-menu" aria-label="센서 메뉴">
+    <div class="sheet-head"><b>센서</b><button class="btn icon" type="button" id="dev-close" aria-label="닫기">✕</button></div>
+    <div class="sheet-body">
+      <div id="dev-line"><b>AI PT Sensor</b> <span class="muted">연결 안 됨</span></div>
+      <div class="menu-list" id="dev-actions" hidden>
+        <button class="menu-item" type="button" id="btn-beep">삐 소리 (센서 찾기)</button>
+        <button class="menu-item" type="button" id="btn-disconnect">연결 끊기</button>
+        <button class="menu-item danger" type="button" id="btn-off">센서 끄기</button>
+      </div>
+      <a class="menu-item" href="sensor-setup.html">센서 설정 (캘리브레이션·업데이트) ›</a>
+    </div>
+  </dialog>
   <div id="toast" hidden></div>
   <script type="module" src="js/native.js?v=20261219h"></script>
-  <script type="module" src="js/sensor.js?v=20261219t"></script>
+  <script type="module" src="js/sensor.js?v=20261219u"></script>
 </body>
 </html>

@@ -1,0 +1,388 @@
+/* =============================================================================
+   AI PT design system — "Stealth Luxury & Precision" (Gemini UI spec, 2026-12-19)
+   Loaded LAST on every page (index, camera, sensor, sensor-setup): it maps the older
+   per-file colour variables onto one set of tokens and restyles the shared components.
+   Layout and behaviour stay in log.css / style.css / the pages; ids and data-* untouched.
+   ============================================================================= */
+:root {
+  /* surfaces (obsidian) */
+  --bg-base: #090a0d;
+  --bg-surface-1: #12141a;
+  --bg-surface-2: #1a1d26;
+  --bg-surface-3: #242834;
+  --bg-glass: rgba(18, 20, 26, 0.78);
+  /* borders */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  /* text */
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  /* accent: the one main action per screen */
+  --accent-primary: #ff5a36;
+  --accent-primary-glow: rgba(255, 90, 54, 0.25);
+  --accent-soft: rgba(255, 90, 54, 0.12);
+  /* status */
+  --status-success: #10b981;
+  --status-warning: #f59e0b;
+  --status-danger: #ef4444;
+  --status-info: #3b82f6;
+  /* shape */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 9999px;
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --font: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+
+  /* older names (style.css / log.css / sensor pages) → tokens */
+  --bg: var(--bg-base);
+  --panel: var(--bg-surface-1);
+  --panel-2: var(--bg-surface-2);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --accent: var(--accent-primary);
+  --good: var(--status-success);
+  --warn: var(--status-warning);
+  --bad: var(--status-danger);
+  --radius: var(--radius-md);
+  --card: var(--bg-surface-1);
+  --card2: var(--bg-surface-2);
+  --line: var(--border-subtle);
+  --acc: var(--accent-primary);
+  --acc2: var(--accent-primary);
+  --acct: #ff8a70;
+}
+
+html { background: var(--bg-base); }
+body {
+  background: var(--bg-base) !important;
+  color: var(--text-primary);
+  font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- numbers: never jiggle, units small and quiet ---- */
+.metric-num, .stat b, .big b, #v-reps, .hud-count, .hud-clock, .rest-time, .r-grid b,
+td, .calendar button, .wheel > div, .w-meta-pills, .unit-field input, .set-row input {
+  font-variant-numeric: tabular-nums;
+}
+.big b small, .stat b small { color: var(--text-muted); font-weight: 600; }
+
+/* ---- section labels (AI POSE TRAINER, EXERCISE PROGRESS …) ---- */
+.eyebrow {
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+  font-weight: 600 !important;
+  color: var(--text-muted) !important;
+  text-transform: uppercase;
+}
+
+/* ---- cards: one surface, a hairline border, no box-in-box shading ---- */
+.card, .last-card, .status-card, .backup-card, .settings-card {
+  background: var(--bg-surface-1) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: none;
+}
+
+/* ---- buttons ---- */
+.btn {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  transition: transform 0.1s ease, background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.btn.primary {
+  background: var(--accent-primary) !important;
+  border: 0 !important;
+  color: #fff !important;
+  box-shadow: 0 8px 20px var(--accent-primary-glow) !important;
+}
+.btn.ghost, .btn.small.ghost { background: transparent; border-color: var(--border-default); color: var(--text-secondary); }
+.btn:disabled { opacity: 0.4; box-shadow: none !important; }
+/* native-app press feedback */
+button:not(:disabled):active, .btn:not(:disabled):active, a.btn:active, .set-row:active, .sub-tile:active,
+.ex-row:not(:disabled):active, .set-line:not(:disabled):active, .tool-btn:not(:disabled):active {
+  transform: scale(0.97);
+  transition: transform 0.1s ease;
+}
+
+/* ---- inputs ---- */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-primary) !important; box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---- chips / pills: neutral when chosen (the accent is kept for the main action) ---- */
+.chip { background: var(--bg-surface-3); color: var(--text-secondary); border: 1px solid transparent; }
+.chip.on, button.chip.on { background: var(--text-primary) !important; color: #0b0c10 !important; border-color: transparent !important; font-weight: 700; }
+
+/* ---- header: glass ---- */
+.app-header, body > header {
+  background: var(--bg-glass) !important;
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid var(--border-subtle);
+  min-height: 56px;
+}
+/* the sensor shortcut: a slim pill with a status dot */
+.sensor-badge {
+  min-height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: var(--radius-pill) !important;
+  background: var(--bg-surface-2) !important;
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary) !important;
+  font-size: 0.82rem !important;
+  gap: 6px !important;
+}
+.sensor-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); flex: none; }
+.sensor-badge.on::before { background: var(--status-success); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); }
+.sensor-badge.lost::before { background: var(--status-warning); }
+.sensor-badge .dot { display: none; }
+.sensor-badge.on { color: var(--text-primary) !important; }
+.gear-btn { border-radius: var(--radius-pill) !important; width: 40px; height: 40px; padding: 0 !important; display: grid !important; place-items: center; background: var(--bg-surface-2) !important; }
+
+/* ---- bottom tab bar: glass, white for the current tab ---- */
+.tab-bar {
+  background: var(--bg-glass) !important;
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-top: 1px solid var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+.tab-bar button { color: var(--text-muted) !important; }
+.tab-bar button[aria-current="page"] { color: var(--text-primary) !important; }
+.tab-bar button[aria-current="page"] .tab-ic { background: transparent !important; color: var(--accent-primary) !important; box-shadow: none !important; }
+
+/* ---- bottom sheets: rounded top, drag handle ---- */
+dialog.sheet, dialog.result {
+  background: var(--bg-surface-1) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-bottom: 0 !important;
+  border-radius: 24px 24px 0 0 !important;
+  box-shadow: var(--shadow-float) !important;
+}
+dialog.sheet::before, dialog.result::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  margin: 8px auto 0;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
+
+/* settings list: grouped like the phone's own settings */
+.set-list { gap: 0 !important; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; }
+.set-list .set-row {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  min-height: 68px !important;
+  position: relative;
+}
+.set-list .set-row + .set-row::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--border-subtle); }
+.set-row small { color: var(--text-secondary) !important; }
+.set-chev { color: var(--text-muted) !important; }
+.set-back { background: var(--bg-surface-2) !important; border-radius: var(--radius-pill) !important; width: 44px !important; height: 44px !important; }
+.set-danger-btn { border-color: rgba(239, 68, 68, 0.35) !important; color: var(--status-danger) !important; }
+.btn.set-danger-solid { background: var(--status-danger) !important; border-color: var(--status-danger) !important; }
+
+/* switches (camera settings) */
+.switch-look, .switch { background: var(--bg-surface-3) !important; transition: background 0.2s var(--ease); }
+.switch-look::after, .switch::after { transition: left 0.2s var(--ease) !important; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+[aria-pressed="true"] > .switch-look, .switch:checked { background: var(--status-success) !important; }
+
+/* toast */
+.toast, #toast {
+  background: rgba(26, 29, 38, 0.96) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: var(--radius-pill) !important;
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(12px);
+}
+
+/* =============================================================================
+   Step 2 — workout log screens (index.html)
+   ============================================================================= */
+
+/* ---- home: AI coach banner — slim, one quiet camera button (the main action is 자유 운동) ---- */
+.hero-card {
+  background: linear-gradient(135deg, rgba(255, 90, 54, 0.12), rgba(18, 20, 26, 0.9)) !important;
+  border: 1px solid var(--border-subtle) !important;
+  box-shadow: none !important;
+  border-radius: var(--radius-lg) !important;
+}
+.hero-copy h2 { font-size: 1.05rem !important; }
+.hero-cam-btn {
+  width: 64px; height: 64px; padding: 0 !important;
+  border-radius: 50% !important;
+  background: var(--bg-surface-3) !important;
+  border: 1px solid var(--border-default);
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+  align-content: center;
+  font-size: 0.66rem !important;
+  font-weight: 700 !important;
+}
+.hero-cam-btn svg { color: var(--accent-primary); }
+.sub-tile { background: rgba(9, 10, 13, 0.45) !important; border: 1px solid var(--border-subtle) !important; border-radius: var(--radius-md) !important; }
+
+.section-title { font-size: 1.25rem !important; letter-spacing: -0.02em; }
+.text-action { color: var(--text-secondary) !important; font-weight: 700; }
+
+/* empty routine: a calm dashed outline and a plain + */
+.empty-routine-card { background: transparent !important; border: 1px dashed var(--border-default) !important; border-radius: var(--radius-md) !important; }
+.empty-ic { background: var(--bg-surface-2) !important; color: var(--text-secondary) !important; border-radius: 50% !important; }
+.empty-ic svg { display: none; }
+.empty-ic::before { content: "+"; font-size: 1.6rem; font-weight: 300; line-height: 1; }
+
+/* recent workout: meta as quiet text joined by · (no badge pile) */
+.w-meta-pills { gap: 0 !important; }
+.w-meta-pills span, .w-meta-pills b {
+  background: none !important; border: 0 !important; padding: 0 !important;
+  color: var(--text-secondary) !important; font-size: 0.8rem !important; font-weight: 600;
+}
+.w-meta-pills > * + *::before { content: "·"; margin: 0 6px; color: var(--text-muted); }
+.w-meta-pills b { color: var(--text-primary) !important; }
+.last-card .chips-line .chip, .w-card .chips-line .chip { background: transparent; border: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 0.74rem; padding: 2px 8px; }
+
+/* bottom actions: 자유 운동 (70 %, the one coral button) + 루틴 (30 %, quiet) */
+.bottom-action { background: linear-gradient(to top, var(--bg-base) 62%, rgba(9, 10, 13, 0)) !important; }
+.bottom-action.two { grid-template-columns: 7fr 3fr !important; max-width: 640px; margin: 0 auto; }
+.btn.free, .btn.add-ex { background: var(--accent-primary) !important; box-shadow: 0 8px 22px var(--accent-primary-glow) !important; border-radius: var(--radius-pill) !important; min-height: 56px !important; }
+.btn.add-routine { background: var(--bg-surface-2) !important; border: 1px solid var(--border-default) !important; color: var(--text-primary) !important; border-radius: var(--radius-pill) !important; min-height: 56px !important; font-size: 0.95rem !important; padding: 0 8px !important; white-space: nowrap; }
+/* the last card is never under the floating buttons */
+.log-app .log-main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+
+/* ---- history: calendar ---- */
+.calendar button { border-radius: 50% !important; aspect-ratio: 1; }
+.calendar button.has { background: transparent !important; color: var(--text-primary) !important; }
+.calendar button.has::after { background: var(--accent-primary) !important; }
+.calendar button.today { outline: 1.5px solid var(--accent-primary) !important; outline-offset: -1.5px; color: var(--text-primary); }
+.calendar button.selected { background: var(--text-primary) !important; color: #0b0c10 !important; box-shadow: none !important; outline: 0 !important; font-weight: 800; }
+.calendar button.selected::after { background: #0b0c10 !important; }
+.calendar button.other { color: var(--text-muted) !important; opacity: 0.5; }
+
+/* body record: inputs in one line, a compact save button beside them */
+.body-card { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 8px; }
+.body-card > :not(.body-inputs):not(.body-save) { grid-column: 1 / -1; }
+.body-card .body-inputs { grid-column: 1; }
+.body-save {
+  grid-column: 2;
+  width: auto !important;
+  min-height: 48px !important;
+  padding: 0 18px !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--bg-surface-3) !important;
+  border: 1px solid var(--border-default) !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+}
+
+/* ---- stats: the body map gets a spotlight; the rest steps back ---- */
+#fatigue-map { background: radial-gradient(circle at center, rgba(255, 255, 255, 0.06) 0%, transparent 70%); border-radius: var(--radius-lg); }
+.time-slider { -webkit-appearance: none; appearance: none; height: 28px; background: transparent; }
+.time-slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--bg-surface-3); }
+.time-slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--bg-surface-3); }
+.time-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); border: 0; }
+.time-slider::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); border: 0; }
+
+/* exercise progress: three numbers in one card, split by hairlines */
+.stat-grid { gap: 0 !important; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; }
+.stat-grid .stat { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: 12px 10px !important; }
+.stat-grid .stat + .stat { border-left: 1px solid var(--border-subtle) !important; }
+.stat-grid .stat b { font-size: 1.35rem !important; color: var(--text-primary) !important; letter-spacing: -0.03em; }
+.stat-grid .stat span { color: var(--text-muted) !important; }
+
+/* ---- exercise picker: search pill, one filter line (the other two behind 필터) ---- */
+.picker-top input[type="search"] { border-radius: var(--radius-pill) !important; padding-left: 16px !important; min-height: 44px; }
+.filter-row { gap: 6px !important; }
+.filter-row button {
+  flex: none;
+  padding: 7px 14px !important;
+  border-radius: var(--radius-pill) !important;
+  background: var(--bg-surface-2) !important;
+  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-secondary) !important;
+  font-size: 0.9rem !important;
+  min-height: 36px;
+}
+.filter-row button.on, .filter-row.r2 button.on, .filter-row.r3 button.on { background: var(--text-primary) !important; color: #0b0c10 !important; border-color: transparent !important; }
+.filter-row button.new-folder { background: transparent !important; border-style: dashed !important; }
+.sheet-inner:not(.filters-open) #pick-row1:not(.active),
+.sheet-inner:not(.filters-open) #pick-row3:not(.active),
+.sheet-inner:not(.filters-open) #manage-row3:not(.active) { display: none; }
+.filter-toggle { position: relative; }
+.filter-toggle.dot::after { content: ""; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-primary); }
+.pick-row img, .pick-thumb, .pick-row .thumb { border-radius: 12px !important; border: 1px solid var(--border-subtle); }
+.add-custom { color: var(--text-secondary) !important; }
+.add-custom span { background: var(--bg-surface-3) !important; color: var(--text-primary) !important; }
+.picker-top { grid-template-columns: auto minmax(0, 1fr) auto auto !important; }
+.picker-top.two { grid-template-columns: auto minmax(0, 1fr) auto !important; }
+.picker-top .icon { min-width: 44px; min-height: 44px; border-radius: var(--radius-pill) !important; }
+.add-custom { background: transparent !important; border: 1px dashed var(--border-default) !important; border-radius: var(--radius-md) !important; min-height: 44px; }
+.btn.primary.body-save { background: var(--bg-surface-3) !important; box-shadow: none !important; color: var(--text-primary) !important; border: 1px solid var(--border-default) !important; }
+.pick-row.picked { background: var(--accent-soft) !important; }
+.hero-cam-btn { width: 68px; height: 68px; }
+
+/* =============================================================================
+   Step 3 — camera (camera.html)
+   ============================================================================= */
+.splash { gap: 12px; }
+.splash-title { font-size: 1.2rem !important; letter-spacing: -0.02em; }
+.splash-text { color: var(--text-secondary) !important; font-size: 0.82rem !important; }
+/* the how-to-film steps fold away (one line until opened) */
+details.guide-box { background: var(--bg-surface-2) !important; border: 1px solid var(--border-subtle) !important; border-radius: var(--radius-md) !important; padding: 0 !important; width: 100%; text-align: left; }
+details.guide-box > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 16px; font-weight: 700; cursor: pointer; }
+details.guide-box > summary::-webkit-details-marker { display: none; }
+details.guide-box > summary small { color: var(--text-muted); font-weight: 600; }
+details.guide-box > summary small::after { content: " ›"; }
+details.guide-box[open] > summary small::after { content: " ⌄"; }
+details.guide-box ol { margin: 0 !important; padding: 0 16px 14px !important; }
+.splash-buttons { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; }
+.splash-buttons .btn.big { min-height: 56px; border-radius: var(--radius-pill) !important; white-space: normal; }
+
+/* HUD: dark glass capsules over the picture, white numbers */
+.hud-block {
+  background: rgba(9, 10, 13, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 8px 14px 10px;
+}
+.hud-value { color: var(--text-primary); letter-spacing: -0.03em; }
+.hud-label { color: var(--text-secondary) !important; letter-spacing: 0.08em !important; }
+.feedback { background: rgba(9, 10, 13, 0.6) !important; border: 1px solid var(--border-subtle) !important; border-radius: var(--radius-pill) !important; }
+.tool-btn { background: rgba(9, 10, 13, 0.6) !important; border: 1px solid var(--border-subtle) !important; }
+.rec { background: rgba(9, 10, 13, 0.6) !important; border-radius: var(--radius-pill) !important; }
+
+/* controls under the picture: camera-app pills */
+.camera-primary > .btn { border-radius: var(--radius-pill) !important; min-height: 56px !important; }
+.camera-primary #btn-rec.rec-on { background: var(--status-danger) !important; border-color: var(--status-danger) !important; color: #fff !important; }
+.camera-primary #btn-start.stop { background: var(--bg-surface-2) !important; color: var(--status-danger) !important; border: 1px solid rgba(239, 68, 68, 0.5) !important; box-shadow: none !important; }
+.ex-row, .last-card { border-radius: var(--radius-md) !important; background: var(--bg-surface-1) !important; border-color: var(--border-subtle) !important; }
+.cam-row-quiet { color: var(--status-danger) !important; opacity: 0.85; }
+.link-btn { color: var(--text-secondary) !important; }
+.cam-set-btn { border-radius: var(--radius-pill) !important; background: var(--bg-surface-2) !important; border-color: var(--border-default) !important; }
+.set-group { border-radius: var(--radius-md) !important; background: var(--border-subtle) !important; }
+.set-line { background: var(--bg-surface-2) !important; }
+.ex-box .segmented button[aria-checked="true"] { background: var(--text-primary) !important; color: #0b0c10 !important; }
+/* big phone text (130 %): nothing may push the page wider than the phone */
+.log-main { grid-template-columns: minmax(0, 1fr); }
+.log-main > * { min-width: 0; }
+.hero-sub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.sub-tile, .sub-txt { min-width: 0; }
+.sub-txt b, .sub-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.hero-copy { min-width: 0; }
+.w-more, .more { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; overflow: visible; line-height: 1; }
