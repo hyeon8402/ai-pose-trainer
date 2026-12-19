@@ -138,6 +138,8 @@ async function connect() {
   }
 }
 
+const onStatusEvent = (e) => onStatus(e.target.value);
+const onDataEvent = (e) => onData(e.target.value);
 async function openGatt() {
   $("dev-line").innerHTML = `<b>${st.device.name || "AI PT Sensor"}</b> <span class="muted">연결 중...</span>`;
   const server = await st.device.gatt.connect();
@@ -145,10 +147,10 @@ async function openGatt() {
   const data = await svc.getCharacteristic(DATA_UUID);
   const status = await svc.getCharacteristic(STATUS_UUID);
   st.ctrl = await svc.getCharacteristic(CTRL_UUID);
-  status.addEventListener("characteristicvaluechanged", (e) => onStatus(e.target.value));
+  status.addEventListener("characteristicvaluechanged", onStatusEvent); // the same function every time: a reconnect must not add a second listener
   await status.startNotifications().catch(() => {});
   onStatus(await status.readValue().catch(() => null));
-  data.addEventListener("characteristicvaluechanged", (e) => onData(e.target.value));
+  data.addEventListener("characteristicvaluechanged", onDataEvent);
   await data.startNotifications();
   st.lastSeq = null;
   st.diag = [];
@@ -216,6 +218,7 @@ function renderConn() {
 function onData(view) {
   const p = parsePacket(view);
   if (!p) return;
+  if (p.seq === st.lastSeq) return; // the same packet twice (a doubled listener): never count it twice
   if (st.lastSeq !== null) {
     const gap = (p.seq - st.lastSeq - 1 + 65536) % 65536;
     if (gap && gap < 1000) st.lost += gap;

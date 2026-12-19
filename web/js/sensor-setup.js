@@ -53,6 +53,8 @@ async function connect() {
   }
 }
 
+const onStatusEvent = (e) => onStatus(e.target.value);
+const onDataEvent = (e) => onData(e.target.value);
 async function openGatt() {
   $("dev-line").innerHTML = `<b>${st.device.name || "AI PT Sensor"}</b> <span class="muted">연결 중...</span>`;
   const server = await st.device.gatt.connect();
@@ -61,10 +63,10 @@ async function openGatt() {
   const status = await svc.getCharacteristic(STATUS_UUID);
   st.ctrl = await svc.getCharacteristic(CTRL_UUID);
   st.ota = await svc.getCharacteristic(OTA_UUID).catch(() => null); // version 1 has none
-  status.addEventListener("characteristicvaluechanged", (e) => onStatus(e.target.value));
+  status.addEventListener("characteristicvaluechanged", onStatusEvent); // the same function every time: a reconnect must not add a second listener
   await status.startNotifications().catch(() => {});
   onStatus(await status.readValue().catch(() => null));
-  data.addEventListener("characteristicvaluechanged", (e) => onData(e.target.value));
+  data.addEventListener("characteristicvaluechanged", onDataEvent);
   await data.startNotifications();
   st.cal = loadCal(calId());
   st.link.connected(st.device, st.status);

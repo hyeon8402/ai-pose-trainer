@@ -324,3 +324,34 @@ test("19 fast bench reps: counted 19 live and after the end; the shown speed doe
   assert.equal(p.reps.length, 19);
   for (const r of p.reps) assert.ok(r.travelCm > 15 && r.travelCm < 30, `travel ${r.travelCm}`);
 });
+
+// 2026-12-19 08:36 — 15 bench reps, but the page had two data listeners after a reconnect, so every
+// packet arrived twice (time steps back 0.04 s every 5 samples). The app showed 8.
+// The page now drops a packet it has already seen; with that, the same recording gives 15.
+test("15 bench reps recorded with every packet doubled: 15 once repeats are dropped", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_doubled15.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const cal = { offset: [0.0012347826086958058, -0.017142616191904325, -0.062369565217391454], scale: [1.0011826086956521, 1.000944340329835, 1.0005869565217391], gyroBias: [-4.785257371314343, -4.602487506246881, 1.671319340329833] };
+  const run = (dedupe) => {
+    const corr = new Corrector(cal), p = new ImuProcessor();
+    let started = false, last = -1;
+    for (const r of rows) {
+      if (dedupe && r[0] <= last) continue;
+      last = Math.max(last, r[0]);
+      if (r[0] > 104.946) break;
+      if (!started && r[0] >= 73.396) {
+        p.startSet();
+        started = true;
+      }
+      p.push(corr.apply({ t: r[0], a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+    }
+    const live = p.reps.length;
+    p.finish();
+    return { live, final: p.reps.length };
+  };
+  const fixed = run(true);
+  assert.equal(fixed.final, 15, JSON.stringify(fixed));
+  assert.ok(fixed.live >= 14, JSON.stringify(fixed));
+  assert.ok(run(false).final < 15, "doubled packets do break the count (why the page must drop them)");
+});
