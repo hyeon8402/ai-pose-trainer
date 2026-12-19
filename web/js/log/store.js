@@ -67,11 +67,18 @@ export function normalize(raw) {
   data.body = normalizeBody(raw.body);
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
-    .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), ...machinesOf(f), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
+    .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), ...machinesOf(f), ...dumbbellsOf(f), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
   return data;
 }
 
 /** A gym folder's machine notes: { [gearId]: { name } } (photos live in media as "m:<folder>:<gear>"). */
+/** Dumbbell weights a gym has, kg: positive, at most 200, 0.25 steps, sorted, no repeats. */
+function dumbbellsOf(f) {
+  if (!Array.isArray(f.dumbbells)) return {};
+  const w = [...new Set(f.dumbbells.map(Number).filter((v) => Number.isFinite(v) && v > 0 && v <= 200).map((v) => Math.round(v * 4) / 4))].sort((a, b) => a - b);
+  return w.length ? { dumbbells: w } : {};
+}
+
 function machinesOf(f) {
   if (!f.machines || typeof f.machines !== "object") return {};
   const out = {};

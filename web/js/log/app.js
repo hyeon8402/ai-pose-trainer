@@ -23,9 +23,10 @@ import {
   workoutSummary,
   GYM_SCOPED_EQ,
 } from "./calc.js";
+import { coachReport, weightRanges, weightRange, COACH_GOALS, COACH_WEEKS } from "./coach.js?v=20261220b";
 import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261220b";
+import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261220c";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -2172,6 +2173,7 @@ function askGear(f) {
     const sel = new Set(f.gear ?? ["body"]);
     const notes = Object.fromEntries(Object.entries(f.machines ?? {}).map(([g, m]) => [g, { name: m.name ?? "", photo: m.photo ? mediaUrl(`m:${f.id}:${g}`) : null }]));
     const photos = {}; // gear -> Blob (new) | null (removed)
+    const dbs = new Set(f.dumbbells ?? []);
     const label = Object.fromEntries(GEAR_GROUPS.flatMap(([, items]) => items));
     const groupHtml = ([g, items]) => `<section class="gear-group" data-group="${esc(g)}"><b>${g} <span class="gear-count"></span></b><div>${items.map(([id, t]) => `<button type="button" class="gear-chip${sel.has(id) ? " on" : ""}" data-g="${id}" aria-pressed="${sel.has(id)}">${esc(t)}</button>`).join("")}</div></section>`;
     d.innerHTML = `<form method="dialog" class="gear-page">
@@ -2180,6 +2182,9 @@ function askGear(f) {
         <div class="gear-head"><span class="gear-tile" style="--fc:${esc(folderColor(f))}">${FOLDER_SVG}</span>
           <div><h3>${esc(f.name)}에 있는 기구</h3><p>고른 기구로 할 수 있는 운동을 폴더에 담아요. 담은 뒤에도 더하거나 뺄 수 있어요.</p></div></div>
         ${GEAR_GROUPS.map(groupHtml).join("")}
+        <section class="db-notes" hidden><b>덤벨 무게 <small>(선택)</small></b><p>있는 무게를 적어 두면 AI 코치용 기록에 같이 들어가요.</p>
+          <div class="db-fill"><input type="number" inputmode="decimal" class="db-from" placeholder="1" aria-label="시작 kg"><span>~</span><input type="number" inputmode="decimal" class="db-to" placeholder="10" aria-label="끝 kg"><span>kg,</span><input type="number" inputmode="decimal" class="db-step" placeholder="1" aria-label="간격 kg"><span>kg씩</span><button type="button" class="btn small db-add">채우기</button></div>
+          <div class="db-chips"></div></section>
         <section class="machine-notes"><b>기계 사진·이름 <small>(선택)</small></b><p>헬스장마다 기계가 달라요. 사진과 이름을 남기면 운동할 때 보여요.</p><div class="mn-rows"></div></section>
       </div>
       <input type="file" accept="image/*" class="mn-file" hidden>
@@ -2197,7 +2202,15 @@ function askGear(f) {
           ${n.photo ? `<button type="button" class="mn-del" aria-label="사진 지우기">✕</button>` : ""}</div>`;
       }).join("");
     };
+    const dbRows = () => {
+      d.querySelector(".db-notes").hidden = !sel.has("dumbbell");
+      const w = [...dbs].sort((a, b) => a - b);
+      d.querySelector(".db-chips").innerHTML = w.length
+        ? `${w.map((v) => `<button type="button" class="db-chip" data-kg="${v}" aria-label="${v}kg 빼기">${v}<i>✕</i></button>`).join("")}<span class="db-sum">${w.length}개 · ${esc(weightRanges(w))}</span><button type="button" class="db-clear">모두 지우기</button>`
+        : `<span class="db-sum">예) 1~10kg 1kg씩 채우고, 12~40kg 2kg씩 한 번 더. 없는 무게는 눌러서 빼요.</span>`;
+    };
     const sync = () => {
+      dbRows();
       const n = exercisesForGear([...sel]).length;
       ok.textContent = `${n}종목 담기`;
       ok.disabled = !n && !f.gear;
@@ -2220,6 +2233,23 @@ function askGear(f) {
         sync();
         if (MACHINE_GEAR(id)) rows();
         return;
+      }
+      if (e.target.closest(".db-add")) {
+        const num = (c) => Number(d.querySelector(c).value || d.querySelector(c).placeholder);
+        const add = weightRange(num(".db-from"), num(".db-to"), num(".db-step"));
+        if (!add.length) return toast("시작·끝·간격을 확인해 주세요");
+        add.forEach((v) => dbs.add(v));
+        d.querySelector(".db-from").value = d.querySelector(".db-to").value = d.querySelector(".db-step").value = "";
+        return dbRows();
+      }
+      const chipKg = e.target.closest(".db-chip");
+      if (chipKg) {
+        dbs.delete(Number(chipKg.dataset.kg));
+        return dbRows();
+      }
+      if (e.target.closest(".db-clear")) {
+        dbs.clear();
+        return dbRows();
       }
       const row = e.target.closest(".mn-row");
       if (!row) return;
@@ -2250,7 +2280,7 @@ function askGear(f) {
         const name = (n.name ?? "").trim().slice(0, 40);
         if (name || n.photo) machines[g] = { ...(name ? { name } : {}), ...(n.photo ? { photo: true } : {}) };
       }
-      result = { gear: [...sel], machines, photos };
+      result = { gear: [...sel], machines, photos, dumbbells: sel.has("dumbbell") ? [...dbs].sort((a, b) => a - b) : [] };
     });
     d.addEventListener("close", () => { d.remove(); resolve(result); });
     rows();
@@ -2272,6 +2302,8 @@ async function saveMachines(f, res) {
   for (const g of Object.keys(f.machines ?? {})) if (!res.machines[g] && mediaUrl(`m:${f.id}:${g}`)) await deleteMedia(`m:${f.id}:${g}`).catch(() => {});
   if (Object.keys(res.machines).length) f.machines = res.machines;
   else delete f.machines;
+  if (res.dumbbells?.length) f.dumbbells = res.dumbbells;
+  else delete f.dumbbells;
 }
 
 /** Re-tick an existing folder's gear: add what it now allows, drop what only the old gear allowed. */
@@ -2664,6 +2696,32 @@ sheetBody.addEventListener("click", (event) => {
     "set-rest": () => openSettings("rest"),
     "set-me": () => openSettings("me"),
     "set-data": () => openSettings("data"),
+    "set-coach": () => openSettings("coach"),
+    "coach-set": () => {
+      state.data.settings[s.dataset.k] = s.dataset.k === "coachWeeks" ? Number(s.dataset.v) : s.dataset.v;
+      persist(true);
+      openSettings("coach");
+    },
+    "coach-export": () => {
+      const text = coachText();
+      const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `AI코치-운동기록-${dayKey(Date.now())}.md`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast("파일을 만들었어요. AI 채팅에 올리면 돼요");
+    },
+    "coach-copy": async () => {
+      try {
+        await navigator.clipboard.writeText(coachText());
+        toast("복사했어요. AI 채팅에 붙여 넣으면 돼요");
+      } catch (_e) {
+        toast("복사하지 못했어요. 파일로 내보내기를 써 주세요");
+      }
+    },
     "set-app": () => openSettings("app"),
     import: () => $("import-file").click(),
     "wipe": wipeAll,
@@ -3459,6 +3517,20 @@ function openSettings(page = "list") {
     </div>`);
     return;
   }
+  if (page === "coach") {
+    const weeks = COACH_WEEKS.includes(st.coachWeeks) ? st.coachWeeks : 4;
+    const goal = COACH_GOALS[st.coachGoal] ? st.coachGoal : "hypertrophy";
+    const seg = (key, list, cur) => `<div class="seg coach-seg">${list.map(([v, t]) => `<button type="button" class="${v === cur ? "on" : ""}" data-sheet="coach-set" data-k="${key}" data-v="${v}">${t}</button>`).join("")}</div>`;
+    openSheet(`${pageHead("AI 코치용 기록")}
+    <div class="settings-card coach-card">
+      <p class="coach-lead">내 운동 기록을 정리한 .md 파일을 만들어요. GPT·Claude·Gemini에 올리면 트레이너처럼 종목마다 <b>증량 / 유지 / 디로드 / 보강</b>을 골라 줘요.</p>
+      <b class="coach-label">기간</b>${seg("coachWeeks", COACH_WEEKS.map((w) => [w, `${w}주`]), weeks)}
+      <b class="coach-label">목표</b>${seg("coachGoal", Object.entries(COACH_GOALS).map(([k, t]) => [k, t.split(" (")[0]]), goal)}
+      <p class="legend">들어가는 것: 부탁 글, 키·최근 몸무게, 헬스장 기구·덤벨 무게·기계 이름, 종목별 세트(무게·횟수·RIR)와 추정 1RM 변화, 부위별 주당 세트. 사진·운동 메모는 들어가지 않아요.</p>
+      <div class="coach-actions"><button type="button" class="btn" data-sheet="coach-copy">글 복사</button><button type="button" class="btn primary" data-sheet="coach-export">파일로 내보내기</button></div>
+    </div>`);
+    return;
+  }
   if (page === "data") {
     const n = counts(state.data);
     openSheet(`${pageHead("백업과 복원")}
@@ -3521,6 +3593,7 @@ function openSettings(page = "list") {
       ${row('href="sensor-setup.html"', "센서 설정", `${sensorBadge.text || "연결"} · 보정 · 센서 업데이트`, "set-sensor-sub")}
       ${row('data-sheet="manage"', "운동 종류와 폴더", "종목 편집과 폴더 관리")}
       ${row('data-sheet="set-me"', "내 정보와 표시", `키 ${st.heightCm ? st.heightCm + "cm" : "미입력"} · 피로도 ${st.bodyStyle === "drawing" ? "단순 그림" : "실사"}`)}
+      ${row('data-sheet="set-coach"', "AI 코치용 기록", `.md 파일 · ${COACH_WEEKS.includes(st.coachWeeks) ? st.coachWeeks : 4}주 · ${(COACH_GOALS[st.coachGoal] ?? COACH_GOALS.hypertrophy).split(" (")[0]}`)}
       ${row('data-sheet="set-data"', "백업과 복원", `${WHERE()} · ${ghSummary()}`)}
       ${row('data-sheet="set-app"', "앱 정보", IN_APP() ? "AI PT 앱 업데이트 확인" : "웹으로 쓰는 중 · 안드로이드 앱")}
     </div>`);
@@ -3582,6 +3655,17 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (document.visibilityState === "visible") updateSensorBadge();
 }, 20000);
+
+/** The AI-coach Markdown with the chosen period and goal. */
+function coachText() {
+  const st = state.data.settings;
+  return coachReport({
+    data: state.data,
+    exercises: exList(),
+    weeks: COACH_WEEKS.includes(st.coachWeeks) ? st.coachWeeks : 4,
+    goal: COACH_GOALS[st.coachGoal] ? st.coachGoal : "hypertrophy",
+  });
+}
 
 async function exportBackup() {
   const blob = new Blob([backupText(state.data, await exportMedia())], { type: "application/json" });

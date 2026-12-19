@@ -375,3 +375,25 @@ test("gyms: machine history, previous sets and records are per gym; free weights
   assert.equal(d.workouts[1].gymId, undefined);
   assert.deepEqual(d.folders[0].machines, { "m-legpress": { name: "해머 45도", photo: true } });
 });
+
+test("AI coach report: dumbbell ranges, sections, gym split, period, goal", async () => {
+  const { coachReport, weightRanges, weightRange } = await import("../js/log/coach.js");
+  const { normalize } = await import("../js/log/store.js");
+  assert.equal(weightRanges([...weightRange(1, 10, 1), ...weightRange(12, 40, 2)]), "1~10kg (1kg씩), 12~40kg (2kg씩)");
+  assert.equal(weightRanges([2.5, 5, 7.5, 12]), "2.5~7.5kg (2.5kg씩), 12kg");
+  assert.deepEqual(weightRange(5, 1, 1), []);
+  assert.deepEqual(weightRange(1, 1000, 0.001), [], "absurd ranges refused");
+  const day = 864e5, now = Date.UTC(2026, 11, 20, 3);
+  const W = (dAgo, gymId, exId, sets) => ({ id: "w" + dAgo + exId, start: now - dAgo * day, end: now - dAgo * day + 3600e3, ...(gymId ? { gymId } : {}), exercises: [{ exId, sets: sets.map(([kg, reps, rir]) => ({ kg, reps, rir, done: true })) }] });
+  const data = normalize({
+    workouts: [W(2, "g1", "leg-press", [[160, 10, 2], [170, 8, ""]]), W(5, "g2", "leg-press", [[110, 10, 1]]), W(40, "g1", "leg-press", [[100, 10]])],
+    folders: [{ id: "g1", name: "회사", gear: ["dumbbell", "m-legpress"], dumbbells: [1, 2, 3, 4, "x", -2], machines: { "m-legpress": { name: "해머 45도" } }, exIds: [] }, { id: "g2", name: "동네", exIds: [] }],
+    settings: { heightCm: 175 }, body: [{ day: "2026-12-18", kg: 75 }],
+  });
+  assert.deepEqual(data.folders[0].dumbbells, [1, 2, 3, 4]);
+  const md = coachReport({ data, now, weeks: 4, goal: "strength" });
+  for (const want of ["# AI 코치 요청", "근력", "키 175cm", "몸무게 75kg", "덤벨 무게: 1~4kg (1kg씩)", "레그 프레스 기계: 해머 45도", "### 레그 프레스", "회사: 최고 무게 170kg", "동네: 최고 무게 110kg", "| 날짜 | 헬스장 | 세트 |", "160×10 @2", "170×8 ", "2회", "## 부위별 주당 세트", "대퇴사두"]) assert.ok(md.includes(want), want);
+  assert.ok(!md.includes("100×10"), "older than 4 weeks left out");
+  assert.ok(coachReport({ data, now, weeks: 8 }).includes("100×10"));
+  assert.ok(coachReport({ data: { workouts: [] }, now }).includes("완료한 세트가 없어요"));
+});

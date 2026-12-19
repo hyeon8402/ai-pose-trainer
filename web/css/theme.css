@@ -601,3 +601,30 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 .gear-dialog .mn-del { width: 32px; height: 32px; font-size: .8rem; }
 .gear-foot { margin: 0; padding: 12px 18px calc(env(safe-area-inset-bottom) + 12px); border-top: 1px solid var(--border-subtle); background: var(--bg-surface-1); }
 .mn-row input { width: 100%; box-sizing: border-box; }
+
+/* ---- dumbbell weights (gear page) ---- */
+.gear-dialog .db-notes { border: 1px solid var(--border-default); border-radius: 18px; background: var(--bg-surface-1); padding: 14px; display: grid; gap: 10px; }
+.gear-dialog .db-notes[hidden] { display: none; }
+.db-notes > b { font-size: .9rem; font-weight: 800; }
+.db-notes > b small, .machine-notes > b small { font-weight: 500; color: var(--text-muted); }
+.db-notes > p { margin: -4px 0 0; font-size: .78rem; color: var(--text-secondary); }
+.db-fill { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .85rem; color: var(--text-secondary); }
+.db-fill input { width: 56px; height: 38px; border-radius: 10px; border: 1px solid var(--border-default); background: var(--bg-surface-2); color: var(--text-primary); text-align: center; font: inherit; font-size: .88rem; box-sizing: border-box; }
+.db-fill .db-add { margin-left: auto; min-height: 38px; border-radius: 9999px; padding: 0 14px; font-weight: 800; }
+.db-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.db-chip { min-height: 30px; padding: 0 8px 0 10px; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--accent-primary) 50%, transparent); background: color-mix(in srgb, var(--accent-primary) 10%, transparent); color: var(--text-primary); font: inherit; font-size: .8rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+.db-chip i { font-style: normal; font-size: .65rem; color: var(--text-muted); }
+.db-sum { flex-basis: 100%; font-size: .76rem; color: var(--text-secondary); line-height: 1.4; }
+.db-clear { border: 0; background: none; color: var(--status-danger, #ef4444); font: inherit; font-size: .76rem; font-weight: 700; padding: 0; }
+
+/* ---- AI coach export ---- */
+.coach-card { display: grid; gap: 10px; }
+.coach-lead { margin: 0; font-size: .9rem; line-height: 1.5; }
+.coach-lead b { color: var(--accent-primary); }
+.coach-label { font-size: .82rem; color: var(--text-secondary); margin-top: 4px; }
+.coach-seg { display: grid !important; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.coach-seg { gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg-surface-2); }
+.coach-seg button { min-height: 40px; font-size: .84rem; font-weight: 700; padding: 0 4px; border-radius: 10px; border: 0; background: none; color: var(--text-secondary); }
+.coach-seg button.on { background: var(--accent-primary); color: #fff; }
+.coach-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 4px; }
+.coach-actions .btn { min-height: 50px; border-radius: 9999px; font-weight: 800; }
