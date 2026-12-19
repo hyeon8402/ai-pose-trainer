@@ -21,10 +21,11 @@ import {
   previousSets,
   setVolume,
   workoutSummary,
+  GYM_SCOPED_EQ,
 } from "./calc.js";
-import { EQUIPMENT, GEAR_GROUPS, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
+import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261220a";
+import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261220b";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -223,6 +224,7 @@ function renderOverview(w) {
     <div class="grow">
       <span class="eyebrow">${w.planned ? "WORKOUT PLAN" : "ACTIVE SESSION"}</span>
       <h2>${workoutTitle(w)}</h2>
+      ${gymChip(w)}
     </div>
     ${w.planned ? `<span class="count-pill">${w.exercises.length}종목</span>` : `<b class="rest-time" id="elapsed">0:00</b>`}
     <button class="btn small icon" type="button" data-action="workout-menu" aria-label="운동 메뉴">⋯</button>
@@ -246,17 +248,19 @@ function renderOverview(w) {
 }
 
 /** Sets of the last two finished workouts with this exercise, side by side. */
-function recentSessions(exId, beforeId) {
-  const list = state.data.workouts
+function recentSessions(exId, beforeId, gymId = null) {
+  let list = state.data.workouts
     .filter((w) => w.end && w.id !== beforeId && w.exercises.some((e) => e.exId === exId))
-    .sort((a, b) => b.start - a.start)
-    .slice(0, 2);
+    .sort((a, b) => b.start - a.start);
+  if (gymId) list = list.filter((w) => w.gymId === gymId).concat(list.filter((w) => w.gymId !== gymId));
+  list = list.slice(0, 2);
   const kind = exOf(exId)?.kind ?? "weight";
   return list
     .map((w) => {
       const sets = w.exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter((x) => x.done);
       const d = new Date(w.start);
-      return `<div class="recent-col"><b><i></i>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.</b>
+      const other = gymId && w.gymId !== gymId ? `<em class="other-gym">${esc(gymOf(w)?.name ?? "다른 곳")}</em>` : "";
+      return `<div class="recent-col"><b><i></i>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.${other}</b>
         <ol>${sets.map((x) => `<li>${kind === "time" ? `${x.sec ?? 0}초` : `${kind === "weight" || x.kg ? `${kgText(x.kg ?? 0)}<small>kg</small> ` : ""}${x.reps ?? 0}<small>회</small>`}</li>`).join("")}</ol></div>`;
     })
     .join("");
@@ -267,10 +271,12 @@ function renderFocus(w, i) {
   const entry = w.exercises[i];
   const e = exOf(entry.exId);
   const kind = e?.kind ?? "weight";
-  const prs = personalRecords(state.data.workouts, w);
+  const prs = personalRecords(state.data.workouts, w, gymScoped);
   const work = entry.sets.filter(isWorkSet);
   const volume = work.reduce((sum, x) => sum + setVolume(x), 0);
-  const last = exerciseHistory(state.data.workouts, entry.exId).filter((r) => r.workoutId !== w.id).pop();
+  const gym = gymFor(w, entry.exId);
+  const last = exerciseHistory(state.data.workouts, entry.exId, gym).filter((r) => r.workoutId !== w.id).pop();
+  const machine = machineFor(gymOf(w), entry.exId);
   const diff = last ? volume - last.volume : null;
   const best1RM = Math.max(0, ...work.map((x) => estimate1RM(x.kg, x.reps, x.rir) ?? 0));
   const maxKg = Math.max(0, ...work.map((x) => x.kg || 0));
@@ -283,7 +289,7 @@ function renderFocus(w, i) {
       return `<button type="button" class="${cls}" data-action="focus" data-ei="${j}" aria-label="${esc(exName(x.exId))}"></button>`;
     })
     .join("");
-  const recent = recentSessions(entry.exId, w.id);
+  const recent = recentSessions(entry.exId, w.id, gym);
   const camera = e?.camera
     ? `<a class="btn small cam-inline-btn" href="camera.html?exercise=${encodeURIComponent(e.camera)}" title="카메라로 횟수 세기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>AI 카운트</span></a>`
     : "";
@@ -302,6 +308,7 @@ function renderFocus(w, i) {
       <h2>${esc(exName(entry.exId))}${dupTag(w, i)}</h2>${camera}${sensorBtn}
       <button class="btn small icon" type="button" data-action="info" aria-label="운동 정보">ⓘ</button>
     </div>
+    ${machine ? `<div class="machine-line">${machine.photo ? `<img src="${machine.photo}" alt="">` : ""}<span><small>${esc(gymOf(w).name)} 기계</small>${esc(machine.name || "사진만 등록됨")}</span></div>` : ""}
     ${kind !== "time" ? `<div class="vol">볼륨 <b>${fmt(volume, 0)}</b>kg ${diff === null ? "" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▴" : "▾"}${fmt(Math.abs(diff), 0)}kg</span> <small class="muted">지난번 ${fmt(last.volume, 0)}kg 대비</small>`}</div>` : ""}
     <details class="memo" ${entry.note ? "open" : ""}><summary>메모</summary>
       <textarea data-note="${i}" rows="2" maxlength="300" placeholder="이 운동 메모 (예: 의자 높이 4, 그립 넓게)">${esc(entry.note ?? "")}</textarea></details>
@@ -357,7 +364,7 @@ function renderResult() {
   const [wkStart, wkEnd] = periodRange(w.start, "week", 0);
   const weekCount = finished.filter((x) => x.start >= wkStart && x.start < wkEnd).length;
   const sum = workoutSummary(w, exList());
-  const prs = personalRecords(state.data.workouts, w);
+  const prs = personalRecords(state.data.workouts, w, gymScoped);
   const reps = w.exercises.flatMap((e) => e.sets.filter(isWorkSet)).reduce((a, x) => a + (x.reps || 0), 0);
   const lines = w.exercises
     .map((entry, ei) => {
@@ -416,7 +423,7 @@ function renderEdit() {
     state.editId = null;
     return renderHistory();
   }
-  const prs = personalRecords(state.data.workouts, w);
+  const prs = personalRecords(state.data.workouts, w, gymScoped);
   const d = new Date(w.start);
   const hm = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
   return `
@@ -428,6 +435,7 @@ function renderEdit() {
       </div>
       <button class="btn small edit-rename-btn" type="button" data-action="rename-workout">이름 수정 ✎</button>
     </div>
+    ${gymChip(w)}
     <div class="edit-time-pill">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       <span>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. · ${hm(w.start)} ~ ${hm(w.end)}</span>
@@ -666,7 +674,7 @@ function startRoutine(id) {
   const r = state.data.routines.find((x) => x.id === id);
   if (!r || active()) return;
   r.lastUsed = Date.now();
-  state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", title: r.name, planned: true, exercises: [] });
+  state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", title: r.name, planned: true, ...gymInit(), exercises: [] });
   r.exIds.forEach((exId) => addExercise(exId, false));
   state.focus = null;
   persist(true);
@@ -677,7 +685,7 @@ function startRoutine(id) {
 function renderExerciseCard(w, entry, ei, prs, bare = false) {
   const exercise = exOf(entry.exId);
   const kind = exercise?.kind ?? "weight";
-  const prev = previousSets(state.data.workouts, entry.exId, w.id);
+  const prev = previousSets(state.data.workouts, entry.exId, w.id, gymFor(w, entry.exId));
   const muscles = exercise ? exercise.primary.map((m) => MUSCLES[m].name).join(" · ") : "";
   const camera = exercise?.camera
     ? `<a class="btn small" href="camera.html?exercise=${encodeURIComponent(exercise.camera)}" title="카메라로 횟수 세기">📷</a>`
@@ -729,7 +737,7 @@ function renderExerciseCard(w, entry, ei, prs, bare = false) {
 
 /** ⚡ 자유운동: an empty plan, then straight to the picker. Nothing is timed until 시작. */
 function startWorkout() {
-  if (!active()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", planned: true, exercises: [] });
+  if (!active()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", planned: true, ...gymInit(), exercises: [] });
   state.focus = null;
   persist(true);
   render();
@@ -751,8 +759,8 @@ function beginWorkout() {
 }
 
 /** Sets for an exercise newly added to a workout: last time's, or three empty ones. */
-function freshSets(exId, beforeId) {
-  const prev = previousSets(state.data.workouts, exId, beforeId);
+function freshSets(exId, beforeId, gymId = null) {
+  const prev = previousSets(state.data.workouts, exId, beforeId, gymId);
   return prev.length
     ? prev.map((x) => normalizeSet({ ...x, done: false, doneAt: undefined, cam: undefined }))
     : [normalizeSet({}), normalizeSet({}), normalizeSet({})];
@@ -761,7 +769,7 @@ function freshSets(exId, beforeId) {
 function addExercise(exId, finish = true) {
   const w = cur();
   if (!w) return;
-  w.exercises.push({ exId, sets: freshSets(exId, w.id) });
+  w.exercises.push({ exId, sets: freshSets(exId, w.id, gymFor(w, exId)) });
   persist(true);
   if (!finish) return;
   closeSheet();
@@ -828,7 +836,7 @@ function repeatWorkout(id) {
   if (!old) return;
   if (active()) return toast("진행 중인 운동이 있어요. 먼저 마치거나 취소해 주세요");
   state.data.workouts.push({
-    id: newId(), start: Date.now(), end: null, note: "", planned: true,
+    id: newId(), start: Date.now(), end: null, note: "", planned: true, ...gymInit(),
     ...(old.title ? { title: old.title } : {}),
     exercises: old.exercises.map((e) => ({
       exId: e.exId,
@@ -972,6 +980,8 @@ function onWorkoutClick(target) {
         </button>`);
     case "rename-workout":
       return renameWorkout();
+    case "gym":
+      return chooseGym(cur());
     case "rate": {
       const rated = state.resultId ? state.data.workouts.find((x) => x.id === state.resultId) : w;
       if (!rated) return;
@@ -1038,7 +1048,7 @@ function onWorkoutClick(target) {
       }
       persist(true);
       render();
-      if (s.done && personalRecords(state.data.workouts, w).has(`${ei}-${si}`)) toast("🏆 개인 기록 달성! (추정 1RM)");
+      if (s.done && personalRecords(state.data.workouts, w, gymScoped).has(`${ei}-${si}`)) toast("🏆 개인 기록 달성! (추정 1RM)");
       return;
     }
     default:
@@ -1583,7 +1593,7 @@ function renderPickList() {
             <span class="pick-thumb">${thumb(e)}</span>
             <span class="pick-text"><b>${esc(e.name)}${e.camera ? `<span class="cam-badge" title="AI 카메라 지원"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span>` : ""}</b>
               <small>${names(e.primary) || "근육 정보 없음"}${e.secondary.length ? ` <i>· ${names(e.secondary)}</i>` : ""}</small>
-              <small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small>
+              ${(() => { const m = mode.startsWith("f:") ? machineFor(folders().find((f) => `f:${f.id}` === mode), e.id) : null; return m ? `<small class="meta machine-meta">${m.photo ? `<img src="${m.photo}" alt="">` : "🏋"} ${esc(m.name || "기계 사진 있음")}</small>` : `<small class="meta">${esc(e.eq ?? "기타")}${used.get(e.id) ? ` · ${used.get(e.id)}번` : ""}</small>`; })()}
               ${orders.length ? `<span class="pick-orders">${orders.map((i) => `<b class="pick-order" data-unpick="${i}" title="눌러서 이 순서 빼기">#${i + 1} <i>✕</i></b>`).join("")}</span>` : ""}</span>
             <button type="button" class="more" data-edit="${esc(e.id)}" aria-label="수정·폴더·숨기기">⋯</button>
           </div>`;
@@ -1616,7 +1626,7 @@ function addSelected() {
     state.pickSelected = [];
     return openRoutineEditor();
   }
-  if (!cur()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", planned: true, exercises: [] });
+  if (!cur()) state.data.workouts.push({ id: newId(), start: Date.now(), end: null, note: "", planned: true, ...gymInit(), exercises: [] });
   const ids = [...state.pickSelected];
   state.pickSelected = [];
   ids.forEach((id, i) => addExercise(id, i === ids.length - 1));
@@ -2001,6 +2011,71 @@ const FOLDER_SVG = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
 const folderColor = (f) => f?.color || FOLDER_COLORS[0];
 const folderIcon = (f) => `<span class="f-ic" style="color:${esc(folderColor(f))}">${FOLDER_SVG}</span>`;
 
+// ---- gyms: a folder is a gym; a workout remembers where it was done ----------------
+const gymOf = (w) => (w?.gymId ? folders().find((f) => f.id === w.gymId) ?? null : null);
+/** Machines / cables: their numbers are compared within one gym. */
+const gymScoped = (exId) => GYM_SCOPED_EQ.includes(exOf(exId)?.eq);
+/** The gym to narrow an exercise's history to inside workout w (null = all gyms). */
+const gymFor = (w, exId) => (gymScoped(exId) && gymOf(w) ? w.gymId : null);
+/** A new workout starts at the last gym used. */
+const gymInit = () => {
+  const id = state.data.settings.lastGym;
+  return id && folders().some((f) => f.id === id) ? { gymId: id } : {};
+};
+function setGym(w, id) {
+  if (!w) return;
+  if (id) w.gymId = id;
+  else delete w.gymId;
+  if (!w.end) state.data.settings.lastGym = id || null;
+}
+/** The machine a gym has for this exercise ({ gear, name, photo url }), if one was noted. */
+const MACHINE_GEAR = (g) => g.startsWith("m-") || g === "cable";
+function machineFor(f, exId) {
+  if (!f?.machines) return null;
+  const g = (GEAR_NEEDS[exId] || []).find(MACHINE_GEAR);
+  const m = g && f.machines[g];
+  if (!m) return null;
+  return { gear: g, name: m.name || "", photo: m.photo ? mediaUrl(`m:${f.id}:${g}`) : null };
+}
+const gymChip = (w) => {
+  const f = gymOf(w);
+  return `<button type="button" class="gym-chip ${f ? "" : "none"}" data-action="gym" ${f ? `style="--fc:${esc(folderColor(f))}"` : ""}>
+    <span class="gym-pin">${f ? folderIcon(f) : "📍"}</span>${f ? esc(f.name) : "헬스장 고르기"}<i>▾</i></button>`;
+};
+
+/** Pick one of a few options in an app-styled dialog; resolves the value or undefined. */
+function askPick({ title, desc = "", options, current }) {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "ask-dialog";
+    d.innerHTML = `<div class="ask-inner"><h2>${esc(title)}</h2>${desc ? `<p class="ask-desc">${esc(desc)}</p>` : ""}
+      <div class="ask-list">${options.map((o, i) => `<button type="button" class="ask-opt ${o.v === current ? "on" : ""}" data-i="${i}">${o.icon ?? ""}<span>${esc(o.label)}</span>${o.v === current ? "<b>✓</b>" : ""}</button>`).join("")}</div>
+      <div class="ask-actions one"><button type="button" class="btn ask-cancel">닫기</button></div></div>`;
+    document.body.append(d);
+    let result;
+    d.querySelectorAll(".ask-opt").forEach((b) => b.addEventListener("click", () => { result = options[Number(b.dataset.i)].v; d.close(); }));
+    d.querySelector(".ask-cancel").addEventListener("click", () => d.close());
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.addEventListener("close", () => { d.remove(); resolve(result); });
+    d.showModal();
+  });
+}
+
+async function chooseGym(w) {
+  if (!w) return;
+  if (!folders().length) return toast("종목 관리(⚙)에서 '＋ 폴더'로 헬스장을 먼저 만들어 주세요");
+  const v = await askPick({
+    title: "어느 헬스장인가요?",
+    desc: "머신·케이블 기록은 헬스장별로 따로 쌓여요 (기계마다 무게 느낌이 달라서).",
+    options: [...folders().map((f) => ({ v: f.id, label: f.name, icon: folderIcon(f) })), { v: "", label: "정하지 않음" }],
+    current: w.gymId ?? "",
+  });
+  if (v === undefined) return;
+  setGym(w, v);
+  persist(true);
+  render();
+}
+
 /**
  * Ask for a short text in an app-styled dialog. Resolves { text, color } or null (취소, back, outside tap).
  * `colors` adds a colour row (folders).
@@ -2053,10 +2128,11 @@ async function newFolder() {
   const res = await askText({ title: "새 폴더 만들기", desc: "운동을 묶어서 관리할 폴더 이름을 입력해 주세요.", placeholder: "예: 회사 헬스장, OO헬스 강남점", max: 15, ok: "만들기", colors: FOLDER_COLORS, icon: FOLDER_SVG });
   if (!res?.text) return;
   const f = { id: newId(), name: res.text.slice(0, 30), color: res.color, exIds: [] };
-  const gear = await askGear(f);
-  if (gear) {
-    f.gear = gear;
-    f.exIds = exercisesForGear(gear);
+  const picked = await askGear(f);
+  if (picked) {
+    f.gear = picked.gear;
+    f.exIds = exercisesForGear(picked.gear);
+    await saveMachines(f, picked);
   }
   state.data.folders.push(f);
   persist(true);
@@ -2069,8 +2145,24 @@ async function newFolder() {
   toast(f.exIds.length ? `${f.exIds.length}종목을 담았어요. 목록을 눌러 더하거나 빼요` : "이제 이 폴더에 넣을 운동을 눌러 담으세요");
 }
 
+/** Shrink a photo to at most 720 px on its long side as a JPEG (a machine photo, ~60–120 KB). */
+async function shrinkPhoto(file, max = 720) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((r) => c.toBlob((b) => r(b || file), "image/jpeg", 0.8));
+  } catch (_e) {
+    return file;
+  }
+}
+
 /**
- * "이 헬스장에 있는 기구": tick what the gym has; resolves the gear list, or null (건너뛰기/취소).
+ * "이 헬스장에 있는 기구": tick what the gym has, and (optional) note each machine — a photo and
+ * its model name, e.g. "해머스트렝스 45도". Resolves { gear, machines, photos } or null.
  * The count on the button is how many built-in exercises that gear allows.
  */
 function askGear(f) {
@@ -2078,38 +2170,108 @@ function askGear(f) {
     const d = document.createElement("dialog");
     d.className = "ask-dialog gear-dialog";
     const sel = new Set(f.gear ?? ["body"]);
+    const notes = Object.fromEntries(Object.entries(f.machines ?? {}).map(([g, m]) => [g, { name: m.name ?? "", photo: m.photo ? mediaUrl(`m:${f.id}:${g}`) : null }]));
+    const photos = {}; // gear -> Blob (new) | null (removed)
+    const label = Object.fromEntries(GEAR_GROUPS.flatMap(([, items]) => items));
     d.innerHTML = `<form method="dialog" class="ask-inner">
       <h2><span class="ask-ic" style="color:${esc(folderColor(f))}">${FOLDER_SVG}</span>${esc(f.name)}에 있는 기구</h2>
       <p class="ask-desc">고른 기구로 할 수 있는 운동을 폴더에 담아요. 담은 뒤에도 목록에서 더하거나 뺄 수 있어요.</p>
-      <div class="gear-groups">${GEAR_GROUPS.map(([g, items]) => `<div class="gear-group"><b>${g}</b><div>${items.map(([id, t]) => `<button type="button" class="gear-chip${sel.has(id) ? " on" : ""}" data-g="${id}" aria-pressed="${sel.has(id)}">${esc(t)}</button>`).join("")}</div></div>`).join("")}</div>
+      <div class="gear-groups">${GEAR_GROUPS.map(([g, items]) => `<div class="gear-group"><b>${g}</b><div>${items.map(([id, t]) => `<button type="button" class="gear-chip${sel.has(id) ? " on" : ""}" data-g="${id}" aria-pressed="${sel.has(id)}">${esc(t)}</button>`).join("")}</div></div>`).join("")}
+        <div class="gear-group machine-notes"><b>기계 사진·이름 <small>(선택 · 헬스장마다 기계가 달라서)</small></b><div class="mn-rows"></div></div></div>
+      <input type="file" accept="image/*" class="mn-file" hidden>
       <div class="ask-actions"><button type="button" class="btn ask-cancel">${f.gear ? "취소" : "건너뛰기"}</button><button type="submit" class="btn primary ask-ok"></button></div>
     </form>`;
     document.body.append(d);
     const ok = d.querySelector(".ask-ok");
+    const rows = () => {
+      const list = [...sel].filter(MACHINE_GEAR);
+      d.querySelector(".machine-notes").hidden = !list.length;
+      d.querySelector(".mn-rows").innerHTML = list.map((g) => {
+        const n = notes[g] ?? {};
+        return `<div class="mn-row" data-g="${g}"><button type="button" class="mn-photo" aria-label="${esc(label[g])} 사진">${n.photo ? `<img src="${n.photo}" alt="">` : ICON.photo}</button>
+          <label><small>${esc(label[g])}</small><input type="text" maxlength="40" placeholder="기계 이름 (예: 해머스트렝스)" value="${esc(n.name ?? "")}"></label>
+          ${n.photo ? `<button type="button" class="mn-del" aria-label="사진 지우기">✕</button>` : ""}</div>`;
+      }).join("");
+    };
     const sync = () => { const n = exercisesForGear([...sel]).length; ok.textContent = `${n}종목 담기`; ok.disabled = !n && !f.gear; };
-    d.querySelectorAll(".gear-chip").forEach((b) => b.addEventListener("click", () => {
-      const id = b.dataset.g;
-      sel.has(id) ? sel.delete(id) : sel.add(id);
-      b.classList.toggle("on", sel.has(id));
-      b.setAttribute("aria-pressed", String(sel.has(id)));
-      sync();
-    }));
+    d.querySelector(".gear-groups").addEventListener("input", (e) => {
+      const row = e.target.closest(".mn-row");
+      if (row) (notes[row.dataset.g] ??= {}).name = e.target.value;
+    });
+    let photoFor = null;
+    d.querySelector(".gear-groups").addEventListener("click", (e) => {
+      const chip = e.target.closest(".gear-chip");
+      if (chip) {
+        const id = chip.dataset.g;
+        sel.has(id) ? sel.delete(id) : sel.add(id);
+        chip.classList.toggle("on", sel.has(id));
+        chip.setAttribute("aria-pressed", String(sel.has(id)));
+        sync();
+        if (MACHINE_GEAR(id)) rows();
+        return;
+      }
+      const row = e.target.closest(".mn-row");
+      if (!row) return;
+      if (e.target.closest(".mn-photo")) {
+        photoFor = row.dataset.g;
+        d.querySelector(".mn-file").click();
+      } else if (e.target.closest(".mn-del")) {
+        photos[row.dataset.g] = null;
+        notes[row.dataset.g].photo = null;
+        rows();
+      }
+    });
+    d.querySelector(".mn-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file || !photoFor) return;
+      const blob = await shrinkPhoto(file);
+      photos[photoFor] = blob;
+      (notes[photoFor] ??= {}).photo = URL.createObjectURL(blob);
+      rows();
+    });
     let result = null;
     d.querySelector(".ask-cancel").addEventListener("click", () => d.close());
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
-    d.querySelector("form").addEventListener("submit", () => { result = [...sel]; });
+    d.querySelector("form").addEventListener("submit", () => {
+      const machines = {};
+      for (const g of [...sel].filter(MACHINE_GEAR)) {
+        const n = notes[g] ?? {};
+        const name = (n.name ?? "").trim().slice(0, 40);
+        if (name || n.photo) machines[g] = { ...(name ? { name } : {}), ...(n.photo ? { photo: true } : {}) };
+      }
+      result = { gear: [...sel], machines, photos };
+    });
     d.addEventListener("close", () => { d.remove(); resolve(result); });
+    rows();
     sync();
     d.showModal();
   });
+}
+
+/** Store what askGear returned on the folder: machine notes, and the photos in media. */
+async function saveMachines(f, res) {
+  for (const [g, blob] of Object.entries(res.photos)) {
+    try {
+      if (blob) await putMedia(`m:${f.id}:${g}`, blob);
+      else await deleteMedia(`m:${f.id}:${g}`);
+    } catch (_e) {
+      toast("기계 사진을 저장하지 못했어요");
+    }
+  }
+  for (const g of Object.keys(f.machines ?? {})) if (!res.machines[g] && mediaUrl(`m:${f.id}:${g}`)) await deleteMedia(`m:${f.id}:${g}`).catch(() => {});
+  if (Object.keys(res.machines).length) f.machines = res.machines;
+  else delete f.machines;
 }
 
 /** Re-tick an existing folder's gear: add what it now allows, drop what only the old gear allowed. */
 async function folderGear() {
   const f = manageFolder();
   if (!f) return;
-  const gear = await askGear(f);
-  if (!gear) return;
+  const res = await askGear(f);
+  if (!res) return;
+  const gear = res.gear;
+  await saveMachines(f, res);
   const before = new Set(exercisesForGear(f.gear ?? []));
   const now = new Set(exercisesForGear(gear));
   const kept = f.exIds.filter((id) => now.has(id) || !before.has(id)); // hand-added ones stay
@@ -2138,6 +2300,8 @@ function deleteFolder() {
   const f = manageFolder();
   if (!f || !confirm(`'${f.name}' 폴더를 지울까요? 안에 담긴 운동과 기록은 그대로예요.`)) return;
   state.data.folders = folders().filter((x) => x !== f);
+  for (const g of Object.keys(f.machines ?? {})) deleteMedia(`m:${f.id}:${g}`).catch(() => {});
+  if (state.data.settings.lastGym === f.id) state.data.settings.lastGym = null;
   state.managePart = "전체";
   persist(true);
   renderManageFilters();
@@ -2259,6 +2423,11 @@ sheetBody.addEventListener("click", (event) => {
   if (part) {
     state.pickPart = part.dataset.part;
     state.data.settings.lastPick = state.pickPart;
+    const gymPicked = state.pickPart.startsWith("f:") && state.pickTarget !== "routine" && cur() && !cur().end;
+    if (gymPicked && cur().gymId !== state.pickPart.slice(2)) {
+      setGym(cur(), state.pickPart.slice(2));
+      toast(`오늘 운동 장소: ${folders().find((f) => f.id === cur().gymId)?.name ?? ""}`);
+    }
     persist();
     renderPickFilters();
     return renderPickList();
@@ -2528,7 +2697,7 @@ sheetBody.addEventListener("change", (event) => {
 // ---- history tab ----------------------------------------------------------------
 function workoutCardBody(w) {
   const sum = workoutSummary(w, exList());
-  const prs = personalRecords(state.data.workouts, w);
+  const prs = personalRecords(state.data.workouts, w, gymScoped);
   const lines = w.exercises
     .map((entry, ei) => {
       const kind = exOf(entry.exId)?.kind ?? "weight";
@@ -2683,7 +2852,16 @@ function renderExerciseStats() {
   if (!state.statsEx || !usedIds.includes(state.statsEx)) state.statsEx = usedIds[0];
   const exercise = exOf(state.statsEx);
   const kind = exercise?.kind ?? "weight";
-  const hist = exerciseHistory(state.data.workouts, state.statsEx);
+  const scoped = gymScoped(state.statsEx);
+  const gymsHere = scoped ? [...new Set(exerciseHistory(state.data.workouts, state.statsEx).map((r) => r.gymId))] : [];
+  if (!scoped || gymsHere.length < 2) state.statsGym = null;
+  else if (state.statsGym !== null && state.statsGym !== undefined && !gymsHere.includes(state.statsGym)) state.statsGym = null;
+  const hist = exerciseHistory(state.data.workouts, state.statsEx, state.statsGym ?? null);
+  const gymLine = scoped && gymsHere.length >= 2
+    ? `<div class="chips-line gym-filter">${[[null, "전체"], ...gymsHere.map((g) => [g, g ? folders().find((f) => f.id === g)?.name ?? "지운 폴더" : "장소 모름"])]
+        .map(([g, t]) => `<button type="button" class="chip ${(state.statsGym ?? null) === g ? "on" : ""}" data-sgym="${g ?? "*"}">${esc(t)}</button>`).join("")}</div>
+       <p class="legend">머신·케이블은 기계마다 무게 느낌이 달라 헬스장별로 나눠 볼 수 있어요.</p>`
+    : "";
   const metrics =
     kind === "time"
       ? { maxSec: "최고 시간(초)" }
@@ -2705,6 +2883,7 @@ function renderExerciseStats() {
     <select id="stats-ex" class="field">${usedIds
       .map((id) => `<option value="${esc(id)}" ${id === state.statsEx ? "selected" : ""}>${esc(exName(id))}</option>`)
       .join("")}</select>
+    ${gymLine}
     <div class="stat-grid">${statBoxes}<div class="stat"><b>${hist.length}</b><span>운동한 날</span></div></div>
     <div class="chips-line">${Object.entries(metrics)
       .map(([k, label]) => `<button type="button" class="chip ${k === state.statsMetric ? "on" : ""}" data-metric="${k}">${label}</button>`)
@@ -3737,6 +3916,11 @@ view.addEventListener("click", (event) => {
     const key = stBtn.dataset.st;
     const v = stBtn.dataset.v;
     state.st[key] = key === "unit" ? v : Number(v);
+    return render();
+  }
+  const sgym = t.closest("[data-sgym]");
+  if (sgym) {
+    state.statsGym = sgym.dataset.sgym === "*" ? null : sgym.dataset.sgym;
     return render();
   }
   const metric = t.closest("[data-metric]");

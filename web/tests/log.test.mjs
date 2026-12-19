@@ -352,3 +352,26 @@ test("gym gear → exercises (folder fill), and folders keep colour and gear thr
   assert.deepEqual(d.folders[0].gear, ["barbell"]);
   assert.equal(d.folders[1].color, undefined, "only #rrggbb colours");
 });
+
+test("gyms: machine history, previous sets and records are per gym; free weights are not", async () => {
+  const { exerciseHistory, previousSets, personalRecords } = await import("../js/log/calc.js");
+  const { normalize } = await import("../js/log/store.js");
+  const W = (id, start, gymId, exId, kg) => ({ id, start, end: start + 3600e3, ...(gymId ? { gymId } : {}), note: "", exercises: [{ exId, sets: [{ kg, reps: 10, done: true, type: "normal" }] }] });
+  const ws = [W("a", 1e9, "g1", "leg-press", 150), W("b", 2e9, "g2", "leg-press", 100), W("c", 3e9, null, "leg-press", 120)];
+  assert.equal(exerciseHistory(ws, "leg-press").length, 3);
+  assert.deepEqual(exerciseHistory(ws, "leg-press", "g1").map((r) => r.workoutId), ["a"]);
+  assert.deepEqual(exerciseHistory(ws, "leg-press", "").map((r) => r.workoutId), ["c"], "\"\" = no gym");
+  assert.equal(previousSets(ws, "leg-press", null, "g1")[0].kg, 150, "same gym first, even if older");
+  assert.equal(previousSets(ws, "leg-press", null, "g3")[0].kg, 120, "no record there yet: the latest anywhere");
+  assert.equal(previousSets(ws, "leg-press")[0].kg, 120);
+  // 130 at g2 beats g2's 100 → record there; scoped off → 130 < 150 → no record
+  const now = W("d", 4e9, "g2", "leg-press", 130);
+  const scoped = (id) => id === "leg-press";
+  assert.ok(personalRecords([...ws, now], now, scoped).size === 1);
+  assert.ok(personalRecords([...ws, now], now).size === 0);
+  // normalize keeps gymId and machine notes, drops junk
+  const d = normalize({ workouts: [{ ...now, gymId: "g2" }, { ...now, id: "e", gymId: 5 }], folders: [{ id: "g2", name: "B", machines: { "m-legpress": { name: " 해머 45도 ", photo: true }, cable: { name: "" }, bad: null }, exIds: [] }] });
+  assert.equal(d.workouts[0].gymId, "g2");
+  assert.equal(d.workouts[1].gymId, undefined);
+  assert.deepEqual(d.folders[0].machines, { "m-legpress": { name: "해머 45도", photo: true } });
+});

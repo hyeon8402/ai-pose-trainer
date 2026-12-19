@@ -39,6 +39,7 @@ export function normalize(raw) {
       ...(typeof w.title === "string" && w.title ? { title: w.title } : {}),
       ...(w.planned === true && w.end == null ? { planned: true } : {}),
       ...(Number.isInteger(w.rating) && w.rating >= 1 && w.rating <= 5 ? { rating: w.rating } : {}),
+      ...(typeof w.gymId === "string" && w.gymId ? { gymId: w.gymId } : {}),
       exercises: (Array.isArray(w.exercises) ? w.exercises : []).map((e) => ({
         exId: String(e.exId),
         ...(typeof e.note === "string" && e.note ? { note: e.note } : {}),
@@ -66,8 +67,19 @@ export function normalize(raw) {
   data.body = normalizeBody(raw.body);
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
-    .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
+    .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), ...machinesOf(f), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
   return data;
+}
+
+/** A gym folder's machine notes: { [gearId]: { name } } (photos live in media as "m:<folder>:<gear>"). */
+function machinesOf(f) {
+  if (!f.machines || typeof f.machines !== "object") return {};
+  const out = {};
+  for (const [g, m] of Object.entries(f.machines)) {
+    const name = typeof m?.name === "string" ? m.name.trim().slice(0, 40) : "";
+    if (name || m?.photo) out[g] = { ...(name ? { name } : {}), ...(m?.photo ? { photo: true } : {}) };
+  }
+  return Object.keys(out).length ? { machines: out } : {};
 }
 
 // ---- body weight and skeletal muscle mass -----------------------------------------

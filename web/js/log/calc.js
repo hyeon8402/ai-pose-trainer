@@ -33,9 +33,17 @@ export function estimate1RM(kg, reps, rir = 0) {
 export const setVolume = (set) => (set.kg > 0 && set.reps > 0 ? set.kg * set.reps : 0);
 
 /** Per workout numbers for one exercise, oldest first (for charts). */
-export function exerciseHistory(workouts, exId) {
+/**
+ * Machines and cable stations feel different from gym to gym (150 kg on one leg press is not
+ * 150 kg on another), so their records are compared within one gym. `gymId` narrows the
+ * history to workouts done there ("" = workouts with no gym); null/undefined = all.
+ */
+export const GYM_SCOPED_EQ = ["머신", "케이블", "스미스머신"];
+const atGym = (w, gymId) => gymId === null || gymId === undefined || (w.gymId ?? "") === gymId;
+
+export function exerciseHistory(workouts, exId, gymId = null) {
   const rows = [];
-  for (const w of [...workouts].filter((w) => w.end).sort((a, b) => a.start - b.start)) {
+  for (const w of [...workouts].filter((w) => w.end && atGym(w, gymId)).sort((a, b) => a.start - b.start)) {
     const sets = w.exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter(isWorkSet);
     if (!sets.length) continue;
     const e1rms = sets.map((s) => estimate1RM(s.kg, s.reps, s.rir)).filter((v) => v !== null);
@@ -48,16 +56,19 @@ export function exerciseHistory(workouts, exId) {
       maxSec: Math.max(0, ...sets.map((s) => s.sec || 0)),
       volume: sets.reduce((sum, s) => sum + setVolume(s), 0),
       sets: sets.length,
+      gymId: w.gymId ?? "",
     });
   }
   return rows;
 }
 
 /** Sets of the most recent finished workout that had this exercise (to pre-fill). */
-export function previousSets(workouts, exId, beforeId = null) {
-  const done = workouts
+export function previousSets(workouts, exId, beforeId = null, gymId = null) {
+  let done = workouts
     .filter((w) => w.end && w.id !== beforeId && w.exercises.some((e) => e.exId === exId))
     .sort((a, b) => b.start - a.start);
+  // same gym first (machines); another gym's numbers only when this gym has none yet
+  if (gymId) done = done.filter((w) => w.gymId === gymId).concat(done.filter((w) => w.gymId !== gymId));
   if (!done.length) return [];
   return done[0].exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter((s) => s.done);
 }
@@ -66,12 +77,13 @@ export function previousSets(workouts, exId, beforeId = null) {
  * Which sets of `workout` beat every earlier estimated 1RM of their exercise.
  * Returns a Set of "exerciseIndex-setIndex" keys. Only the best set per exercise counts.
  */
-export function personalRecords(workouts, workout) {
+export function personalRecords(workouts, workout, gymScoped = () => false) {
   const keys = new Set();
   workout.exercises.forEach((entry, ei) => {
     let before = 0;
+    const gym = gymScoped(entry.exId) ? workout.gymId ?? "" : null; // a machine's record is per gym
     for (const w of workouts) {
-      if (w.id === workout.id || !w.end || w.start >= workout.start) continue;
+      if (w.id === workout.id || !w.end || w.start >= workout.start || !atGym(w, gym)) continue;
       for (const e of w.exercises) {
         if (e.exId !== entry.exId) continue;
         for (const s of e.sets.filter(isWorkSet)) before = Math.max(before, estimate1RM(s.kg, s.reps, s.rir) ?? 0);
