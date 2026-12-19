@@ -240,4 +240,13 @@ if (isApp) {
     return open.call(window, url, ...rest);
   };
   document.documentElement.classList.add("in-app");
+  // The app draws under the phone's status bar (clock, battery). Keep the page below it,
+  // and cover the strip with the page colour so scrolled content doesn't show behind the icons.
+  // env(safe-area-inset-top) is 0 in Chrome and on old WebViews (there Android pads the view itself).
+  const st = document.createElement("style");
+  st.textContent = `
+    html.in-app body { padding-top: env(safe-area-inset-top, 0px); }
+    html.in-app body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #0b0d12; z-index: 2147483000; pointer-events: none; }
+    html.in-app .app-header, html.in-app .focus-top { top: env(safe-area-inset-top, 0px); }`;
+  document.head.append(st);
 }

@@ -10,7 +10,7 @@
 //    if newer than this app, a banner offers the APK (Android asks to confirm the install).
 // 3. First run: how to bring the workout records over from Chrome (separate storage).
 
-import { bytesToBase64, isApp } from "./native.js?v=20261219e";
+import { bytesToBase64, isApp } from "./native.js?v=20261219f";
 
 export const SITE = "https://hyeon8402.github.io/ai-pose-trainer/";
 const REPO_API = "https://api.github.com/repos/hyeon8402/ai-pose-trainer/releases?per_page=20";
@@ -96,7 +96,7 @@ function banner(html, buttons) {
   const b = document.createElement("div");
   b.id = "app-banner";
   b.style.cssText =
-    "position:fixed;left:10px;right:10px;top:10px;z-index:99;background:#1b202c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;color:#e7eaf0;font:14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);display:grid;gap:10px";
+    "position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top, 0px));z-index:99;background:#1b202c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;color:#e7eaf0;font:14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);display:grid;gap:10px";
   b.innerHTML = `<div>${html}</div><div style="display:flex;gap:8px;justify-content:flex-end"></div>`;
   for (const [label, fn, primary] of buttons) {
     const btn = document.createElement("button");

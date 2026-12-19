@@ -18,6 +18,9 @@
         "availableDevices": "찾은 센서",
         "noDeviceFound": "센서를 못 찾았어요. 센서를 켜 주세요"
       }
+    },
+    "SystemBars": {
+      "style": "DARK"
     }
   }
 }
