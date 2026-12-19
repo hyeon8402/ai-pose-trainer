@@ -3,7 +3,7 @@
 
 import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219c";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
-import { Corrector, loadCal } from "./calib.js?v=20261219n";
+import { Corrector, loadCal } from "./calib.js?v=20261219o";
 import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
 import { exerciseList, findExercise } from "./log/catalog.js";
 import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";

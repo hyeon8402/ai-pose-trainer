@@ -213,3 +213,19 @@ test("on a table with no calibration and a big gyro offset (16 °/s), it still f
     corr.gyroBias.forEach((x, i) => assert.ok(Math.abs(x - gb[i]) < 1, `gyro ${i}: ${x.toFixed(2)} vs ${gb[i]}`));
   }
 });
+
+test("real sensor on a table (2026-12-19): gyro reads 106/50/-28 °/s at rest, still ready within ~3 s", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_table_gyro_offset.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const corr = new Corrector(null), proc = new ImuProcessor();
+  let readyAt = null;
+  for (const r of rows) {
+    const t = r[0] - rows[0][0];
+    proc.push(corr.apply({ t, a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+    if (readyAt === null && proc.still && proc.ready) readyAt = t;
+  }
+  assert.ok(readyAt !== null && readyAt < 3.5, `ready at ${readyAt}`);
+  assert.ok(proc.still && Math.abs(proc.v) < 0.01, "and stays still to the end");
+  assert.ok(Math.abs(corr.gyroBias[0] - 106.4) < 1);
+});

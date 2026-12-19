@@ -37,7 +37,7 @@
 #include <rom/crc.h>
 
 static const char *DEVICE_NAME = "AI PT Sensor";
-static const uint8_t FW_VERSION = 3;  // 2: Bluetooth update, 3: why it restarted / uptime for diagnosis
+static const uint8_t FW_VERSION = 4;  // 2: Bluetooth update, 3: why it restarted / uptime for diagnosis, 4: raw IMU (no stored offsets)
 static const char *SVC_UUID = "6e5a1000-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
 static const char *DATA_UUID = "6e5a1001-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
 static const char *STATUS_UUID = "6e5a1002-3c2b-4c7a-9f1e-a1b2c3d4e5f6";
@@ -297,6 +297,11 @@ void setup() {
   auto cfg = M5.config();
   cfg.internal_imu = true;
   M5.begin(cfg);
+  // Send the chip's own readings. An offset kept in this board's flash (by an earlier program's
+  // "zero" step) made a sensor lying on a table read 106/50/-28 °/s (2026-12-19). The app learns
+  // the offset itself while the sensor rests and from the six-face calibration.
+  M5.Imu.setCalibration(0, 0, 0);
+  M5.Imu.clearOffsetData();
   M5.Display.setRotation(1);
   M5.Display.setBrightness(80);
 

@@ -156,7 +156,7 @@ export class Corrector {
     // change in the accelerometer, so a steady rest that reads far off is the offset itself.
     const steady = this.win.length > 5 && [0, 1, 2].every((i) => spread((w) => w.g, i) < 3 && spread((w) => w.a, i) < 0.03);
     const off = norm(s.g.map((x, i) => x - this.gyroBias[i]));
-    this.restFor = steady && off < 60 ? this.restFor + dt : 0;
+    this.restFor = steady && off < 300 ? this.restFor + dt : 0;
     if (this.restFor >= this.o.restS) {
       if (off > 8) {
         // far off: take the 0.5 s average at once (slow learning would keep it "moving" for seconds)
