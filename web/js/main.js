@@ -103,6 +103,15 @@ const el = {
   torsoLabel: $("torso-label"),
   sway: $("sway"),
   tilt: $("tilt"),
+  exRow: $("ex-row"),
+  exName: $("ex-name"),
+  lastLine: $("last-line"),
+  btnDetail: $("btn-detail"),
+  detail: $("detail"),
+  settings: $("cam-settings"),
+  btnSettings: $("btn-cam-settings"),
+  autoRec: $("set-autorec"),
+  prep: $("set-prep"),
 };
 const ctx = el.canvas.getContext("2d");
 
@@ -239,6 +248,8 @@ function selectExercise(name) {
   for (const button of el.picker.children) {
     button.setAttribute("aria-checked", String(button.dataset.exercise === name));
   }
+  setText(el.exName, EXERCISE_KO[name] ?? name);
+  toggleExercises(false);
   renderGuide();
 }
 
@@ -353,6 +364,7 @@ async function enableCamera() {
     notify("정확도 우선 모델을 못 불러와서 기본 모델로 시작했어요", 5000);
   }
   renderModel();
+  renderControls();
   setStatus(readyText());
   app.lastActive = nowSeconds();
   if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
@@ -383,6 +395,7 @@ function stopCamera(message = "") {
   el.splashError.textContent = message;
   el.splashError.classList.toggle("info", Boolean(message));
   setStatus("카메라 꺼짐");
+  renderControls();
 }
 
 // ---- 찍어 둔 영상 분석 --------------------------------------------------------------
@@ -822,12 +835,21 @@ async function keepScreenAwake(on) {
   }
 }
 
+/** 준비 시간 (s): 시작을 누르고 자리로 갈 시간. 설정에서 0/3/5/10, 처음엔 예전처럼 3초. */
+function prepSeconds() {
+  const v = Number(loadSetting("prep-seconds"));
+  return [0, 3, 5, 10].includes(v) && loadSetting("prep-seconds") !== null ? v : COUNTDOWN_SECONDS;
+}
+const autoRecOn = () => loadSetting("rec-on-start") === "on";
+
 function startSession() {
   app.counter.reset();
   app.sessionStartedAt = Date.now();
   app.seenCount = 0;
   app.lastElapsed = 0;
-  app.runStart = nowSeconds() + COUNTDOWN_SECONDS;
+  app.runStart = nowSeconds() + (app.file ? COUNTDOWN_SECONDS : prepSeconds());
+  // "시작할 때 녹화": starts when the countdown ends; a recording already running is left alone
+  app.autoRecPending = !app.file && autoRecOn() && !app.rec;
   app.running = true;
   keepScreenAwake(true);
   renderControls();
@@ -837,6 +859,8 @@ function stopSession() {
   const now = app.file && app.fileNow != null ? app.fileNow : nowSeconds();
   app.lastElapsed = Math.max(0, now - app.runStart);
   app.running = false;
+  app.autoRecPending = false;
+  if (app.rec?.auto) stopRecording(); // only the recording the set started; a manual one goes on
   app.counter.finish(now);
   keepScreenAwake(false);
   renderControls();
@@ -845,6 +869,8 @@ function stopSession() {
 }
 
 function resetSession() {
+  app.autoRecPending = false;
+  if (app.rec?.auto) stopRecording();
   if (app.running) {
     app.running = false;
     keepScreenAwake(false);
@@ -857,7 +883,6 @@ function resetSession() {
 
 // ---- 모델 바꾸기 (정확도 우선 = heavy) ----------------------------------------------
 function renderModel() {
-  el.btnModel.textContent = app.heavy ? "정확도 우선: 켜짐" : "정확도 우선: 꺼짐";
   el.btnModel.setAttribute("aria-pressed", String(app.heavy));
 }
 
@@ -883,17 +908,46 @@ async function toggleModel() {
 }
 
 function renderControls() {
-  el.btnStart.textContent = app.file ? (app.running ? "분석 멈추기" : "결과 보기") : app.running ? "정지" : "시작";
+  const live = Boolean(app.stream) && !app.file;
+  // which controls show is decided in CSS from these (GPT review 9)
+  const cl = document.body.classList;
+  cl.toggle("cam-live", live);
+  cl.toggle("cam-file", Boolean(app.file));
+  cl.toggle("cam-running", app.running);
+  cl.toggle("cam-rec", Boolean(app.rec));
+  startLabel();
   el.btnReset.textContent = app.file ? "영상 닫기" : "초기화";
   el.btnStart.classList.toggle("stop", app.running);
-  el.btnFlip.disabled = app.running || Boolean(app.file);
+  el.btnFlip.disabled = app.running || Boolean(app.file) || Boolean(app.rec); // a recording would split
   el.btnModel.disabled = app.running || !app.detector;
   el.btnProfile.disabled = app.running;
   el.btnRegister.disabled = app.running || Boolean(app.file);
-  el.btnProfile.textContent = `체형 보정: ${app.useProfile ? "켜짐" : "꺼짐"}${app.profile ? "" : " (미등록)"}`;
+  el.btnFile.disabled = app.running || Boolean(app.rec);
+  el.autoRec.disabled = el.prep.disabled = app.running;
+  $("cam-settings-lock").hidden = !app.running;
   el.btnProfile.setAttribute("aria-pressed", String(app.useProfile));
-  el.btnRegister.textContent = app.reg ? "등록 취소" : app.profile ? "내 체형 다시 등록" : "내 체형 등록";
+  setText($("profile-note"), app.profile
+    ? "등록한 내 체형으로 가려진 관절을 가려내요"
+    : app.useProfile ? "등록 전이라 이번 영상에서 배운 길이로 가려내요 · 등록하면 더 정확해요" : "가려진 관절을 뼈 길이로 가려내요 · 내 체형을 등록하면 더 정확해요");
+  setText($("register-label"), app.reg ? "등록 취소" : app.profile ? "내 체형 다시 등록" : "내 체형 등록");
   for (const button of el.picker.children) button.disabled = app.running;
+  el.exRow.disabled = app.running;
+  if (app.running) toggleExercises(false);
+}
+
+/** 시작 / 취소 (준비 중) / 세트 종료, and "시작 + 녹화" when the set will record. */
+function startLabel(now = nowSeconds()) {
+  let t;
+  if (app.file) t = app.running ? "분석 멈추기" : "결과 보기";
+  else if (!app.running) t = autoRecOn() && !app.rec ? "시작 + 녹화" : "시작";
+  else if (now < app.runStart) t = `취소 (${Math.ceil(app.runStart - now)})`;
+  else t = "세트 종료";
+  setText(el.btnStart, t);
+}
+
+function toggleExercises(open = el.picker.hidden) {
+  el.picker.hidden = !open;
+  el.exRow.setAttribute("aria-expanded", String(open));
 }
 
 // ---- feedback to the user ----------------------------------------------------
@@ -930,12 +984,12 @@ const REC_TYPES = [
   "video/webm",
 ];
 
-function startRecording() {
+function startRecording(auto = false) {
   const canRecord =
     window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && el.video.videoWidth;
   if (!canRecord) {
-    notify("이 브라우저는 녹화를 지원하지 않아요");
-    return;
+    notify(auto ? "녹화 실패 · 횟수는 계속 세요" : "이 브라우저는 녹화를 지원하지 않아요", 5000);
+    return false;
   }
   const scale = Math.min(1, 1280 / el.video.videoWidth);
   const canvas = document.createElement("canvas");
@@ -949,10 +1003,10 @@ function startRecording() {
       videoBitsPerSecond: 4_000_000,
     });
   } catch (_error) {
-    notify("녹화를 시작하지 못했어요");
-    return;
+    notify(auto ? "녹화 실패 · 횟수는 계속 세요" : "녹화를 시작하지 못했어요", 5000);
+    return false;
   }
-  const rec = { recorder, chunks: [], canvas, ctx: canvas.getContext("2d"), start: nowSeconds(), type };
+  const rec = { recorder, chunks: [], canvas, ctx: canvas.getContext("2d"), start: nowSeconds(), type, auto };
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data && event.data.size) rec.chunks.push(event.data);
   });
@@ -961,6 +1015,7 @@ function startRecording() {
   app.rec = rec;
   drawRecordingFrame({ count: app.counter.count, feedback: "" }, nowSeconds());
   renderRecording();
+  return true;
 }
 
 function stopRecording() {
@@ -1058,9 +1113,11 @@ function drawRecordingFrame(state, now) {
 
 function renderRecording() {
   const on = Boolean(app.rec);
-  el.btnRec.textContent = on ? "■ 녹화 중지" : "● 녹화";
+  el.btnRec.textContent = on ? "녹화 중지" : "● 녹화";
   el.btnRec.classList.toggle("rec-on", on);
+  el.btnRec.setAttribute("aria-label", on ? "녹화 중지하고 저장" : "녹화 시작");
   el.rec.hidden = !on;
+  renderControls();
 }
 
 // ---- main loop ---------------------------------------------------------------
@@ -1131,6 +1188,11 @@ function render(state, now) {
   const elapsed = counting ? now - app.runStart : app.lastElapsed;
   setText(el.clock, fmtTime(elapsed));
   setText(el.countdown, app.running && !counting ? Math.ceil(app.runStart - now) : "");
+  if (!app.file) startLabel(now);
+  if (app.autoRecPending && counting) {
+    app.autoRecPending = false;
+    if (!app.rec) startRecording(true);
+  }
 
   const attempts = app.counter.attempts;
   setText(el.halfReps, attempts.filter((a) => !a.full).length);
@@ -1152,6 +1214,7 @@ function render(state, now) {
   } else {
     setText(el.tilt, `센서 없음 · ${app.fps ? Math.round(app.fps) : "-"} FPS`);
   }
+  setText(el.lastLine, lastRepSummary(last));
   // squat depth: live while squatting, else the last rep's deepest point
   const squat = app.exerciseName === "Squat";
   const liveDepth = squat && app.running && state.depth !== null && state.depth !== undefined ? state.depth : null;
@@ -1164,6 +1227,17 @@ function torsoLabel() {
   const horizontal = app.counter.TORSO_REF === "horizontal";
   const name = app.exerciseName === "Bench press" ? "벤치 각도" : horizontal ? "몸통(수평 기준)" : "몸통(수직 기준)";
   return app.up ? name : `${name}*`;
+}
+
+/** The card under the buttons: deepest angle and range (depth first for a squat). */
+function lastRepSummary(last) {
+  if (!last) return app.running ? "첫 반복을 기다리는 중" : "세트를 시작하면 여기에 나와요";
+  const parts = [];
+  if (app.exerciseName === "Squat" && last.depth != null) parts.push(`깊이 ${depthText(last.depth)}`);
+  if (last.minAngle != null) parts.push(`최소 각도 ${Math.round(last.minAngle)}\u00b0`);
+  if (last.range != null) parts.push(`가동 범위 ${Math.round(last.range)}\u00b0`);
+  if (last.score != null) parts.push(`${last.score}점`);
+  return `${last.full ? "" : "덜 내려감 · "}${parts.join(" · ") || "측정 중"}`;
 }
 
 /** One line about the last rep, for the recording. */
@@ -1279,6 +1353,7 @@ function showResult() {
     </div>
     <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 공유 창이 뜨면 Gemini를 고르면 질문이 담겨 열려요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
     <button class="btn" type="button" id="close-result">닫기</button>`;
+  if (app.rec) $("result-body").insertAdjacentHTML("afterbegin", '<button class="btn rec-on" type="button" id="result-stop-rec">녹화 중지 (아직 녹화 중이에요)</button>');
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0; // start at the score, not at the save button
@@ -1533,7 +1608,10 @@ el.btnStart.addEventListener("click", () => {
   app.running ? stopSession() : startSession();
 });
 el.btnReset.addEventListener("click", () => (app.file ? closeFile() : resetSession()));
-el.btnFile.addEventListener("click", () => el.fileInput.click());
+el.btnFile.addEventListener("click", () => {
+  if (el.settings.open) el.settings.close();
+  el.fileInput.click();
+});
 el.btnFileSplash.addEventListener("click", () => el.fileInput.click());
 el.fileInput.addEventListener("change", () => {
   const f = el.fileInput.files[0];
@@ -1565,6 +1643,50 @@ document.addEventListener("visibilitychange", () => {
 });
 el.btnSound.addEventListener("click", () => {
   app.muted = !app.muted;
-  el.btnSound.textContent = app.muted ? "소리 꺼짐" : "소리 켜짐";
   el.btnSound.setAttribute("aria-pressed", String(!app.muted));
+  el.btnSound.setAttribute("aria-label", app.muted ? "안내음 켜기" : "안내음 끄기");
+  notify(app.muted ? "안내음 꺼짐" : "안내음 켜짐", 1500);
 });
+
+// ---- GPT review 9: exercise list, detail, settings sheet, leaving while recording ----------
+setText(el.exName, EXERCISE_KO[app.exerciseName] ?? app.exerciseName);
+el.exRow.addEventListener("click", () => toggleExercises());
+el.btnDetail.addEventListener("click", () => {
+  const open = el.detail.hidden;
+  el.detail.hidden = !open;
+  el.btnDetail.setAttribute("aria-expanded", String(open));
+  el.btnDetail.textContent = open ? "접기 ‹" : "상세 ›";
+});
+el.autoRec.checked = autoRecOn();
+el.prep.value = String(prepSeconds());
+el.autoRec.addEventListener("change", () => {
+  saveSetting("rec-on-start", el.autoRec.checked ? "on" : "off");
+  renderControls();
+});
+el.prep.addEventListener("change", () => saveSetting("prep-seconds", el.prep.value));
+el.btnSettings.addEventListener("click", () => {
+  renderControls();
+  el.settings.showModal();
+});
+$("cam-settings-close").addEventListener("click", () => el.settings.close());
+el.settings.addEventListener("click", (e) => {
+  if (e.target === el.settings) el.settings.close(); // tap outside
+});
+el.btnRegister.addEventListener("click", () => el.settings.close());
+// 녹화 중에 뒤로 가면: 저장하고 나갈지 묻기
+document.querySelector(".back-link")?.addEventListener("click", (e) => {
+  if (!app.rec) return;
+  e.preventDefault();
+  if (!confirm("녹화 중이에요. 녹화를 저장하고 나갈까요?\n취소를 누르면 계속 촬영해요.")) return;
+  const href = e.currentTarget.href;
+  stopRecording();
+  setTimeout(() => (location.href = href), 1500); // give the download a moment
+});
+// 결과 화면에서도 녹화를 멈출 수 있게
+$("result").addEventListener("click", (e) => {
+  if (e.target.id === "result-stop-rec") {
+    stopRecording();
+    e.target.remove();
+  }
+});
+renderControls();

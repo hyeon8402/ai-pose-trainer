@@ -44,15 +44,101 @@
     .result textarea { width: 100%; box-sizing: border-box; background: #1b202c; color: #f3f5f9; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; font: inherit; }
     .stage.file video { pointer-events: auto; }
       #result-title:focus { outline: none; }
+
+    /* ==== GPT review 9: camera controls ==== */
+    .header-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .header-right .badge { overflow: hidden; text-overflow: ellipsis; max-width: 36vw; }
+    .cam-set-btn { min-height: 44px; min-width: 56px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); background: #1b202c; color: #f3f5f9; font: inherit; font-weight: 700; }
+    .stage-tools { position: absolute; top: 12px; right: 12px; z-index: 3; display: none; flex-direction: column; gap: 8px; }
+    body.cam-live .stage-tools { display: flex; }
+    .tool-btn { width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(10,12,16,.72); color: #f3f5f9; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .tool-btn:disabled { opacity: .35; }
+    .tool-btn.plain { background: #1b202c; }
+    body.cam-running #btn-flip, body.cam-rec #btn-flip { display: none; }
+    #btn-sound .snd-off { display: none; }
+    #btn-sound[aria-pressed="false"] .snd-on { display: none; }
+    #btn-sound[aria-pressed="false"] .snd-off { display: inline; }
+    /* the HUD clock moves left under the count so the right edge is free for the buttons */
+    body.cam-live .hud-top { padding-right: 70px; }
+
+    .camera-primary { display: none; grid-template-columns: minmax(0, 1fr) minmax(120px, max-content); gap: 8px; }
+    body.cam-live .camera-primary, body.cam-file .camera-primary { display: grid; }
+    body.cam-file #btn-rec { display: none; }
+    body.cam-file .camera-primary { grid-template-columns: 1fr; }
+    .camera-primary > .btn { min-width: 0; min-height: 60px; padding-inline: 10px; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
+    .camera-primary #btn-rec { padding-inline: 16px; }
+
+    .ex-box { display: grid; gap: 8px; }
+    .ex-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.07); background: #1b202c; color: #f3f5f9; font: inherit; text-align: left; }
+    .ex-row span:first-child { flex: 1; font-weight: 700; }
+    .ex-row b { color: #d3d8e2; text-align: right; overflow-wrap: anywhere; }
+    .ex-row .chev { font-size: 1.3rem; transition: transform .15s; }
+    .ex-row[aria-expanded="true"] .chev { transform: rotate(90deg); }
+    .ex-row:disabled { opacity: .5; }
+    .ex-box .segmented { display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); overflow: visible; }
+    .ex-box .segmented[hidden] { display: none; }
+    .ex-box .segmented button { min-height: 48px; white-space: normal; }
+
+    .cam-row { display: none; min-height: 52px; }
+    body.cam-file .cam-row { display: block; }
+    .cam-row-quiet { display: none; min-height: 48px; border: 0; background: transparent; color: #9aa3b2; font: inherit; font-weight: 700; text-align: left; padding: 0 4px; }
+    body.cam-live:not(.cam-running) .cam-row-quiet { display: block; }
+
+    .last-card { background: rgba(19,23,32,.92); border: 1px solid rgba(255,255,255,.07); border-radius: 16px; padding: 12px 16px; display: grid; gap: 6px; }
+    .last-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .link-btn { min-height: 44px; border: 0; background: none; color: #ff8c6b; font: inherit; font-weight: 700; padding: 0 4px; }
+    .last-line { margin: 0; color: #d3d8e2; font-weight: 600; overflow-wrap: anywhere; }
+    .detail { display: grid; gap: 10px; }
+    .cam-more { display: contents; }
+    .detail[hidden] { display: none; }
+
+    .cam-settings .set-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .cam-settings .set-head h2 { margin: 0; font-size: 1.2rem; }
+    .set-group { display: grid; gap: 1px; background: rgba(255,255,255,.06); border-radius: 14px; overflow: hidden; }
+    .set-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; background: #1b202c; color: #f3f5f9; border: 0; font: inherit; text-align: left; }
+    .set-line > span:first-child { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .set-line small { color: #9aa3b2; font-size: .8rem; line-height: 1.35; }
+    .set-line:disabled, .set-line:has(:disabled) { opacity: .5; }
+    .set-line select { min-height: 44px; background: #0f1115; color: #f3f5f9; border: 1px solid #2d3342; border-radius: 10px; padding: 0 10px; font: inherit; }
+    .switch-look, .switch { flex: none; width: 48px; height: 28px; border-radius: 14px; background: #3a4150; position: relative; appearance: none; -webkit-appearance: none; margin: 0; }
+    .switch-look::after, .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .15s; }
+    [aria-pressed="true"] > .switch-look, .switch:checked { background: linear-gradient(135deg,#ff5a3c,#ff8c42); }
+    [aria-pressed="true"] > .switch-look::after, .switch:checked::after { left: 23px; }
+    .set-line .chev { font-size: 1.4rem; opacity: .8; }
+
+    /* old .actions rules in style.css still name these ids */
+    .camera-primary #btn-start, .camera-primary #btn-rec { grid-column: auto; order: 0; min-height: 60px; font-size: 1.1rem; }
+    #btn-file.set-line { grid-column: auto; order: 0; min-height: 64px; font-size: inherit; font-weight: inherit; background: #1b202c; border: 0; color: #f3f5f9; display: flex; }
+    .app-header { gap: 8px; }
+    .app-header h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+    .cam-set-btn { white-space: nowrap; flex: none; }
+    .header-right { flex: 0 1 auto; }
+    /* narrow phone: the arrow alone, so the status message has room (it says what is going on) */
+    @media (max-width: 420px) { .app-header h1 .cam-title { display: none; } .app-header h1 { flex: 0 0 auto; } .header-right { flex: 1; justify-content: flex-end; } .header-right .badge { max-width: none; flex: 0 1 auto; } }
+
+    /* landscape phone: picture left, controls right with 세트 종료 at the bottom */
+    @media (orientation: landscape) and (max-height: 600px) {
+      .app-footer { display: none; }
+      .app-header { padding-top: 6px; padding-bottom: 6px; }
+      .cam-layout { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 32%); gap: 12px; align-items: start; }
+      .cam-layout .stage { width: min(100%, calc((100svh - 76px) * var(--ratio-num))); max-height: calc(100svh - 76px); }
+      .cam-layout .panel { margin-top: 0; height: calc(100svh - 76px); display: flex; flex-direction: column; gap: 10px; }
+      /* everything but 녹화 / 세트 종료 scrolls in its own box; those two stay at the bottom */
+      .cam-layout .cam-more { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+      .cam-layout .camera-primary { order: 9; grid-template-columns: 1fr; }
+      .cam-layout .camera-primary #btn-rec { order: -1; }
+      .cam-layout .tips { display: none; }
+    }
   </style>
 </head>
 <body>
   <header class="app-header">
-    <h1><a href="index.html" class="back-link" aria-label="운동 기록으로">←</a> AI 운동 카운터</h1>
-    <span class="badge" id="status">카메라 꺼짐</span>
+    <h1><a href="index.html" class="back-link" aria-label="운동 기록으로">←</a> <span class="cam-title">AI 운동 카운터</span></h1>
+    <span class="header-right"><span class="badge" id="status">카메라 꺼짐</span>
+    <button class="cam-set-btn" id="btn-cam-settings" type="button" aria-haspopup="dialog">설정</button></span>
   </header>
 
-  <main class="app">
+  <main class="app cam-layout">
     <section class="stage" id="stage" aria-label="카메라 화면">
       <video id="video" playsinline muted autoplay></video>
       <canvas id="overlay"></canvas>
@@ -72,6 +158,11 @@
         <div class="feedback" id="feedback" aria-live="polite">시작을 누르세요</div>
         <div class="rec" id="rec" hidden>● 녹화</div>
       </div>
+      <!-- GPT review 9: camera controls on the picture, like a camera app (not drawn into recordings) -->
+      <div class="stage-tools" id="stage-tools">
+        <button class="tool-btn" id="btn-flip" type="button" disabled aria-label="전면·후면 카메라 바꾸기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></button>
+        <button class="tool-btn" id="btn-sound" type="button" aria-pressed="true" aria-label="안내음 끄기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="snd-on" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="snd-on" d="M18.5 5.5a9 9 0 0 1 0 13"/><path class="snd-off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      </div>
 
       <div class="splash" id="splash">
         <p class="splash-title">카메라로 운동 횟수를 세어 드려요</p>
@@ -86,38 +177,45 @@
     </section>
 
     <section class="panel">
-      <div class="segmented" id="exercise-picker" role="radiogroup" aria-label="운동 선택"></div>
-
-      <div class="actions">
-        <button class="btn primary" id="btn-start" type="button" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>시작</span></button>
-        <button class="btn" id="btn-reset" type="button" disabled>초기화</button>
-        <button class="btn" id="btn-flip" type="button" disabled>카메라 전환</button>
-        <button class="btn" id="btn-sound" type="button" aria-pressed="true">소리 켜짐</button>
+      <div class="camera-primary" id="camera-primary">
+        <button class="btn primary" id="btn-start" type="button" disabled>시작</button>
         <button class="btn" id="btn-rec" type="button" disabled>● 녹화</button>
-        <button class="btn" id="btn-model" type="button" aria-pressed="false" disabled>정확도 우선: 꺼짐</button>
-        <button class="btn" id="btn-profile" type="button" aria-pressed="false">체형 보정: 꺼짐</button>
-        <button class="btn" id="btn-register" type="button">내 체형 등록</button>
-        <button class="btn" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
-        <button class="btn" id="btn-file" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>영상 분석</span></button>
       </div>
-      <input type="file" id="file-input" accept="video/*" hidden>
 
-      <dl class="chips">
-        <div><dt>관절 각도</dt><dd id="angle">-</dd></div>
-        <div><dt id="torso-label">몸통(수직 기준)</dt><dd id="torso">-</dd></div>
-        <div><dt>덜 내려간 횟수</dt><dd id="half-reps">0</dd></div>
-        <div><dt>자세 경고</dt><dd id="form-warnings">0</dd></div>
-      </dl>
-      <h2 class="chips-title">마지막 반복</h2>
-      <dl class="chips">
-        <div><dt>가동 범위</dt><dd id="range">-</dd></div>
-        <div><dt>가장 접힌 각도</dt><dd id="bottom">-</dd></div>
-        <div><dt>몸통 흔들림</dt><dd id="sway">-</dd></div>
-        <div><dt>앉은 깊이</dt><dd id="depth">-</dd></div>
-      </dl>
-      <dl class="chips one">
-        <div><dt>폰 기울기 (각도 보정에 써요) · FPS</dt><dd id="tilt">-</dd></div>
-      </dl>
+      <div class="cam-more">
+      <div class="ex-box">
+        <button class="ex-row" id="ex-row" type="button" aria-expanded="false" aria-controls="exercise-picker"><span>운동 선택</span><b id="ex-name">스쿼트</b><span class="chev" aria-hidden="true">›</span></button>
+        <div class="segmented" id="exercise-picker" role="radiogroup" aria-label="운동 선택" hidden></div>
+      </div>
+
+      <input type="file" id="file-input" accept="video/*" hidden>
+      <button class="btn cam-row" id="btn-reset" type="button" disabled>영상 닫기</button>
+      <button class="cam-row-quiet" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
+
+      <section class="last-card" aria-label="마지막 반복">
+        <div class="last-head"><b>마지막 반복</b><button class="link-btn" id="btn-detail" type="button" aria-expanded="false" aria-controls="detail">상세 ›</button></div>
+        <p class="last-line" id="last-line">세트를 시작하면 여기에 나와요</p>
+      </section>
+      <div class="detail" id="detail" hidden>
+        <dl class="chips">
+          <div><dt>관절 각도</dt><dd id="angle">-</dd></div>
+          <div><dt id="torso-label">몸통(수직 기준)</dt><dd id="torso">-</dd></div>
+          <div><dt>덜 내려간 횟수</dt><dd id="half-reps">0</dd></div>
+          <div><dt>자세 경고</dt><dd id="form-warnings">0</dd></div>
+        </dl>
+        <h2 class="chips-title">마지막 반복</h2>
+        <dl class="chips">
+          <div><dt>가동 범위</dt><dd id="range">-</dd></div>
+          <div><dt>가장 접힌 각도</dt><dd id="bottom">-</dd></div>
+          <div><dt>몸통 흔들림</dt><dd id="sway">-</dd></div>
+          <div><dt>앉은 깊이</dt><dd id="depth">-</dd></div>
+        </dl>
+        <h2 class="chips-title">촬영 점검</h2>
+        <dl class="chips one">
+          <div><dt>폰 기울기 (각도 보정에 써요) · FPS</dt><dd id="tilt">-</dd></div>
+        </dl>
+      </div>
+      </div>
 
       <details class="tips">
         <summary>카메라 놓는 법</summary>
@@ -145,11 +243,31 @@
     <div class="result-inner" id="result-body"></div>
   </dialog>
 
+  <dialog class="result cam-settings" id="cam-settings" aria-labelledby="cam-settings-title">
+    <div class="result-inner">
+      <div class="set-head"><h2 id="cam-settings-title">카메라 설정</h2><button class="tool-btn plain" type="button" id="cam-settings-close" aria-label="닫기">✕</button></div>
+      <p class="legend-line" id="cam-settings-lock" hidden>세트 중에는 바꿀 수 없어요. 세트를 끝내고 바꿔 주세요.</p>
+      <div class="set-group">
+        <label class="set-line"><span><b>시작할 때 녹화</b><small>준비 시간이 끝나면 같이 녹화하고, 세트를 끝내면 저장해요</small></span><input type="checkbox" class="switch" id="set-autorec"></label>
+        <label class="set-line"><span><b>준비 시간</b><small>시작을 누르고 자리로 갈 시간</small></span>
+          <select id="set-prep"><option value="0">바로</option><option value="3">3초</option><option value="5">5초</option><option value="10">10초</option></select></label>
+      </div>
+      <div class="set-group">
+        <button class="set-line" id="btn-model" type="button" aria-pressed="false" disabled><span><b>정확도 우선</b><small>더 큰 AI 모델. 정확하지만 느려질 수 있어요 (FPS 확인)</small></span><span class="switch-look" aria-hidden="true"></span></button>
+        <button class="set-line" id="btn-profile" type="button" aria-pressed="false"><span><b>체형 보정</b><small id="profile-note">가려진 관절을 내 뼈 길이로 가려내요</small></span><span class="switch-look" aria-hidden="true"></span></button>
+        <button class="set-line" id="btn-register" type="button"><span><b id="register-label">내 체형 등록</b><small>카메라 앞에서 10초쯤 천천히 움직여요</small></span><span class="chev" aria-hidden="true">›</span></button>
+      </div>
+      <div class="set-group">
+        <button class="set-line" id="btn-file" type="button"><span><b>저장 영상 분석</b><small>갤러리에 있는 운동 영상으로 세요</small></span><span class="chev" aria-hidden="true">›</span></button>
+      </div>
+    </div>
+  </dialog>
+
   <footer class="app-footer">
     교육용 데모예요. 자세 피드백은 관절 각도로 판단하는 단순한 규칙이라 의학적 평가나 부상 진단이 아니에요.<br>원작: <a href="https://github.com/AmirmasoudCS/ai-pose-trainer">AmirmasoudCS/ai-pose-trainer</a> (MIT)
   </footer>
 
   <script type="module" src="js/native.js?v=20261219h"></script>
-  <script type="module" src="js/main.js?v=20261218k"></script>
+  <script type="module" src="js/main.js?v=20261219m"></script>
 </body>
 </html>
