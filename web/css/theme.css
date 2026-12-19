@@ -386,3 +386,5 @@ details.guide-box ol { margin: 0 !important; padding: 0 16px 14px !important; }
 .sub-txt b, .sub-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .hero-copy { min-width: 0; }
 .w-more, .more { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; overflow: visible; line-height: 1; }
+/* 세트 끝 stays dark red (theme's .btn.primary rule was turning it coral) */
+.set-ctrl .btn.primary.stop { background: #991b1b !important; border: 1px solid var(--status-danger) !important; box-shadow: none !important; color: #fff !important; }
