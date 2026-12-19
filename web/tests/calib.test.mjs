@@ -195,3 +195,21 @@ test("after calibrating, strapping the sensor on (a big turn) needs ~2 s of rest
   // started 1 s after strapping on: not ready yet — the screen says so
   assert.equal(run(1).readyAtStart, false);
 });
+
+test("on a table with no calibration and a big gyro offset (16 °/s), it still finds the rest and gets ready", () => {
+  // user report 2026-12-19: in the app (no calibration there yet) the sensor lying on a table
+  // read as "moving" forever — the offset was only learned while the gyro already read < 8 °/s
+  for (const gb of [[12, -9, 6], [-20, 5, 3], [4, 4, -25]]) {
+    const corr = new Corrector(null);
+    const proc = new ImuProcessor();
+    const table = simulate(() => rotAxis([0.2, 1, 0.1], 0.4), () => [0, 0, 0], 6, { seed: 9, gyroBias: gb });
+    let stillAt = null;
+    for (const s of table) {
+      proc.push(corr.apply(s));
+      if (proc.still && proc.ready && stillAt === null) stillAt = s.t;
+    }
+    assert.ok(stillAt !== null && stillAt < 3.5, `offset ${gb}: still+ready at ${stillAt}`);
+    assert.ok(proc.still && proc.ready);
+    corr.gyroBias.forEach((x, i) => assert.ok(Math.abs(x - gb[i]) < 1, `gyro ${i}: ${x.toFixed(2)} vs ${gb[i]}`));
+  }
+});

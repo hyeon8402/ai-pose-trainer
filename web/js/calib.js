@@ -149,9 +149,20 @@ export class Corrector {
       const xs = this.win.map((w) => get(w)[i]);
       return Math.max(...xs) - Math.min(...xs);
     };
-    const resting = this.win.length > 5 && [0, 1, 2].every((i) => spread((w) => w.g, i) < 3 && spread((w) => w.a, i) < 0.03) && norm(s.g.map((x, i) => x - this.gyroBias[i])) < 8;
-    this.restFor = resting ? this.restFor + dt : 0;
-    if (this.restFor >= this.o.restS) this.gyroBias = this.gyroBias.map((b, i) => b + (s.g[i] - b) * this.o.rate);
+    // Resting = every reading steady for 0.5 s. That alone used to need the corrected gyro
+    // under 8 °/s too, so an uncalibrated chip with a bigger offset (they can read tens of °/s
+    // off) never looked like resting and never learned it: on a table it read "moving"
+    // forever (2026-12-19). A body-worn sensor can't turn that fast that steadily with no
+    // change in the accelerometer, so a steady rest that reads far off is the offset itself.
+    const steady = this.win.length > 5 && [0, 1, 2].every((i) => spread((w) => w.g, i) < 3 && spread((w) => w.a, i) < 0.03);
+    const off = norm(s.g.map((x, i) => x - this.gyroBias[i]));
+    this.restFor = steady && off < 60 ? this.restFor + dt : 0;
+    if (this.restFor >= this.o.restS) {
+      if (off > 8) {
+        // far off: take the 0.5 s average at once (slow learning would keep it "moving" for seconds)
+        this.gyroBias = [0, 1, 2].map((i) => this.win.reduce((sum, w) => sum + w.g[i], 0) / this.win.length);
+      } else this.gyroBias = this.gyroBias.map((b, i) => b + (s.g[i] - b) * this.o.rate);
+    }
     return { t: s.t, a, g: s.g.map((x, i) => x - this.gyroBias[i]) };
   }
 }
