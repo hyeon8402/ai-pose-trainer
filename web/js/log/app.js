@@ -2877,34 +2877,18 @@ function initWheels(onChange) {
     });
   };
   const indexAt = (w) => Math.max(0, Math.min(w.children.length - 1, Math.round(w.scrollTop / WHEEL_ITEM)));
-  // Put the highlight band and the 분/초 labels exactly on the chosen numbers, measured, so a
-  // phone that rests the scroll a few pixels off the snap point still lines up.
+  // The band sits on the middle of the wheels (where the chosen number snaps) and spans the
+  // numbers + 분/초. Measured from the wheels' boxes, not from the moving numbers, so it never
+  // jumps while a wheel is still settling.
   const align = () => {
-    if (!wrap?.isConnected) return;
-    const top = wrap.getBoundingClientRect().top;
-    let y = null;
-    for (const w of wheels) {
-      const sel = w.querySelector(".sel");
-      if (!sel) continue;
-      const r = sel.getBoundingClientRect();
-      const c = r.top + r.height / 2;
-      y ??= c - top;
-      const unit = w.parentElement.querySelector(".wheel-unit");
-      if (unit) {
-        unit.style.transform = "";
-        const u = unit.getBoundingClientRect();
-        unit.style.transform = `translateY(${(c - (u.top + u.height / 2)).toFixed(1)}px)`;
-      }
-    }
-    if (y != null) wrap.style.setProperty("--band-y", `${y.toFixed(1)}px`);
-    // and across exactly the numbers + labels, so it is centred on what it holds
+    if (!wrap?.isConnected || !wheels.length) return;
+    const wr = wrap.getBoundingClientRect();
+    const r = wheels[0].getBoundingClientRect();
+    wrap.style.setProperty("--band-y", `${(r.top + r.height / 2 - wr.top).toFixed(1)}px`);
     const parts = [...wrap.querySelectorAll(".wheel, .wheel-unit")].map((e) => e.getBoundingClientRect());
-    if (parts.length) {
-      const wr = wrap.getBoundingClientRect();
-      const l = Math.min(...parts.map((r) => r.left)) - 14, rgt = Math.max(...parts.map((r) => r.right)) + 14;
-      wrap.style.setProperty("--band-x", `${((l + rgt) / 2 - wr.left).toFixed(1)}px`);
-      wrap.style.setProperty("--band-w", `${(rgt - l).toFixed(1)}px`);
-    }
+    const l = Math.min(...parts.map((p) => p.left)) - 14, rgt = Math.max(...parts.map((p) => p.right)) + 14;
+    wrap.style.setProperty("--band-x", `${((l + rgt) / 2 - wr.left).toFixed(1)}px`);
+    wrap.style.setProperty("--band-w", `${(rgt - l).toFixed(1)}px`);
   };
   const scrollToValue = (w, v, smooth) => {
     const i = itemsOf(w).findIndex((it) => Number(it.dataset.value) === v);

@@ -2320,7 +2320,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 
 /* wheel: band on the measured chosen row (initWheels align), number pad over it */
 .wheel-wrap::before { top: var(--band-y, 50%); }
-.wheel-unit { transition: transform .12s; }
 .wheel > div { display: flex; align-items: center; justify-content: center; }
 .wheel-hint { margin: 2px 0 0; text-align: center; font-size: .8rem; color: var(--muted); }
 .wheel-wrap.typing .wheel, .wheel-wrap.typing .wheel-unit { visibility: hidden; }
@@ -2339,3 +2338,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .wheel-pad { left: var(--band-x, 50%); gap: 4px; }
 .wheel-pad .btn { white-space: nowrap; padding: 0 12px; }
 .wheel-pad input { width: 58px; }
+/* 분/초 stay put in the middle of their wheel; the digits are flex-centred in their row
+   (line-height alone put them a few px low with the phone's font) */
+.wheel-col { align-items: center; }
+.wheel-unit { line-height: 1; display: flex; align-items: center; }
