@@ -478,6 +478,8 @@ function renderHome() {
       ? `<span class="status-pill warn">피로 ${tired.length}부위</span>`
       : `<span class="status-pill good">100% 회복</span>`;
 
+  const monday = new Date(); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const weekCount = state.data.workouts.filter((w) => w.end && w.start >= monday.getTime()).length;
   const nMuscles = Object.keys(fatigue).length || Object.keys(MUSCLES).length;
   const recPct = Math.max(0, Math.round(100 * (1 - tired.length / nMuscles)));
   const recoveryRing = `<span class="rec-ring ${tired.length ? "warn" : ""}" style="--p:${recPct}" role="img" aria-label="회복된 부위 ${recPct}%" title="회복된 부위 ${recPct}%"></span>`;
@@ -498,13 +500,13 @@ function renderHome() {
     <div class="hero-sub-grid">
       <button class="sub-tile" type="button" data-goto="stats">
         <span class="sub-ic flame">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         </span>
         <div class="sub-txt">
-          <b>근육 피로도</b>
-          <small>${tired.length ? `${MUSCLES[tired[0][0]].name} ${Math.round(tired[0][1].percent)}%` : "회복 상태 양호"}</small>
+          <b>이번 주 운동</b>
+          <small>${weekCount}회 · 월요일부터</small>
         </div>
-        ${recoveryBadge}
+        <span class="chev">›</span>
       </button>
       <button class="sub-tile" type="button" data-goto="history">
         <span class="sub-ic cal">
