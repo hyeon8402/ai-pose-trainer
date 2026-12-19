@@ -1,7 +1,7 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219c";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219p";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219o";
 import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
@@ -36,6 +36,16 @@ const st = {
   rateCount: 0,
   rateT: performance.now(),
   exId: params.get("ex") || null,
+  // the set is started by hand (2026-12-19: strapping on and gripping the bar counted 2):
+  // idle → prep (countdown) → count → done. Reps only count in "count".
+  phase: "idle",
+  prepEnd: 0,
+  frozen: null, // the finished set's reps and numbers, kept on screen until saved or a new set
+};
+const PREP_KEY = "ai-pose-trainer.sensorPrep";
+const prepSeconds = () => {
+  const v = Number(localStorage.getItem(PREP_KEY) ?? 5);
+  return [0, 3, 5, 10].includes(v) ? v : 5;
 };
 
 function toast(msg, ms = 2500) {
@@ -130,12 +140,16 @@ async function openGatt() {
   st.lastSeq = null;
   st.cal = loadCal(calId());
   st.corr = new Corrector(st.cal);
-  newSet(false);
+  // (re)connected: a set that was being counted ends here (its numbers stay); a countdown stops
+  if (st.phase === "count") {
+    endSet();
+    toast("연결이 다시 됐어요. 끊기기 전까지 센 걸로 세트를 끝냈어요", 4000);
+  } else if (st.phase === "prep") cancelPrep();
   link.connected(st.device, st.battery);
   link.keepScreenOn(true); // while measuring, a hidden page would lose the sensor
   renderConn();
   renderCal();
-  toast("센서가 연결됐어요. 자세를 잡으면 저절로 준비돼요");
+  if (st.phase !== "done") toast("센서가 연결됐어요. 세트 시작을 누르면 준비 시간 뒤부터 세요");
 }
 
 // why it dropped + connect back when the page is shown again (web/js/sensor-link.js); the
@@ -171,6 +185,7 @@ async function sendCtrl(ch) {
 function renderConn() {
   const on = Boolean(st.device && st.device.gatt && st.device.gatt.connected);
   renderCal();
+  if ($("btn-set")) renderSet();
   $("conn-pill").textContent = on ? "연결됨" : "연결 안 됨";
   $("conn-pill").classList.toggle("on", on);
   $("btn-connect").hidden = on;
@@ -199,7 +214,7 @@ function onData(view) {
     const evT = st.thigh.push(s);
     const e = st.mode === "thigh" ? evT : ev;
     if (ev || evT) changed = true;
-    if (e === "rep") navigator.vibrate?.(30);
+    if (e === "rep" && st.phase === "count") navigator.vibrate?.(30);
     st.trace.push([s.t, st.proc.v, st.thigh.angle]);
   }
   const cutoff = p.samples[p.samples.length - 1].t - 8;
@@ -216,12 +231,32 @@ function onData(view) {
   scheduleDraw();
 }
 
+/** What the numbers show: the set being counted, the finished one, or nothing yet. */
+function view() {
+  if (st.phase === "count") return { proc: st.proc, thigh: st.thigh };
+  if (st.frozen) return st.frozen;
+  const none = { reps: [], attempts: [], summary: () => ({ reps: 0, halfReps: 0 }) };
+  return { proc: none, thigh: none };
+}
+
+function freeze() {
+  st.proc.finish();
+  st.thigh.finish();
+  const p = { reps: st.proc.reps, s: st.proc.summary() };
+  const t = { reps: st.thigh.reps, attempts: st.thigh.attempts, s: st.thigh.summary() };
+  st.frozen = {
+    proc: { reps: p.reps, summary: () => p.s },
+    thigh: { reps: t.reps, attempts: t.attempts, summary: () => t.s, finish() {} },
+  };
+}
+
 function renderReps() {
   const f = (x, d = 2) => (x == null || !Number.isFinite(x) ? "-" : x.toFixed(d));
+  const { proc, thigh } = view();
   $("btn-csv").disabled = !st.samples.length;
   if (st.mode === "thigh") {
-    const reps = st.thigh.reps;
-    const s = st.thigh.summary();
+    const reps = thigh.reps;
+    const s = thigh.summary();
     $("v-reps").textContent = reps.length;
     $("v-last-label").textContent = "마지막 깊이";
     $("v-loss-label").textContent = "일어서기 속도 저하";
@@ -229,14 +264,14 @@ function renderReps() {
     $("v-loss").innerHTML = s.reps > 1 ? `${s.speedLoss}<small>%</small>` : "-<small>%</small>";
     $("result").hidden = !reps.length && !s.halfReps;
     $("rep-head").innerHTML = "<th>#</th><th>깊이°</th><th>판정</th><th>내림 s</th><th>바닥 s</th><th>올림 s</th><th>올림 °/s</th>";
-    $("rep-rows").innerHTML = st.thigh.attempts
+    $("rep-rows").innerHTML = thigh.attempts
       .map((r) => `<tr${r.full ? "" : ' class="muted"'}><td>${r.full ? r.n : "-"}</td><td><b>${Math.round(r.depth)}</b></td><td>${r.full ? depthWord(r.depth) : "얕음 (안 셈)"}</td><td>${f(r.eccentric, 1)}</td><td>${f(r.pause, 1)}</td><td>${f(r.concentric, 1)}</td><td>${f(r.upSpeed, 0)}</td></tr>`)
       .join("");
     $("result-note").textContent = `깊이는 서 있을 때 대비 허벅지가 돌아간 각도예요 (약 ${THIGH_DEFAULTS.parallel}° = 평행). 서 있을 때 허벅지가 살짝 기운 만큼 ±5° 정도 오차가 있어요. 올림 °/s가 세트 끝으로 갈수록 떨어지면 지친 거예요.`;
     return;
   }
-  const reps = st.proc.reps;
-  const s = st.proc.summary();
+  const reps = proc.reps;
+  const s = proc.summary();
   $("v-reps").textContent = reps.length;
   $("v-last-label").textContent = "마지막 속도";
   $("v-loss-label").textContent = "속도 저하";
@@ -250,13 +285,100 @@ function renderReps() {
   $("result-note").textContent = "속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요. 시작 전에 '준비됨'이 안 떴다면 처음 몇 회 속도가 낮게 나올 수 있어요.";
 }
 
-function newSet(ask = true) {
-  if (ask && st.proc.reps.length && !confirm("지금 세트 기록을 지우고 새로 시작할까요? (저장 안 한 반복은 사라져요)")) return;
+function unsaved() {
+  return st.frozen && (st.mode === "thigh" ? st.frozen.thigh.reps.length : st.frozen.proc.reps.length);
+}
+
+/** 세트 시작 → 준비 시간 → 세기 → 세트 끝. */
+function onSetButton() {
+  if (st.phase === "count") return endSet();
+  if (st.phase === "prep") return cancelPrep();
+  if (unsaved() && !confirm("지난 세트를 저장하지 않았어요. 지우고 새 세트를 시작할까요?")) return;
+  st.frozen = null;
+  const n = prepSeconds();
+  st.phase = "prep";
+  st.prepEnd = performance.now() + n * 1000;
+  st.lastBeep = null;
+  renderSet();
+  tickPrep();
+}
+
+function tickPrep() {
+  if (st.phase !== "prep") return;
+  const left = Math.ceil((st.prepEnd - performance.now()) / 1000);
+  if (left <= 0) return beginCounting();
+  if (left !== st.lastBeep) {
+    st.lastBeep = left;
+    tone(660, 0.08);
+    navigator.vibrate?.(40);
+  }
+  $("countdown").textContent = left;
+  $("btn-set").textContent = `취소 (${left})`;
+  setTimeout(tickPrep, 100);
+}
+
+function beginCounting() {
   st.proc.startSet();
   st.thigh.startSet();
   st.samples = [];
   st.trace = [];
   st.startedAt = Date.now();
+  st.phase = "count";
+  tone(990, 0.25);
+  navigator.vibrate?.([80, 60, 80]);
+  sendCtrl("Z"); // the sensor beeps too: you may not be looking at the phone
+  renderSet();
+  renderReps();
+  scheduleDraw();
+}
+
+function cancelPrep() {
+  st.phase = "idle";
+  renderSet();
+}
+
+function endSet() {
+  freeze();
+  st.phase = "done";
+  tone(520, 0.15);
+  renderSet();
+  renderReps();
+}
+
+function renderSet() {
+  const b = $("btn-set");
+  b.disabled = !st.device?.gatt?.connected && st.phase !== "count";
+  b.classList.toggle("stop", st.phase === "count");
+  b.textContent = { idle: "세트 시작", done: "새 세트 시작", count: "세트 끝", prep: b.textContent }[st.phase];
+  $("countdown").hidden = st.phase !== "prep";
+  $("prep-select").disabled = st.phase === "prep" || st.phase === "count";
+  $("set-note").textContent = {
+    idle: "세트 시작을 누르고 준비 시간이 끝나면(삐 소리) 그때부터 세요. 센서를 차고 바를 잡는 동안은 세지 않아요.",
+    prep: "자리 잡는 중 — 바를 잡고 자세를 잡아요. 끝나면 삐 소리와 함께 세기 시작해요.",
+    count: "세는 중 — 다 했으면 세트 끝을 눌러요. 바를 내려놓는 동작은 세트 끝 뒤라 안 세요.",
+    done: "세트가 끝났어요. 무게를 넣고 저장하거나, 새 세트를 시작해요.",
+  }[st.phase];
+}
+
+let audio = null;
+function tone(freq, dur) {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.25, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination);
+    o.start();
+    o.stop(audio.currentTime + dur);
+  } catch (_e) {}
+}
+
+function newSet() {
+  // after saving: back to waiting for 세트 시작
+  st.frozen = null;
+  st.phase = "idle";
+  renderSet();
   renderReps();
   scheduleDraw();
 }
@@ -320,14 +442,16 @@ function draw() {
     $("live-line").textContent = t.ready ? `준비됨 ✓ · 허벅지 ${Math.round(t.angle)}°${lost}` : `기준 잡는 중 — 서서 자세를 잡아 주세요${lost}`;
   } else {
     const p = st.proc;
-    $("live-line").textContent = `${p.ready ? "준비됨 ✓" : "자세 잡고 잠깐(2초쯤) 멈추면 준비돼요"} · 지금 속도 ${p.v.toFixed(2)} m/s · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
+    const head = st.phase === "count" ? "세는 중" : st.phase === "done" ? "세트 끝" : p.ready ? "준비됨 ✓" : "잠깐(2초쯤) 가만히 두면 준비돼요";
+    $("live-line").textContent = `${head} · 지금 속도 ${p.v.toFixed(2)} m/s · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
   }
 }
 
 // ---- save --------------------------------------------------------------------------
 function saveSet() {
   if (st.mode === "thigh") return saveThighSet();
-  const s = st.proc.summary();
+  if (st.phase === "count") endSet();
+  const s = view().proc.summary();
   if (!s.reps) return toast("센 반복이 없어요");
   const kgText = $("kg").value.trim();
   const kg = kgText === "" ? null : Number(kgText);
@@ -346,8 +470,8 @@ function saveSet() {
 }
 
 function saveThighSet() {
-  st.thigh.finish(); // the last rep's standing-up time
-  const s = st.thigh.summary();
+  if (st.phase === "count") endSet();
+  const s = view().thigh.summary();
   if (!s.reps) return toast("센 반복이 없어요");
   const kgText = $("kg").value.trim();
   const kg = kgText === "" ? null : Number(kgText);
@@ -394,12 +518,15 @@ $("btn-off").addEventListener("click", async () => {
   link.want();
   await sendCtrl("O");
 });
-$("btn-reset").addEventListener("click", () => newSet(true));
+$("btn-set").addEventListener("click", onSetButton);
+$("prep-select").value = String(prepSeconds());
+$("prep-select").addEventListener("change", () => localStorage.setItem(PREP_KEY, $("prep-select").value));
 $("btn-csv").addEventListener("click", downloadCsv);
 $("btn-save").addEventListener("click", saveSet);
 initExercise();
 setMode(st.mode);
 renderConn();
+renderSet();
 // on opening the page: connect to the sensor allowed before, no chooser (sensor-link.js)
 (async () => {
   if (autoSupport() !== "on") return;

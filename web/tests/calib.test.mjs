@@ -229,3 +229,21 @@ test("real sensor on a table (2026-12-19): gyro reads 106/50/-28 °/s at rest, s
   assert.ok(proc.still && Math.abs(proc.v) < 0.01, "and stays still to the end");
   assert.ok(Math.abs(corr.gyroBias[0] - 106.4) < 1);
 });
+
+test("real touch-and-go bench (2026-12-19, wrist, no calibration): the live count keeps up — 9 reps with no rest between", async () => {
+  // before: the speed crept away from 0 during the non-stop set, the lift never read as a
+  // lift and the live count stayed at 2 (the reps only appeared after a rest at the end)
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_touchgo.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const corr = new Corrector(null), proc = new ImuProcessor();
+  let atSetStart = null;
+  for (const r of rows) {
+    const t = r[0] - rows[0][0];
+    proc.push(corr.apply({ t, a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+    if (t >= 18 && atSetStart === null) atSetStart = proc.reps.length; // the strapping-on wobble is gone by the rest at 17.5 s
+  }
+  assert.equal(atSetStart, 0);
+  assert.equal(proc.reps.length, 9, `live reps at the end: ${proc.reps.length}`);
+  for (const r of proc.reps) assert.ok(r.travelCm > 8 && r.travelCm < 60, `travel ${r.travelCm}`); // live numbers are rough until the rest redoes them
+});

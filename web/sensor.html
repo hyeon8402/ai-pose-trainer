@@ -45,7 +45,14 @@
     #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
     ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
     [hidden] { display: none !important; }
-  </style>
+  
+    .set-ctrl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+    .set-ctrl .btn { min-height: 60px; font-size: 1.15rem; font-weight: 800; white-space: normal; }
+    .set-ctrl .btn.stop { background: #1b202c; border: 1px solid rgba(248,113,113,.5); color: #f87171; }
+    .prep { display: grid; gap: 2px; align-content: center; font-size: .8rem; color: var(--muted, #9aa3b2); }
+    .prep select { min-height: 44px; }
+    .countdown { text-align: center; font-size: 4.5rem; font-weight: 900; line-height: 1; color: #ff8c42; padding: 6px 0; }
+</style>
 </head>
 <body>
   <header>
@@ -95,8 +102,14 @@
       </div>
       <canvas id="graph" width="900" height="300"></canvas>
       <div class="row"><span class="muted grow" id="live-line">센서를 연결하면 실시간 속도가 그려져요</span></div>
+      <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
+      <div class="set-ctrl">
+        <button class="btn primary" type="button" id="btn-set" disabled>세트 시작</button>
+        <label class="prep"><span>준비</span><select id="prep-select" aria-label="준비 시간">
+          <option value="0">바로</option><option value="3">3초</option><option value="5">5초</option><option value="10">10초</option></select></label>
+      </div>
+      <p class="note" id="set-note">세트 시작을 누르고 준비 시간이 끝나면(삐 소리) 그때부터 세요. 센서를 차고 바를 잡는 동안은 세지 않아요.</p>
       <div class="row">
-        <button class="btn grow" type="button" id="btn-reset">새 세트</button>
         <button class="btn grow" type="button" id="btn-csv" disabled>원본 데이터 저장 (CSV)</button>
       </div>
     </section>
@@ -114,7 +127,7 @@
       <ol class="steps">
         <li>센서 옆 전원 버튼을 눌러 켜요 (화면에 WAITING…)</li>
         <li><b>센서 연결</b> → 목록에서 <b>AI PT Sensor</b> 선택</li>
-        <li>센서를 차고 화면에 <b>준비됨 ✓</b>이 뜨면 시작해요. 따로 멈추는 단계는 없어요: 바를 잡고 자세 잡는 동안 저절로 맞춰져요 (손목은 찬 뒤 보통 2초, 허벅지는 서 있는 0.2초). 준비됨이 뜨기 전에 시작하면 처음 몇 회 속도가 틀릴 수 있어요</li>
+        <li>센서를 차고 <b>세트 시작</b>을 눌러요. 준비 시간(기본 5초) 동안 바를 잡고 자세를 잡으면, 삐 소리(폰과 센서 둘 다)와 함께 그때부터 세요. 다 하면 <b>세트 끝</b>. 바를 들어 옮기거나 내려놓는 동작은 세지 않아요</li>
         <li>운동하면 반복이 세어지고 속도가 나와요</li>
         <li>세트가 끝나면 kg 넣고 <b>운동 기록에 저장</b></li>
       </ol>
@@ -123,6 +136,6 @@
   </main>
   <div id="toast" hidden></div>
   <script type="module" src="js/native.js?v=20261219h"></script>
-  <script type="module" src="js/sensor.js?v=20261219o"></script>
+  <script type="module" src="js/sensor.js?v=20261219q"></script>
 </body>
 </html>

@@ -163,6 +163,7 @@ export class ImuProcessor {
     this.liftEnd = null;
     this.t = null;
     this.v = 0; // live vertical speed, m/s (+ = the lifting direction)
+    this.vBase = 0; // its slow average during a movement (see push: long movements)
     this.calmFor = 0;
     this.still = true;
     this.ready = false; // has rested long enough since the last long movement (see push)
@@ -182,6 +183,15 @@ export class ImuProcessor {
   /** Start counting a new set (keeps the orientation estimate). */
   startSet() {
     this.reset();
+  }
+
+  /** The set was ended by hand: close the movement going on as if it stopped here. */
+  finish() {
+    if (this.seg) this.settle();
+    this.seg = null;
+    this.v = 0;
+    this.vBase = 0;
+    this.live = new RepDetector(this.o);
   }
 
   /** Reps so far: corrected ones, then the live ones of the movement still going on. */
@@ -281,6 +291,7 @@ export class ImuProcessor {
       this.bias += (raw - this.bias) * 0.05;
       if (!wasStill && this.seg) event = this.settle();
       this.v = 0;
+      this.vBase = 0;
       this.seg = null;
       this.live = new RepDetector(o);
     } else {
@@ -297,7 +308,16 @@ export class ImuProcessor {
         this.live = new RepDetector(o);
         this.calmFor = 0;
         this.lost = (this.lost ?? 0) + 1;
-      } else if (this.live.push(s.t, this.v)) event = "rep";
+      } else {
+        // A long movement with no rest (touch-and-go) drifts: its speed creeps away from 0
+        // and the live count stops (the lift never reads as a lift). From 2 s into a
+        // movement, count on the speed minus its slow average (~1.5 s), which takes the
+        // creep out; the numbers are redone properly when the movement ends (settle).
+        const moveDur = s.t - this.seg.t[0];
+        this.vBase += (this.v - this.vBase) * Math.min(1, dt / 1.5);
+        const w = Math.max(0, Math.min(1, (moveDur - 2) / 2));
+        if (this.live.push(s.t, this.v - w * this.vBase)) event = "rep";
+      }
     }
     // lifting now: the next push the other way starts the next lowering
     const wasLifting = this.lifting;
