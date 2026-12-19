@@ -3633,7 +3633,10 @@ async function updateSensorBadge() {
   try {
     ids = await bt.connectedIds();
   } catch (_e) {}
-  const dev = ids.length ? (await bt.getDevices()).find((d) => ids.includes(d.id)) : null;
+  // the phone's list holds every Bluetooth device connected right now (a watch, earbuds…):
+  // only our sensor counts — the one set up in this app, or one named "AI PT"
+  const ours = (d) => d.id === known.id || /AI PT/i.test(d.name || "");
+  const dev = ids.length ? (await bt.getDevices()).find((d) => ids.includes(d.id) && ours(d)) : null;
   if (!dev) {
     if (sensorBadge.wasConnected) set("lost", "끊김 · 재연결", "끊김");
     else set("off", "센서 연결", "연결 안 됨");
