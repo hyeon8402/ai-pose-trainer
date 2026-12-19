@@ -2317,3 +2317,25 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .sensor-badge.on { color: #78e4b5; }
 .sensor-badge.lost { color: #fbbf24; }
 .sensor-badge .dot { font-size: .7rem; }
+
+/* wheel: band on the measured chosen row (initWheels align), number pad over it */
+.wheel-wrap::before { top: var(--band-y, 50%); }
+.wheel-unit { transition: transform .12s; }
+.wheel > div { display: flex; align-items: center; justify-content: center; }
+.wheel-hint { margin: 2px 0 0; text-align: center; font-size: .8rem; color: var(--muted); }
+.wheel-wrap.typing .wheel, .wheel-wrap.typing .wheel-unit { visibility: hidden; }
+.wheel-pad {
+  position: absolute; left: 50%; top: var(--band-y, 50%); transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 6px; z-index: 2;
+}
+.wheel-pad input {
+  width: 64px; height: 52px; padding: 0; text-align: center; border-radius: 12px;
+  font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums;
+  background: #0f1115; color: #ff7b63; border: 2px solid rgba(255, 90, 60, .6);
+}
+.wheel-pad span { font-weight: 700; color: var(--muted); margin-right: 6px; }
+.wheel-pad .btn { min-height: 48px; padding: 0 14px; }
+.wheel-wrap::before { left: var(--band-x, 50%); width: var(--band-w, 240px); }
+.wheel-pad { left: var(--band-x, 50%); gap: 4px; }
+.wheel-pad .btn { white-space: nowrap; padding: 0 12px; }
+.wheel-pad input { width: 58px; }
