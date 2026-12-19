@@ -181,12 +181,17 @@ function drawCalRun() {
 }
 
 // ---- firmware update -----------------------------------------------------------------------
+// The sensor program lives on GitHub Pages only (the Android app's own copy of the screens
+// leaves it out), so the app asks the site for it, not its local files. (2026-12-19: in the
+// app the local fetch failed and "no answer" read as "latest" — no update button.)
+const FW_BASE = globalThis.Capacitor?.isNativePlatform?.() ? "https://hyeon8402.github.io/ai-pose-trainer/sensor/fw/" : "sensor/fw/";
 async function loadLatest() {
   try {
-    st.latest = await fetch(`sensor/fw/version.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null));
+    st.latest = await fetch(`${FW_BASE}version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
   } catch (_e) {
     st.latest = null;
   }
+  st.latestChecked = true;
   render();
 }
 
@@ -200,7 +205,7 @@ async function update() {
   const say = (t) => ($("ota-say").textContent = t);
   try {
     say("새 프로그램을 받는 중...");
-    const fw = new Uint8Array(await fetch(`sensor/fw/firmware.bin?t=${Date.now()}`).then((r) => {
+    const fw = new Uint8Array(await fetch(`${FW_BASE}firmware.bin?t=${Date.now()}`, { cache: "no-store" }).then((r) => {
       if (!r.ok) throw new Error("새 프로그램 파일을 받지 못했어요");
       return r.arrayBuffer();
     }));
@@ -289,7 +294,10 @@ function render() {
     $("fw-note").innerHTML = `이 센서 프로그램(버전 ${have})은 무선 업데이트가 안 돼요. <b>PC에서 한 번만</b> USB로 설치하면 그다음부터는 여기서 무선으로 업데이트돼요.`;
     $("btn-ota").hidden = true;
   } else {
-    $("fw-note").textContent = newer ? `새 버전 ${latest}이 있어요 (지금 ${have}). 1분쯤 걸리고, 도중에 끊겨도 예전 프로그램은 그대로 남아요.` : `최신 버전이에요 (버전 ${have}).`;
+    $("fw-note").textContent = newer
+      ? `새 버전 ${latest}이 있어요 (지금 ${have}). 1분쯤 걸리고, 도중에 끊겨도 예전 프로그램은 그대로 남아요.`
+      : latest ? `최신 버전이에요 (버전 ${have}).`
+      : st.latestChecked ? `최신 버전을 확인하지 못했어요 (인터넷 연결 확인). 지금 버전 ${have}.` : `최신 버전 확인 중... (지금 ${have})`;
     $("btn-ota").hidden = !newer || Boolean(st.updating);
   }
 }
