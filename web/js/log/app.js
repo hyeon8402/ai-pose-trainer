@@ -2173,13 +2173,17 @@ function askGear(f) {
     const notes = Object.fromEntries(Object.entries(f.machines ?? {}).map(([g, m]) => [g, { name: m.name ?? "", photo: m.photo ? mediaUrl(`m:${f.id}:${g}`) : null }]));
     const photos = {}; // gear -> Blob (new) | null (removed)
     const label = Object.fromEntries(GEAR_GROUPS.flatMap(([, items]) => items));
-    d.innerHTML = `<form method="dialog" class="ask-inner">
-      <h2><span class="ask-ic" style="color:${esc(folderColor(f))}">${FOLDER_SVG}</span>${esc(f.name)}에 있는 기구</h2>
-      <p class="ask-desc">고른 기구로 할 수 있는 운동을 폴더에 담아요. 담은 뒤에도 목록에서 더하거나 뺄 수 있어요.</p>
-      <div class="gear-groups">${GEAR_GROUPS.map(([g, items]) => `<div class="gear-group"><b>${g}</b><div>${items.map(([id, t]) => `<button type="button" class="gear-chip${sel.has(id) ? " on" : ""}" data-g="${id}" aria-pressed="${sel.has(id)}">${esc(t)}</button>`).join("")}</div></div>`).join("")}
-        <div class="gear-group machine-notes"><b>기계 사진·이름 <small>(선택 · 헬스장마다 기계가 달라서)</small></b><div class="mn-rows"></div></div></div>
+    const groupHtml = ([g, items]) => `<section class="gear-group" data-group="${esc(g)}"><b>${g} <span class="gear-count"></span></b><div>${items.map(([id, t]) => `<button type="button" class="gear-chip${sel.has(id) ? " on" : ""}" data-g="${id}" aria-pressed="${sel.has(id)}">${esc(t)}</button>`).join("")}</div></section>`;
+    d.innerHTML = `<form method="dialog" class="gear-page">
+      <header class="gear-top"><button type="button" class="gear-back ask-cancel" aria-label="뒤로">‹</button><h2>기구 선택</h2></header>
+      <div class="gear-groups">
+        <div class="gear-head"><span class="gear-tile" style="--fc:${esc(folderColor(f))}">${FOLDER_SVG}</span>
+          <div><h3>${esc(f.name)}에 있는 기구</h3><p>고른 기구로 할 수 있는 운동을 폴더에 담아요. 담은 뒤에도 더하거나 뺄 수 있어요.</p></div></div>
+        ${GEAR_GROUPS.map(groupHtml).join("")}
+        <section class="machine-notes"><b>기계 사진·이름 <small>(선택)</small></b><p>헬스장마다 기계가 달라요. 사진과 이름을 남기면 운동할 때 보여요.</p><div class="mn-rows"></div></section>
+      </div>
       <input type="file" accept="image/*" class="mn-file" hidden>
-      <div class="ask-actions"><button type="button" class="btn ask-cancel">${f.gear ? "취소" : "건너뛰기"}</button><button type="submit" class="btn primary ask-ok"></button></div>
+      <div class="ask-actions gear-foot"><button type="button" class="btn ask-cancel">${f.gear ? "취소" : "건너뛰기"}</button><button type="submit" class="btn primary ask-ok"></button></div>
     </form>`;
     document.body.append(d);
     const ok = d.querySelector(".ask-ok");
@@ -2193,7 +2197,14 @@ function askGear(f) {
           ${n.photo ? `<button type="button" class="mn-del" aria-label="사진 지우기">✕</button>` : ""}</div>`;
       }).join("");
     };
-    const sync = () => { const n = exercisesForGear([...sel]).length; ok.textContent = `${n}종목 담기`; ok.disabled = !n && !f.gear; };
+    const sync = () => {
+      const n = exercisesForGear([...sel]).length;
+      ok.textContent = `${n}종목 담기`;
+      ok.disabled = !n && !f.gear;
+      GEAR_GROUPS.forEach(([g, items], i) => {
+        d.querySelectorAll(".gear-count")[i].textContent = `${items.filter(([id]) => sel.has(id)).length}/${items.length}`;
+      });
+    };
     d.querySelector(".gear-groups").addEventListener("input", (e) => {
       const row = e.target.closest(".mn-row");
       if (row) (notes[row.dataset.g] ??= {}).name = e.target.value;
@@ -2231,8 +2242,7 @@ function askGear(f) {
       rows();
     });
     let result = null;
-    d.querySelector(".ask-cancel").addEventListener("click", () => d.close());
-    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.querySelectorAll(".ask-cancel").forEach((b) => b.addEventListener("click", () => d.close()));
     d.querySelector("form").addEventListener("submit", () => {
       const machines = {};
       for (const g of [...sel].filter(MACHINE_GEAR)) {
