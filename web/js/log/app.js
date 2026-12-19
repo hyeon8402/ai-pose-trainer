@@ -2485,11 +2485,11 @@ function bodyCard(day) {
   <section class="card body-card">
     <div class="row between"><h2>몸 기록 <span class="muted small-text">${label}</span></h2>${entry ? `<button class="btn small" type="button" data-body-del="${day}">지우기</button>` : ""}</div>
     <div class="body-inputs">
-      <label><span>체중</span><div class="unit-field"><input id="body-kg" class="field" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="${prevKg ? fmt(prevKg.kg, 1) : "예: 75.0"}" value="${entry?.kg ?? ""}"><i>kg</i></div>${bodyChange(entry?.kg, prevKg, "kg")}</label>
-      <label><span>골격근량</span><div class="unit-field"><input id="body-smm" class="field" type="number" inputmode="decimal" step="0.1" min="5" max="150" placeholder="${prevSmm ? fmt(prevSmm.smm, 1) : "예: 33.0"}" value="${entry?.smm ?? ""}"><i>kg</i></div>${bodyChange(entry?.smm, prevSmm, "smm")}</label>
+      <label><span>체중</span><div class="unit-field"><input id="body-kg" class="field" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="${prevKg ? fmt(prevKg.kg, 1) : "75.0"}" value="${entry?.kg ?? ""}"><i>kg</i></div>${bodyChange(entry?.kg, prevKg, "kg")}</label>
+      <label><span>골격근량</span><div class="unit-field"><input id="body-smm" class="field" type="number" inputmode="decimal" step="0.1" min="5" max="150" placeholder="${prevSmm ? fmt(prevSmm.smm, 1) : "33.0"}" value="${entry?.smm ?? ""}"><i>kg</i></div>${bodyChange(entry?.smm, prevSmm, "smm")}</label>
+      <button class="btn primary body-save" type="button" data-body-save="${day}">${entry ? "수정" : "기록"}</button>
     </div>
     ${ratio ? `<p class="muted small-text">골격근 비율 ${fmt(ratio, 1)}% (골격근량 ÷ 체중)</p>` : ""}
-    <button class="btn primary body-save" type="button" data-body-save="${day}">${entry ? "수정" : "기록"}</button>
   </section>`;
 }
 

@@ -444,3 +444,19 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 /* the clock capsule only as tall as its text (it was stretched to the rep counter's height
    and ran into the tools) */
 .hud-top { align-items: flex-start; }
+
+/* body record (v2): one 3-column grid — labels row, boxes row (button lines up with
+   the boxes, same height), change row under each box */
+.body-card { grid-template-columns: minmax(0, 1fr) !important; }
+.body-card .body-inputs { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: 8px; row-gap: 6px; margin: 4px 0 0; align-items: center; }
+.body-inputs label { display: contents; }
+.body-inputs label > span { grid-row: 1; font-size: 0.85rem; color: var(--text-secondary); }
+.body-inputs label > .unit-field { grid-row: 2; }
+.body-inputs label > small { grid-row: 3; font-size: 0.78rem; }
+.body-inputs label:nth-of-type(1) > * { grid-column: 1; }
+.body-inputs label:nth-of-type(2) > * { grid-column: 2; }
+.body-inputs .unit-field input { height: 52px; padding: 0 34px 0 14px !important; }
+.body-inputs .body-save { grid-column: 3 !important; grid-row: 2; align-self: stretch; height: 52px; min-height: 52px !important; min-width: 64px; margin: 0; }
+.body-inputs .unit-field input { padding: 0 28px 0 12px !important; font-size: 1.05rem !important; }
+.body-inputs .unit-field i { right: 9px !important; font-size: 0.85rem; }
+.body-inputs .body-save { min-width: 0 !important; padding: 0 14px !important; }
