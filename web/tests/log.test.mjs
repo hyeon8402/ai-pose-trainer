@@ -305,3 +305,34 @@ test("body records: one per day, sane numbers, change from the previous record, 
   const merged = _restore(_backupText(other), d);
   assert.deepEqual(merged.body.map((b) => [b.day, b.kg]), [["2026-12-01", 80], ["2026-12-18", 78.4]]);
 });
+
+test("fatigue review (GPT·Gemini 2026-12-19): input guards, dedupe, recent use, sources", () => {
+  // effort: halves interpolate, junk = not entered, failure wins
+  assert.ok(Math.abs(effort({ rir: 1.5 }) - 0.9) < 1e-9);
+  assert.equal(effort({ rir: " " }), 0.85);
+  assert.equal(effort({ rir: "bad" }), 0.85);
+  assert.equal(effort({ rir: -2 }), 0.85);
+  assert.equal(effort({ rir: "3" }), 0.75);
+  assert.equal(effort({ type: "failure", rir: 3 }), 1);
+  const now = 3000 * H;
+  // bench RIR 2 x4 just now: chest 42.5 %, triceps low but "recent", not recovered
+  const w = workout("r", now - H, [{ exId: "bench", sets: Array.from({ length: 4 }, () => set(60, 8, { rir: 2 })) }], now);
+  w.exercises[0].sets.forEach((x) => (x.doneAt = now - 0.1 * H));
+  const f = muscleFatigue([w], now);
+  assert.ok(Math.abs(f.chest.percent - 42.5 * 0.5 ** (0.1 / 30)) < 0.1, `${f.chest.percent}`);
+  assert.ok(f.triceps.percent < FATIGUE.recoveredBelow && now - f.triceps.lastAt < FATIGUE.recentHours * H);
+  assert.equal(Object.keys(f.chest.sources)[0], "bench");
+  assert.equal(f.chest.noRir, 0);
+  // bad timestamps never produce NaN
+  const bad = workout("x", NaN, [{ exId: "squat", sets: [set(100, 5, { doneAt: "oops" })] }], now - 2 * H);
+  const g = muscleFatigue([bad], now);
+  for (const m of Object.values(g)) assert.ok(Number.isFinite(m.percent));
+  assert.ok(g.quads.percent > 0);
+  // a muscle in both lists of a custom exercise counts once, as primary
+  const list = [{ id: "c1", name: "커스텀", part: "가슴", primary: ["chest"], secondary: ["chest"], kind: "weight" }];
+  const c = workout("c", now - H, [{ exId: "c1", sets: [set(50, 10, { rir: 0, doneAt: now })] }], now);
+  assert.ok(Math.abs(muscleFatigue([c], now, list).chest.percent - 100 / FATIGUE.capacity.large) < 0.01);
+  // unentered RIR is counted
+  const n = workout("n", now - H, [{ exId: "bench", sets: [set(60, 8, { doneAt: now })] }], now);
+  assert.equal(muscleFatigue([n], now).chest.noRir, 1);
+});

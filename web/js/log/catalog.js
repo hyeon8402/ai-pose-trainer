@@ -77,7 +77,7 @@ export const EXERCISES = [
   // 하체
   ex("squat", "스쿼트", "하체", ["quads", "glutes"], ["adductors", "lowerBack", "hamstrings"], "weight", { camera: "Squat" }),
   ex("front-squat", "프론트 스쿼트", "하체", ["quads"], ["glutes", "abs", "upperBack"], "weight", { camera: "Squat" }),
-  ex("leg-press", "레그 프레스", "하체", ["quads", "glutes"], ["adductors"]),
+  ex("leg-press", "레그 프레스", "하체", ["quads"], ["glutes", "adductors"]),
   ex("hack-squat", "핵 스쿼트", "하체", ["quads"], ["glutes"]),
   ex("lunge", "런지", "하체", ["quads", "glutes"], ["adductors", "hamstrings"]),
   ex("split-squat", "불가리안 스플릿 스쿼트", "하체", ["quads", "glutes"], ["adductors"]),

@@ -472,11 +472,14 @@ function renderHome() {
   const last = [...state.data.workouts].filter((w) => w.end).sort((a, b) => b.start - a.start)[0];
   const routines = [...(state.data.routines || [])].sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
 
+  const recentUsed = Object.entries(fatigue)
+    .filter(([, f]) => f.percent < FATIGUE.recoveredBelow && f.percent >= 5 && f.lastAt && Date.now() - f.lastAt < FATIGUE.recentHours * 3600e3)
+    .sort((a, b) => b[1].percent - a[1].percent);
   const recoveryBadge = !state.data.workouts.length
     ? `<span class="status-pill ready">준비 완료</span>`
     : tired.length
       ? `<span class="status-pill warn">피로 ${tired.length}부위</span>`
-      : `<span class="status-pill good">100% 회복</span>`;
+      : recentUsed.length ? `<span class="status-pill good">부하 낮음</span>` : `<span class="status-pill good">100% 회복</span>`;
 
   const monday = new Date(); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const weekCount = state.data.workouts.filter((w) => w.end && w.start >= monday.getTime()).length;
@@ -565,7 +568,9 @@ function renderHome() {
     ${tired.length
       ? `<div class="chips-line">${tired.map(([m, f]) => `<span class="chip fatigue-chip" style="background:${fatigueColor(f.percent)};color:#14100a">${MUSCLES[m].name} ${Math.round(f.percent)}%</span>`).join("")}</div>
          <span class="muted small-text">아직 회복 중인 부위입니다. 무리한 중량은 피하세요.</span>`
-      : `<span class="muted small-text">모든 근육이 충분히 회복되었습니다. 오늘 고중량 훈련에 적합해요!</span>`}
+      : recentUsed.length
+        ? `<span class="muted small-text">피로가 높은 부위는 없어요. ${recentUsed.slice(0, 3).map(([m]) => MUSCLES[m].name).join("·")}는 18시간 안에 가볍게 썼어요.</span>`
+        : `<span class="muted small-text">모든 근육이 충분히 회복되었습니다. 오늘 고중량 훈련에 적합해요!</span>`}
   </section>` : ""}
 
   ${last ? `
@@ -2704,18 +2709,18 @@ function fatigueCard() {
   <section class="card">
     <h2>근육 피로도</h2>
     <div id="fatigue-map">${bodyMapSvg(fatigue, state.data.settings.bodyStyle)}</div>
-    <div class="fatigue-legend">${[["회복", 10], ["보통", 40], ["피로", 70], ["매우 피로", 95]]
+    <div class="fatigue-legend">${[["낮음", 10], ["보통", 40], ["높음", 70], ["매우 높음", 95]]
       .map(([t, p]) => `<span><i style="background:${fatigueColor(p)}"></i>${t}</span>`)
       .join("")}</div>
     <p class="time-label"><b id="fatigue-when">${label}</b> <span class="muted small-text" id="fatigue-rel">${relText(st.fatigueAt)}</span></p>
     <input type="range" class="time-slider" id="fatigue-time" min="-168" max="72" step="1" value="${st.fatigueAt}" aria-label="피로도를 볼 시간">
     <div class="row between small-text muted"><span>7일 전</span><button class="btn small" type="button" data-st="fatigueAt" data-v="0">지금</button><span>3일 뒤</span></div>
     <div id="fatigue-detail">${picked
-      ? `<div class="row between"><b>${MUSCLES[state.pickedMuscle].name}</b><span>${Math.round(picked.percent)}% · ${recoverText(picked)}</span></div>`
-      : `<span class="muted small-text">그림에서 부위를 누르면 자세히 볼 수 있어요</span>`}</div>
+      ? muscleDetail(state.pickedMuscle, picked, at)
+      : `<span class="muted small-text">${state.data.workouts.length ? "그림에서 부위를 누르면 자세히 볼 수 있어요" : "운동 기록을 쌓으면 부위별 부하가 색으로 표시돼요"}</span>`}</div>
     <details class="tips"><summary>부위별 상태</summary>
       <div class="bars" id="fatigue-bars">${fatigueBars(list)}</div>
-      <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 22시간마다 피로가 절반으로 줄어든다고 보고, 주 근육은 1세트, 보조 근육은 0.5세트로 세요. RIR이 낮을수록(힘들게 할수록) 더 쌓여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>
+      <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 22시간마다 피로가 절반으로 줄어든다고 보고, 주 근육은 1세트, 보조 근육은 0.5세트로 세요. 힘든 세트 8개를 방금 했으면 100%예요. RIR이 낮을수록(힘들게 할수록) 더 쌓이고, RIR을 안 적으면 RIR 2로 봐요. 18시간 안에 쓴 부위는 낮게 나와도 '회복됨' 대신 '가볍게 씀'으로 보여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>
     </details>
   </section>`;
 }
@@ -2744,7 +2749,7 @@ function onFatigueTime(hours) {
   $("fatigue-rel").textContent = relText(hours);
   $("fatigue-bars").innerHTML = fatigueBars(Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent));
   const picked = state.pickedMuscle && fatigue[state.pickedMuscle];
-  if (picked) $("fatigue-detail").innerHTML = `<div class="row between"><b>${MUSCLES[state.pickedMuscle].name}</b><span>${Math.round(picked.percent)}% · ${recoverText(picked)}</span></div>`;
+  if (picked) $("fatigue-detail").innerHTML = muscleDetail(state.pickedMuscle, picked, at);
 }
 
 /** Bars per body group: this period next to the previous one. */
@@ -2859,10 +2864,23 @@ function radarCard() {
   </section>`;
 }
 
-function recoverText(f) {
-  if (f.percent < FATIGUE.recoveredBelow) return "회복됨";
+function recoverText(f, at = Date.now()) {
+  if (f.percent < FATIGUE.recoveredBelow) {
+    if (f.lastAt && at - f.lastAt < FATIGUE.recentHours * 3600e3) return "가볍게 씀 (최근)";
+    return f.percent < 5 ? "거의 안 씀" : "회복됨";
+  }
   const h = Math.ceil(f.hoursToRecover);
   return h >= 24 ? `약 ${Math.floor(h / 24)}일 ${h % 24}시간 뒤 회복` : `약 ${h}시간 뒤 회복`;
+}
+
+/** Tapped muscle: %, state, which exercises made it, and how many sets had no RIR. */
+function muscleDetail(m, f, at) {
+  const total = Object.values(f.sources || {}).reduce((a, b) => a + b, 0);
+  const src = Object.entries(f.sources || {}).sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([id, v]) => `<span class="chip">${esc(exName(id))} ${total ? Math.round((v / total) * 100) : 0}%</span>`).join("");
+  return `<div class="row between"><b>${MUSCLES[m].name}</b><span>${Math.round(f.percent)}% · ${recoverText(f, at)}</span></div>
+    ${src ? `<div class="chips-line">${src}</div>` : ""}
+    ${f.noRir ? `<span class="muted small-text">RIR을 안 적은 세트 ${f.noRir}개는 RIR 2로 계산했어요</span>` : ""}`;
 }
 
 // ---- wheel picker (drag up/down to choose minutes and seconds) -----------------

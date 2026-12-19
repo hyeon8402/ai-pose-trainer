@@ -92,15 +92,27 @@ export function personalRecords(workouts, workout) {
 /** How hard a set was, 0..1: sets to failure count fully, easy sets less. */
 export function effort(set) {
   if (set.type === "failure") return 1;
-  if (set.rir === null || set.rir === undefined || set.rir === "") return 0.85;
+  // RIR can arrive as a number, a string (old backups) or junk: anything that is not a
+  // real non-negative number counts as "not entered" (0.85), and halves interpolate.
+  const raw = set.rir;
+  if ((typeof raw !== "number" && typeof raw !== "string") || String(raw).trim() === "") return 0.85;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 0.85;
   const table = [1, 0.95, 0.85, 0.75, 0.65, 0.6];
-  return table[Math.max(0, Math.min(5, Number(set.rir)))];
+  const x = Math.min(5, n);
+  const i = Math.floor(x);
+  return table[i] + (table[Math.min(5, i + 1)] - table[i]) * (x - i);
 }
+
+/** True when a set's RIR was left empty (or is unreadable). */
+export const rirMissing = (set) => set.type !== "failure" && !(String(set.rir ?? "").trim() !== "" && Number.isFinite(Number(set.rir)) && Number(set.rir) >= 0);
 
 export const FATIGUE = {
   halfLifeHours: { large: 30, small: 22 }, // big muscles take longer to recover
-  capacity: { large: 8, small: 6 }, // this many hard sets at once = 100 %
+  capacity: { large: 8, small: 8 }, // this many hard sets at once = 100 % (small was 6: four
+  // lateral raises read redder than four bench sets; small muscles already recover faster)
   recoveredBelow: 30, // percent: under this a muscle counts as recovered
+  recentHours: 18, // used this recently: say "lightly used", not "recovered", even under 30 %
   lookbackHours: 7 * 24,
 };
 
@@ -112,22 +124,34 @@ export const FATIGUE = {
  */
 export function muscleFatigue(workouts, now, custom = []) {
   const load = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
+  const info = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, { lastAt: 0, sources: {}, noRir: 0 }]));
+  const valid = (t) => typeof t === "number" && Number.isFinite(t) && t >= 0;
   for (const w of workouts) {
-    for (const entry of w.exercises) {
+    for (const entry of w.exercises || []) {
       const exercise = findExercise(entry.exId, custom);
       if (!exercise) continue;
-      for (const s of entry.sets) {
+      // a muscle listed as both primary and secondary (custom exercises) counts once, as primary
+      const shares = new Map();
+      for (const m of exercise.secondary || []) shares.set(m, 0.5);
+      for (const m of exercise.primary || []) shares.set(m, 1);
+      for (const s of entry.sets || []) {
         if (!isWorkSet(s)) continue;
-        const at = s.doneAt || w.end || w.start;
+        const at = [s.doneAt, w.end, w.start].find(valid);
+        if (at === undefined) continue;
         const age = (now - at) / HOUR;
         if (age < 0 || age > FATIGUE.lookbackHours) continue;
-        const hit = (muscle, share) => {
-          if (!(muscle in load)) return;
+        const e = effort(s);
+        const missing = rirMissing(s);
+        for (const [muscle, share] of shares) {
+          if (!(muscle in load)) continue;
           const size = MUSCLES[muscle].large ? "large" : "small";
-          load[muscle] += effort(s) * share * 0.5 ** (age / FATIGUE.halfLifeHours[size]);
-        };
-        exercise.primary.forEach((m) => hit(m, 1));
-        exercise.secondary.forEach((m) => hit(m, 0.5));
+          const add = e * share * 0.5 ** (age / FATIGUE.halfLifeHours[size]);
+          load[muscle] += add;
+          const i = info[muscle];
+          i.lastAt = Math.max(i.lastAt, at);
+          i.sources[entry.exId] = (i.sources[entry.exId] || 0) + add;
+          if (missing) i.noRir++;
+        }
       }
     }
   }
@@ -139,7 +163,8 @@ export function muscleFatigue(workouts, now, custom = []) {
       percent > FATIGUE.recoveredBelow
         ? FATIGUE.halfLifeHours[size] * Math.log2(percent / FATIGUE.recoveredBelow)
         : 0;
-    result[m] = { percent, hoursToRecover };
+    const { lastAt, sources, noRir } = info[m];
+    result[m] = { percent, hoursToRecover, lastAt, sources, noRir };
   }
   return result;
 }
