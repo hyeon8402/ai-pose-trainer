@@ -3196,7 +3196,7 @@ async function updateSensorBadge() {
   sensorBadge.wasConnected = true;
   let battery = null;
   try {
-    const { SVC_UUID, STATUS_UUID, parseStatus } = await import("../imu.js?v=20261219p");
+    const { SVC_UUID, STATUS_UUID, parseStatus } = await import("../imu.js?v=20261219t");
     const svc = await dev.gatt.getPrimaryService(SVC_UUID);
     const v = await (await svc.getCharacteristic(STATUS_UUID)).readValue();
     if (v?.byteLength) battery = parseStatus(v).battery;

@@ -42,16 +42,23 @@
     td { text-align: center; padding: 6px 4px; border-top: 1px solid var(--line); }
     .note { margin: 0; font-size: .8rem; color: var(--muted); }
     .warn { color: var(--warn); }
-    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
+    #toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
     ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
     [hidden] { display: none !important; }
   
     .set-ctrl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
     .set-ctrl .btn { min-height: 60px; font-size: 1.15rem; font-weight: 800; white-space: normal; }
-    .set-ctrl .btn.stop { background: #1b202c; border: 1px solid rgba(248,113,113,.5); color: #f87171; }
+    /* GPT review 10 §16: 세트 끝 = full width, dark red, white, ■; the countdown sits where the count is */
+    .set-ctrl.counting { grid-template-columns: 1fr; }
+    .set-ctrl.counting .prep { display: none; }
+    .set-ctrl .btn.stop { background: #8f1d1d; border: 1px solid #f87171; color: #fff; }
+    .set-ctrl .btn.stop::before { content: "■ "; }
     .prep { display: grid; gap: 2px; align-content: center; font-size: .8rem; color: var(--muted, #9aa3b2); }
-    .prep select { min-height: 44px; }
-    .countdown { text-align: center; font-size: 4.5rem; font-weight: 900; line-height: 1; color: #ff8c42; padding: 6px 0; }
+    .prep select { min-height: 48px; }
+    .reps.prep-now b { color: #ff8c42; }
+    .drop-row { flex-wrap: wrap; align-items: center; gap: 8px; }
+    .drop-row .btn { min-height: 44px; }
+    .small-note { font-size: .8rem; flex: 1 1 100%; }
 </style>
 </head>
 <body>
@@ -96,13 +103,12 @@
 
     <section class="card">
       <div class="big">
-        <div class="reps"><b id="v-reps">0</b><span>반복</span></div>
+        <div class="reps"><b id="v-reps">0</b><span id="v-reps-label">반복</span></div>
         <div><b id="v-last">-<small>m/s</small></b><span id="v-last-label">마지막 속도</span></div>
         <div><b id="v-loss">-<small>%</small></b><span id="v-loss-label">속도 저하</span></div>
       </div>
       <canvas id="graph" width="900" height="300"></canvas>
       <div class="row"><span class="muted grow" id="live-line">센서를 연결하면 실시간 속도가 그려져요</span></div>
-      <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
       <div class="set-ctrl">
         <button class="btn primary" type="button" id="btn-set" disabled>세트 시작</button>
         <label class="prep"><span>준비</span><select id="prep-select" aria-label="준비 시간">
@@ -116,6 +122,11 @@
 
     <section class="card" id="result" hidden>
       <b>반복별 기록</b>
+      <div class="row drop-row">
+        <button class="btn small" type="button" id="btn-drop" hidden>마지막 반복 빼기</button>
+        <button class="btn small" type="button" id="btn-undrop" hidden>되돌리기</button>
+        <span class="muted small-note">랙에 거는 동작 같은 게 마지막에 세졌으면 빼요</span>
+      </div>
       <table><thead><tr id="rep-head"><th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th></tr></thead><tbody id="rep-rows"></tbody></table>
       <div class="row"><input type="number" id="kg" inputmode="decimal" placeholder="kg" style="width:90px">
         <button class="btn primary grow" type="button" id="btn-save">운동 기록에 저장</button></div>
@@ -136,6 +147,6 @@
   </main>
   <div id="toast" hidden></div>
   <script type="module" src="js/native.js?v=20261219h"></script>
-  <script type="module" src="js/sensor.js?v=20261219q"></script>
+  <script type="module" src="js/sensor.js?v=20261219t"></script>
 </body>
 </html>

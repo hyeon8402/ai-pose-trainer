@@ -247,3 +247,49 @@ test("real touch-and-go bench (2026-12-19, wrist, no calibration): the live coun
   assert.equal(proc.reps.length, 9, `live reps at the end: ${proc.reps.length}`);
   for (const r of proc.reps) assert.ok(r.travelCm > 8 && r.travelCm < 60, `travel ${r.travelCm}`); // live numbers are rough until the rest redoes them
 });
+
+// GPT review 10 §13: ending the set by hand at any moment must not rewrite the reps before it
+async function replayCut(file, start, cut, cal = null) {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL(`./data/${file}`, import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const corr = new Corrector(cal), p = new ImuProcessor();
+  let started = false;
+  for (const r of rows) {
+    const t = Math.round((r[0] - rows[0][0]) * 1e4) / 1e4;
+    if (t > cut) break;
+    if (!started && t >= start) {
+      p.startSet();
+      started = true;
+    }
+    p.push(corr.apply({ t, a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+  }
+  const live = p.reps.length;
+  p.finish();
+  return { live, reps: p.reps };
+}
+
+test("touch-and-go bench ended by hand anywhere (38.3–40.4 s): the count stays and every rep keeps a sane travel", async () => {
+  // before: ending at 38.3 s turned 8 live reps into 5; at 39.4 s rep 8 read 90 cm
+  for (const cut of [38.3, 39.0, 39.4, 39.9, 40.44]) {
+    const { live, reps } = await replayCut("sensor_bench_touchgo.csv.gz", 18, cut);
+    assert.equal(reps.length, live, `cut ${cut}: ${live} live → ${reps.length}`);
+    assert.ok(reps.length >= 8);
+    for (const r of reps) assert.ok(r.travelCm > 18 && r.travelCm < 45, `cut ${cut}: travel ${r.travelCm.toFixed(0)} cm`);
+  }
+});
+
+test("real 10-rep bench, firmware 4 (2026-12-19 04:30): 10 reps whether the set ends before, during or after the rack", async () => {
+  // the app's calibration at the time (made before firmware 4)
+  const cal = { offset: [0.001, -0.017, -0.062], scale: [1.001, 1.001, 1.001], gyroBias: [-4.8, -4.6, 1.7] };
+  for (const cut of [23.8, 24.5, 26]) {
+    const { reps } = await replayCut("sensor_bench_v4.csv.gz", 0, cut, cal);
+    assert.equal(reps.length, 10, `cut ${cut}`);
+    for (const r of reps) assert.ok(r.travelCm > 18 && r.travelCm < 40, `cut ${cut}: travel ${r.travelCm.toFixed(0)}`);
+  }
+  // left running past the rack and the rest (before: 10 → 7): the 10 stay, the rack lift
+  // shows as an 11th short one (the user can take the last rep off)
+  const { reps } = await replayCut("sensor_bench_v4.csv.gz", 0, 28, cal);
+  assert.equal(reps.length, 11);
+  assert.ok(reps[10].travelCm < 15);
+});

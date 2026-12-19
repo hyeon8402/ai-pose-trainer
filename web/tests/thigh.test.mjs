@@ -137,7 +137,14 @@ function wristSet(brace) {
   };
   const p = new ImuProcessor();
   let readyAtStart = null;
+  let started = false;
   for (const s of simulate(R, (t) => [0, 0, z(t)], dur, { seed: 12 })) {
+    // 세트 시작 (2026-12-19): the set starts when the countdown ends, after strapping on —
+    // the strapping-on shake (16 cm up and down) is not part of the set any more
+    if (!started && s.t >= wave) {
+      p.startSet();
+      started = true;
+    }
     p.push(s);
     if (readyAtStart === null && s.t >= wave + brace) readyAtStart = p.ready;
   }
@@ -151,10 +158,11 @@ test("wrist: after swinging the arm, a ~1 s brace before touch-and-go reps is en
   for (const rep of p.reps) assert.ok(Math.abs(rep.meanVelocity - truth) / truth < 0.12, `speed ${rep.meanVelocity.toFixed(3)} vs ${truth.toFixed(3)}`);
 });
 
-test("wrist: only a 0.4 s brace: the reps are still counted, the app shows it was not ready (first speeds read low)", () => {
+test("wrist: only a 0.4 s brace after 세트 시작: the reps are counted and the speed starts fresh (ready)", () => {
+  // (before the start button the strapping-on drift carried into the set: shown as not ready)
   const { p, readyAtStart } = wristSet(0.4);
   assert.equal(p.reps.length, 5);
-  assert.equal(readyAtStart, false);
+  assert.equal(readyAtStart, true);
 });
 
 // ---- chip errors (MPU6886-class: accelerometer offset up to ~±0.06 g per axis, scale ±3 %,

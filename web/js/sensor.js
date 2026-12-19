@@ -1,7 +1,7 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219p";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219t";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219o";
 import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
@@ -26,7 +26,9 @@ const st = {
       return "wrist";
     }
   })(),
-  samples: [], // this set's raw samples (for the CSV)
+  samples: [], // this set's raw samples
+  diag: [], // every raw sample since connecting (last 10 min) — the CSV, so a set can be replayed
+  setT: { start: null, end: null }, // the set's start/end on the sensor's clock (s)
   trace: [], // [t, v] for the graph
   startedAt: Date.now(),
   lastSeq: null,
@@ -138,6 +140,7 @@ async function openGatt() {
   data.addEventListener("characteristicvaluechanged", (e) => onData(e.target.value));
   await data.startNotifications();
   st.lastSeq = null;
+  st.diag = [];
   st.cal = loadCal(calId());
   st.corr = new Corrector(st.cal);
   // (re)connected: a set that was being counted ends here (its numbers stay); a countdown stops
@@ -207,7 +210,9 @@ function onData(view) {
   st.lastSeq = p.seq;
   let changed = false;
   for (const raw of p.samples) {
-    st.samples.push(raw); // the CSV keeps what the sensor sent
+    st.samples.push(raw);
+    st.diag.push(raw); // the CSV keeps what the sensor sent
+    if (st.diag.length > 60000) st.diag.splice(0, 6000);
     const s = st.corr.apply(raw);
     // both run all the time, so switching the mode mid-set loses nothing
     const ev = st.proc.push(s);
@@ -243,17 +248,66 @@ function freeze() {
   st.proc.finish();
   st.thigh.finish();
   const p = { reps: st.proc.reps, s: st.proc.summary() };
-  const t = { reps: st.thigh.reps, attempts: st.thigh.attempts, s: st.thigh.summary() };
+  const t = { reps: [...st.thigh.reps], attempts: [...st.thigh.attempts], s: st.thigh.summary() }; // copies: the processors keep running
   st.frozen = {
-    proc: { reps: p.reps, summary: () => p.s },
-    thigh: { reps: t.reps, attempts: t.attempts, summary: () => t.s, finish() {} },
+    proc: { reps: p.reps, summary: () => summarize(st.frozen.proc.reps, p.s) },
+    thigh: { reps: t.reps, attempts: t.attempts, summary: () => summarizeThigh(st.frozen.thigh, t.s) },
+    removed: [], // reps taken off the end ("마지막 반복 빼기"), newest last, for 되돌리기
   };
+}
+
+// numbers again after reps were taken off the end (same formulas as ImuProcessor / ThighProcessor)
+function summarize(reps, base) {
+  if (!reps.length) return { reps: 0 };
+  if (reps.length === base.reps) return base;
+  const v = reps.map((x) => x.meanVelocity);
+  const best = Math.max(...v);
+  return {
+    reps: reps.length,
+    meanVelocity: v.reduce((a, b) => a + b, 0) / v.length,
+    bestVelocity: best,
+    lastVelocity: v[v.length - 1],
+    velocityLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
+    avgTravelCm: reps.reduce((a, x) => a + x.travelCm, 0) / reps.length,
+  };
+}
+function summarizeThigh(th, base) {
+  if (th.reps.length === base.reps) return base;
+  const reps = th.reps;
+  if (!reps.length) return { reps: 0, halfReps: base.halfReps };
+  const up = reps.map((r) => r.upSpeed).filter(Number.isFinite);
+  const best = up.length ? Math.max(...up) : 0;
+  const depths = reps.map((r) => r.depth);
+  return { ...base, reps: reps.length, avgDepth: depths.reduce((a, b) => a + b, 0) / depths.length, minDepth: Math.min(...depths), lastUpSpeed: up.at(-1), bestUpSpeed: best, speedLoss: best > 0 ? Math.round(((best - up[up.length - 1]) / best) * 100) : 0 };
+}
+
+/** The rack, a re-grip…: take the last rep off the finished set (and put it back). */
+function dropLast(undo = false) {
+  const f = st.frozen;
+  if (!f) return;
+  const key = st.mode === "thigh" ? "thigh" : "proc";
+  if (undo) {
+    const r = f.removed.pop();
+    if (r) {
+      f[key].reps = [...f[key].reps, r];
+      if (key === "thigh") f.thigh.attempts = [...f.thigh.attempts, r];
+    }
+  } else if (f[key].reps.length) {
+    f.removed.push(f[key].reps.at(-1));
+    f[key].reps = f[key].reps.slice(0, -1);
+    if (key === "thigh") f.thigh.attempts = f.thigh.attempts.filter((a) => a.at !== f.removed.at(-1).at);
+  }
+  renderReps();
 }
 
 function renderReps() {
   const f = (x, d = 2) => (x == null || !Number.isFinite(x) ? "-" : x.toFixed(d));
   const { proc, thigh } = view();
-  $("btn-csv").disabled = !st.samples.length;
+  $("btn-csv").disabled = !st.diag.length;
+  const fz = st.phase === "done" && st.frozen;
+  $("btn-drop").hidden = !fz || !(st.mode === "thigh" ? st.frozen.thigh.reps.length : st.frozen.proc.reps.length);
+  $("btn-undrop").hidden = !fz || !st.frozen.removed.length;
+  if (st.phase === "prep") return; // the count spot shows the countdown
   if (st.mode === "thigh") {
     const reps = thigh.reps;
     const s = thigh.summary();
@@ -312,7 +366,7 @@ function tickPrep() {
     tone(660, 0.08);
     navigator.vibrate?.(40);
   }
-  $("countdown").textContent = left;
+  $("v-reps").textContent = left;
   $("btn-set").textContent = `취소 (${left})`;
   setTimeout(tickPrep, 100);
 }
@@ -323,6 +377,7 @@ function beginCounting() {
   st.samples = [];
   st.trace = [];
   st.startedAt = Date.now();
+  st.setT = { start: st.diag.at(-1)?.t ?? null, end: null };
   st.phase = "count";
   tone(990, 0.25);
   navigator.vibrate?.([80, 60, 80]);
@@ -338,11 +393,13 @@ function cancelPrep() {
 }
 
 function endSet() {
+  st.setT.end = st.diag.at(-1)?.t ?? null;
   freeze();
   st.phase = "done";
   tone(520, 0.15);
   renderSet();
   renderReps();
+  scheduleDraw();
 }
 
 function renderSet() {
@@ -350,13 +407,15 @@ function renderSet() {
   b.disabled = !st.device?.gatt?.connected && st.phase !== "count";
   b.classList.toggle("stop", st.phase === "count");
   b.textContent = { idle: "세트 시작", done: "새 세트 시작", count: "세트 끝", prep: b.textContent }[st.phase];
-  $("countdown").hidden = st.phase !== "prep";
+  $("v-reps-label").textContent = st.phase === "prep" ? "준비" : "반복";
+  $("v-reps").parentElement.classList.toggle("prep-now", st.phase === "prep");
+  $("btn-set").parentElement.classList.toggle("counting", st.phase === "count");
   $("prep-select").disabled = st.phase === "prep" || st.phase === "count";
   $("set-note").textContent = {
     idle: "세트 시작을 누르고 준비 시간이 끝나면(삐 소리) 그때부터 세요. 센서를 차고 바를 잡는 동안은 세지 않아요.",
     prep: "자리 잡는 중 — 바를 잡고 자세를 잡아요. 끝나면 삐 소리와 함께 세기 시작해요.",
-    count: "세는 중 — 다 했으면 세트 끝을 눌러요. 바를 내려놓는 동작은 세트 끝 뒤라 안 세요.",
-    done: "세트가 끝났어요. 무게를 넣고 저장하거나, 새 세트를 시작해요.",
+    count: "세는 중 — 세트가 끝나면 세트 끝을 눌러 주세요. 마지막 횟수를 확인해 주세요.",
+    done: "세트가 끝났어요. 횟수를 확인하고(마지막에 랙 동작이 세졌으면 빼기) 무게를 넣어 저장해요.",
   }[st.phase];
 }
 
@@ -443,7 +502,9 @@ function draw() {
   } else {
     const p = st.proc;
     const head = st.phase === "count" ? "세는 중" : st.phase === "done" ? "세트 끝" : p.ready ? "준비됨 ✓" : "잠깐(2초쯤) 가만히 두면 준비돼요";
-    $("live-line").textContent = `${head} · 지금 속도 ${p.v.toFixed(2)} m/s · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
+    // a long set's raw speed drifts (the count uses a corrected one): don't show a wrong number
+    const speed = !p.still && Math.abs(p.v) > 1.2 ? "속도 보정 중" : `지금 속도 ${p.v.toFixed(2)} m/s`;
+    $("live-line").textContent = `${head} · ${speed} · ${p.still ? "멈춤" : "움직이는 중"}${lost}`;
   }
 }
 
@@ -490,9 +551,26 @@ function saveThighSet() {
 }
 
 function downloadCsv() {
-  if (!st.samples.length) return;
+  if (!st.diag.length) return;
   const name = `센서-${st.mode === "thigh" ? "허벅지" : "손목"}-${st.exId}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
-  const blob = new Blob([samplesCsv(st.samples)], { type: "text/csv" });
+  const meta = {
+    format: "ai-pt-sensor-csv 2",
+    saved: new Date().toISOString(),
+    firmware: st.battery?.fw ?? "",
+    mode: st.mode,
+    direction: st.proc.o.direction,
+    exercise: st.exId,
+    prep_s: prepSeconds(),
+    phase: st.phase,
+    set_start_t: st.setT.start ?? "",
+    set_end_t: st.setT.end ?? "",
+    reps_shown: st.frozen ? (st.mode === "thigh" ? st.frozen.thigh.reps.length : st.frozen.proc.reps.length) : st.phase === "count" ? (st.mode === "thigh" ? st.thigh.reps.length : st.proc.reps.length) : "",
+    removed_last: st.frozen?.removed.length ?? 0,
+    calibration: st.cal ?? "none",
+    gyro_bias_now: st.corr.gyroBias.map((x) => Math.round(x * 100) / 100),
+    lost_packets: st.lost,
+  };
+  const blob = new Blob([samplesCsv(st.diag, meta)], { type: "text/csv" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -519,6 +597,8 @@ $("btn-off").addEventListener("click", async () => {
   await sendCtrl("O");
 });
 $("btn-set").addEventListener("click", onSetButton);
+$("btn-drop").addEventListener("click", () => dropLast(false));
+$("btn-undrop").addEventListener("click", () => dropLast(true));
 $("prep-select").value = String(prepSeconds());
 $("prep-select").addEventListener("change", () => localStorage.setItem(PREP_KEY, $("prep-select").value));
 $("btn-csv").addEventListener("click", downloadCsv);

@@ -361,7 +361,14 @@ export class ImuProcessor {
     const span = t[n - 1] - t[0] || 1;
     const drift = v[n - 1] / span; // it ended still, so the true speed there is 0
     const det = new RepDetector(this.o);
-    for (let i = 0; i < n; i++) det.push(t[i], v[i] - drift * (t[i] - t[0]));
+    let vv = v.map((x, i) => x - drift * (t[i] - t[0]));
+    // A long movement with no rest (touch-and-go, 20 s+): one straight drift line over all of
+    // it is not enough — the drift bends, and a set ended by hand mid-movement (finish) or a
+    // rack at the end tilts the whole line: real 10-rep bench went 10 → 7 at the end
+    // (GPT review 10 §13). If the movement repeats, take out its average over one rep cycle
+    // (a full rep goes down and comes back up, so its true average speed is about 0).
+    if (span > LONG_MOVE) vv = removeCycleMean(t, vv);
+    for (let i = 0; i < n; i++) det.push(t[i], vv[i]);
     det.push(t[n - 1] + 0.01, 0); // close a concentric that ran into the stop
     // a pause at the bottom splits the lowering and the lifting into two movements:
     // give the lifting rep the lowering time that came just before it
@@ -391,9 +398,67 @@ export class ImuProcessor {
   }
 }
 
+const LONG_MOVE = 4; // s — a movement longer than this gets the per-cycle correction in settle
+
+/**
+ * The rep cycle of a repeating movement, from the speed's autocorrelation (first clear peak
+ * between 1.2 and 6 s); null when it does not repeat clearly.
+ */
+export function cyclePeriod(t, v) {
+  const n = v.length;
+  if (n < 50) return null;
+  const dt = (t[n - 1] - t[0]) / (n - 1);
+  const mean = v.reduce((a, b) => a + b, 0) / n;
+  const x = v.map((y) => y - mean);
+  const ac = (lag) => {
+    let s = 0, a = 0, b = 0;
+    for (let i = 0; i + lag < n; i++) {
+      s += x[i] * x[i + lag];
+      a += x[i] * x[i];
+      b += x[i + lag] * x[i + lag];
+    }
+    return s / Math.sqrt(a * b || 1);
+  };
+  const lo = Math.round(1.2 / dt), hi = Math.min(Math.round(6 / dt), Math.floor(n / 2));
+  let best = null;
+  let prev = ac(lo - 1), cur = ac(lo);
+  for (let lag = lo; lag < hi; lag++) {
+    const next = ac(lag + 1);
+    if (cur > prev && cur >= next && cur > 0.3 && (!best || cur > best.r + 0.1)) {
+      best = { lag, r: cur };
+      break; // the first clear peak is one cycle (later ones are its multiples)
+    }
+    prev = cur;
+    cur = next;
+  }
+  return best ? best.lag * dt : null;
+}
+
+/** Speed minus its centred average over one rep cycle (tapered to nothing at both ends). */
+export function removeCycleMean(t, v) {
+  const W = cyclePeriod(t, v);
+  if (!W) return v;
+  const n = v.length;
+  const out = new Array(n);
+  let lo = 0, hi = 0, sum = 0;
+  for (let i = 0; i < n; i++) {
+    while (hi < n && t[hi] <= t[i] + W / 2) sum += v[hi++];
+    while (t[lo] < t[i] - W / 2) sum -= v[lo++];
+    const base = sum / (hi - lo);
+    // near the ends the window is cut short (and the speed there is known: ~0 at the rest)
+    const k = Math.min(1, (t[i] - t[0]) / (W / 2), (t[n - 1] - t[i]) / (W / 2));
+    out[i] = v[i] - base * k;
+  }
+  return out;
+}
+
 /** Raw samples → CSV text (for sending a recorded set to be looked at). */
-export function samplesCsv(samples) {
-  const lines = ["t_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps"];
+export function samplesCsv(samples, meta = null) {
+  // meta (GPT review 10 §15): "# key=value" lines first, so a set can be replayed exactly as
+  // the app counted it — the samples from before the set too, the set's start/end on the
+  // sensor's clock, the calibration and settings. Readers skip lines starting with "#".
+  const lines = meta ? Object.entries(meta).map(([k, v]) => `# ${k}=${typeof v === "object" ? JSON.stringify(v) : v}`) : [];
+  lines.push("t_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps");
   for (const s of samples) lines.push([s.t.toFixed(3), ...s.a.map((x) => x.toFixed(3)), ...s.g.map((x) => x.toFixed(1))].join(","));
   return lines.join("\n");
 }
