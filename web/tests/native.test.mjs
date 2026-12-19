@@ -120,3 +120,4 @@ test("screen update plan: nothing when the same, only changed files fetched from
   // first run with no local list: everything comes from the site
   assert.equal(plan(null, { version: "c", files: { a: "1" } }).changed, 1);
 });
+

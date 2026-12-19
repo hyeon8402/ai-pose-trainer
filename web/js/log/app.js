@@ -2940,6 +2940,10 @@ function openSettings() {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/><path d="M9.5 12h1.5l1-2 1 4 1-2h.5"/></svg>
         <span>센서 설정 (연결 · 캘리브레이션 · 업데이트)</span>
       </a>
+      ${document.documentElement.classList.contains("in-app") ? `<button class="btn manage-ex-btn" type="button" data-app-update>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span>앱 업데이트 확인</span>
+      </button>` : ""}
     </div>
 
     <section class="backup-card">

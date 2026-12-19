@@ -96,7 +96,7 @@ function banner(html, buttons) {
   const b = document.createElement("div");
   b.id = "app-banner";
   b.style.cssText =
-    "position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top, 0px));z-index:99;background:#1b202c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;color:#e7eaf0;font:14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);display:grid;gap:10px";
+    "position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top, 0px));z-index:1000;background:#1b202c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;color:#e7eaf0;font:14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);display:grid;gap:10px";
   b.innerHTML = `<div>${html}</div><div style="display:flex;gap:8px;justify-content:flex-end"></div>`;
   for (const [label, fn, primary] of buttons) {
     const btn = document.createElement("button");
@@ -108,8 +108,87 @@ function banner(html, buttons) {
     };
     b.lastElementChild.append(btn);
   }
+  if (!buttons.length) b.lastElementChild.remove();
   document.body.append(b);
   return b;
+}
+
+const mb = (b) => (b / 1048576).toFixed(1);
+
+/** Download the APK inside the app and open Android's install screen. */
+export async function updateApp(apk) {
+  const I = P.AppInstaller;
+  if (!I) {
+    // an app from before this feature: the browser downloads it
+    window.open(apk.url, "_blank");
+    return;
+  }
+  const { allowed } = await I.canInstall();
+  if (!allowed) {
+    banner("<b>처음 한 번만 허용이 필요해요</b><br>다음 화면에서 <b>이 출처 허용</b>을 켜고 뒤로 돌아오면 이어서 받아요.", [
+      ["취소", null],
+      [
+        "허용하러 가기",
+        async () => {
+          const h = await P.App?.addListener?.("resume", async () => {
+            h?.remove?.();
+            if ((await I.canInstall()).allowed) updateApp(apk);
+          });
+          await I.allowInstall();
+        },
+        true,
+      ],
+    ]);
+    return;
+  }
+  const b = banner(`<b>앱 새 버전 받는 중</b> <span id="apk-pct">0%</span><div style="height:6px;border-radius:3px;background:#262c3a;margin-top:8px;overflow:hidden"><div id="apk-bar" style="height:100%;width:0;background:linear-gradient(90deg,#ff5a3c,#ff8c42)"></div></div>`, []);
+  const total = apk.size || 1;
+  const h = await I.addListener("progress", (p) => {
+    const pct = Math.min(100, Math.round((p.received / (p.total > 0 ? p.total : total)) * 100));
+    const t = document.getElementById("apk-pct");
+    if (t) t.textContent = `${pct}% (${mb(p.received)} / ${mb(p.total > 0 ? p.total : total)}MB)`;
+    const bar = document.getElementById("apk-bar");
+    if (bar) bar.style.width = pct + "%";
+  });
+  try {
+    await I.downloadAndInstall({ url: apk.url });
+    b.remove();
+    banner("<b>설치 화면이 열렸어요</b><br><b>업데이트</b>를 누르면 끝나요. 기록은 그대로 남아요.", [["확인", null, true]]);
+  } catch (e) {
+    b.remove();
+    banner(`<b>받지 못했어요</b><br>${String(e?.message || e)}`, [
+      ["닫기", null],
+      ["다시 시도", () => updateApp(apk), true],
+    ]);
+  } finally {
+    h?.remove?.();
+  }
+}
+
+/** Look for a newer app on GitHub. quiet: at app start (silent when none, respects "나중에"). */
+export async function checkApp({ quiet = false } = {}) {
+  const info = await P.App?.getInfo?.();
+  if (!info) return;
+  if (!quiet) banner("앱 새 버전 확인 중...", []);
+  const apk = await newerApk(info.build).catch(() => null);
+  if (!apk) {
+    if (!quiet) banner(navigator.onLine ? `<b>최신 버전이에요</b> (앱 ${info.build})` : "인터넷에 연결되지 않아 확인하지 못했어요", [["확인", null, true]]);
+    return;
+  }
+  if (quiet && Number(localStorage.getItem(APK_SNOOZE) || 0) === apk.build) return;
+  banner(`<b>앱 새 버전이 있어요</b> (${info.build} → ${apk.build}, ${mb(apk.size)}MB)<br>앱 안에서 받아 바로 설치해요. 기록은 그대로 남아요.`, [
+    ["나중에", () => localStorage.setItem(APK_SNOOZE, String(apk.build))],
+    ["업데이트", () => updateApp(apk), true],
+  ]);
+}
+
+if (isApp) {
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest?.("[data-app-update]")) return;
+    // the settings sheet is a modal dialog, which would sit above the banner
+    for (const d of document.querySelectorAll("dialog[open]")) d.close();
+    checkApp();
+  });
 }
 
 async function run() {
@@ -132,15 +211,7 @@ async function run() {
   if (!navigator.onLine) return;
   // 2. a newer app (native part)
   try {
-    const info = await P.App?.getInfo?.();
-    const apk = info && (await newerApk(info.build));
-    const snooze = Number(localStorage.getItem(APK_SNOOZE) || 0);
-    if (apk && !(snooze === apk.build)) {
-      banner(`<b>앱 새 버전이 있어요</b> (${info.build} → ${apk.build}, ${Math.round(apk.size / 1048576)}MB)<br>받은 파일을 열면 설치돼요. 기록은 그대로 남아요.`, [
-        ["나중에", () => localStorage.setItem(APK_SNOOZE, String(apk.build))],
-        ["받기", () => window.open(apk.url, "_blank"), true],
-      ]);
-    }
+    await checkApp({ quiet: true });
   } catch (_e) {}
   // 1. newer screens: download quietly, switch next time the app opens
   try {
