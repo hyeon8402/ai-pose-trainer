@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Corrector, FACES, FaceCalibrator, checkCalibration, clearCal, loadCal, saveCal, solveCalibration } from "../js/calib.js";
+import { shallowTest } from "../js/imu.js";
 import { ImuProcessor } from "../js/imu.js";
 import { ThighProcessor } from "../js/thigh.js";
 import { D2R, mul, rotAxis, rng, simulate } from "./sim.mjs";
@@ -410,4 +411,27 @@ test("16 bench reps with one deliberately low: stays 16, the low one marked shal
   assert.ok(shallow[0].travelCm > 3 && shallow[0].travelCm < 12, `travel ${shallow[0].travelCm}`);
   assert.equal(p.summary().shallow, 1);
   assert.ok(p.summary().velocityLoss < 40, "the low rep does not count as fatigue");
+});
+
+// 2026-12-19 09:01 — 11 full bench reps (22–30 cm), a short stop, then 8 short ones on purpose (13–16 cm).
+test("11 full + 8 deliberately short bench reps: 19 counted, exactly the short ones marked shallow", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_short_tail19.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const cal = { offset: [-0.0006767241379310729, -0.01904730134932564, -0.0485000000000006], scale: [1.0001939655172416, 0.999073388305847, 1.0001120689655176], gyroBias: [-0.8048950524737636, -0.2130847076461768, 0.38519240379810027] };
+  const corr = new Corrector(cal), p = new ImuProcessor();
+  let started = false;
+  for (const r of rows) {
+    if (r[0] > 1562.496) break;
+    if (!started && r[0] >= 1520.196) {
+      p.startSet();
+      started = true;
+    }
+    p.push(corr.apply({ t: r[0], a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+  }
+  p.finish();
+  assert.equal(p.reps.length, 19);
+  const is = shallowTest(p.reps, true);
+  assert.deepEqual(p.reps.filter(is).map((r) => r.n), [12, 13, 14, 15, 16, 17, 18, 19]);
+  assert.equal(p.reps.filter(shallowTest(p.reps, false)).length, 0, "not judged while the set is still going");
 });

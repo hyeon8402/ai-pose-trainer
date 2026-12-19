@@ -1,7 +1,7 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219z";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv, shallowTest } from "./imu.js?v=20261220a";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219o";
 import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
@@ -343,9 +343,7 @@ function renderReps() {
   const reps = proc.reps;
   const s = proc.summary();
   // shallow = kept by the end-of-movement correction as a short lift, or clearly shorter than the set's usual travel
-  const travels = reps.filter((r) => !r.shallow).map((r) => r.travelCm).sort((a, b) => a - b);
-  const median = travels.length ? travels[Math.floor(travels.length / 2)] : 0;
-  const isShallow = (r) => r.shallow || (st.phase === "done" && travels.length >= 4 && r.travelCm < median * 0.6);
+  const isShallow = shallowTest(reps, st.phase === "done");
   $("v-reps").textContent = reps.length;
   $("v-last-label").textContent = "마지막 속도";
   $("v-loss-label").textContent = "속도 저하";

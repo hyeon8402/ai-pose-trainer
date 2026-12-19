@@ -498,3 +498,15 @@ export function samplesCsv(samples, meta = null) {
   for (const s of samples) lines.push([s.t.toFixed(3), ...s.a.map((x) => x.toFixed(3)), ...s.g.map((x) => x.toFixed(1))].join(","));
   return lines.join("\n");
 }
+
+/**
+ * Which reps of a set to mark "얕음" (shallow): the ones the correction kept as short lifts, and —
+ * once the set is over (`done`) — the ones that travelled much less than the set's full reps.
+ * "Full" is the upper quarter of the travels, not the middle: when the last third of a set is
+ * done short on purpose, the middle rep is already one of the short ones.
+ */
+export function shallowTest(reps, done = true) {
+  const travels = reps.filter((r) => !r.shallow).map((r) => r.travelCm).sort((a, b) => a - b);
+  const full = travels.length ? travels[Math.floor((travels.length - 1) * 0.75)] : 0;
+  return (r) => Boolean(r.shallow || (done && travels.length >= 4 && r.travelCm < full * 0.65));
+}
