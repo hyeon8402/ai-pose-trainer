@@ -375,3 +375,13 @@ body { background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) 
   padding: 8px 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
+
+/* Big system font (Android 글자 크기): nothing may push the page wider than the phone.
+   The exercise row scrolls inside itself; action buttons wrap their words. */
+.panel { min-width: 0; max-width: 100%; }
+.segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.segmented::-webkit-scrollbar { display: none; }
+.actions { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); }
+.actions .btn { min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; }
+.chips { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); }
+.chips div { min-width: 0; }
