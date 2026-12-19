@@ -37,7 +37,7 @@ for (const [w, fz] of [[360, 100], [360, 130], [412, 130]]) {
   for (const k of ["set-rest", "set-me", "set-data", "set-app"]) { await run(k, () => p.click(`[data-sheet=${k}]`)); await p.click("[data-sheet=settings]"); }
   await p.keyboard.press("Escape");
   await run("picker", () => p.locator(".btn.free").click());
-  await run("picker filters open", () => p.click(".filter-toggle"));
+  await run("picker, three filter rows", async () => {}); // the rows are always shown now (12-20)
   await p.keyboard.press("Escape");
   await p.goto("http://localhost:8782/sensor.html"); await p.waitForTimeout(600);
   await run("sensor", async () => {});

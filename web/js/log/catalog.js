@@ -174,3 +174,31 @@ export function exerciseList({ customExercises = [], exerciseEdits = {}, hiddenE
 
 /** How a built-in exercise was originally defined (for "restore default"). */
 export const builtInExercise = (id) => EXERCISES.find((e) => e.id === id) || null;
+
+// ---- gym equipment (for filling a gym folder) ----------------------------------------
+// What a gym can have, at the level you'd tick off walking around it. An exercise is doable
+// there when every item it needs is ticked. Only items some built-in exercise needs are listed.
+export const GEAR_GROUPS = [
+  ["프리웨이트", [["body", "맨몸 운동"], ["barbell", "바벨"], ["dumbbell", "덤벨"], ["bench", "벤치"], ["rack", "스쿼트 랙"], ["bar", "풀업·딥스 바"]]],
+  ["케이블", [["cable", "케이블"]]],
+  ["머신", [["m-chest", "체스트 프레스"], ["m-pec", "펙덱 (리어 델트)"], ["m-lat", "랫풀다운"], ["m-row", "로우 머신"], ["m-shoulder", "숄더 프레스"], ["m-legpress", "레그 프레스"], ["m-hack", "핵 스쿼트"], ["m-legext", "레그 익스텐션"], ["m-legcurl", "레그 컬"], ["m-hip", "힙 어덕션·어브덕션"], ["m-calf", "카프 레이즈"], ["m-backext", "백 익스텐션"]]],
+  ["유산소", [["treadmill", "러닝머신"], ["bike", "실내 자전거"], ["stairs", "천국의 계단"]]],
+];
+export const GEAR_IDS = GEAR_GROUPS.flatMap(([, items]) => items.map(([id]) => id));
+export const GEAR_NEEDS = {
+  bench: ["barbell", "bench"], "incline-bench": ["barbell", "bench"], "db-bench": ["dumbbell", "bench"], "incline-db": ["dumbbell", "bench"],
+  "chest-press": ["m-chest"], "pec-deck": ["m-pec"], "cable-fly": ["cable"], dips: ["bar"], pushup: ["body"],
+  pullup: ["bar"], "lat-pulldown": ["m-lat"], "barbell-row": ["barbell"], "db-row": ["dumbbell", "bench"], "cable-row": ["cable"], "machine-row": ["m-row"],
+  deadlift: ["barbell"], rdl: ["barbell"], "back-ext": ["m-backext"], shrug: ["barbell"],
+  ohp: ["barbell", "rack"], "db-shoulder": ["dumbbell"], "shoulder-machine": ["m-shoulder"], "lateral-raise": ["dumbbell"], "rear-fly": ["m-pec"], "face-pull": ["cable"],
+  "barbell-curl": ["barbell"], "db-curl": ["dumbbell"], "hammer-curl": ["dumbbell"], pushdown: ["cable"], "overhead-ext": ["cable"], "skull-crusher": ["barbell", "bench"],
+  squat: ["barbell", "rack"], "front-squat": ["barbell", "rack"], "leg-press": ["m-legpress"], "hack-squat": ["m-hack"], lunge: ["dumbbell"], "split-squat": ["dumbbell", "bench"],
+  "leg-ext": ["m-legext"], "leg-curl": ["m-legcurl"], "hip-thrust": ["barbell", "bench"], adduction: ["m-hip"], abduction: ["m-hip"], "calf-raise": ["m-calf"],
+  "bw-squat": ["body"], crunch: ["body"], "cable-crunch": ["cable"], "leg-raise": ["bar"], plank: ["body"], "side-plank": ["body"],
+  treadmill: ["treadmill"], bike: ["bike"], stairs: ["stairs"],
+};
+/** Built-in exercises doable with this gear (custom exercises are added by hand). */
+export function exercisesForGear(gear) {
+  const has = new Set(gear);
+  return EXERCISES.filter((e) => GEAR_NEEDS[e.id] && GEAR_NEEDS[e.id].every((g) => has.has(g))).map((e) => e.id);
+}

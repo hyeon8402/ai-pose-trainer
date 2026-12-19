@@ -336,3 +336,19 @@ test("fatigue review (GPT·Gemini 2026-12-19): input guards, dedupe, recent use,
   const n = workout("n", now - H, [{ exId: "bench", sets: [set(60, 8, { doneAt: now })] }], now);
   assert.equal(muscleFatigue([n], now).chest.noRir, 1);
 });
+
+test("gym gear → exercises (folder fill), and folders keep colour and gear through a reload", async () => {
+  const { EXERCISES, GEAR_NEEDS, GEAR_IDS, exercisesForGear } = await import("../js/log/catalog.js");
+  for (const e of EXERCISES) assert.ok(GEAR_NEEDS[e.id], `no gear for ${e.id}`);
+  for (const g of Object.values(GEAR_NEEDS).flat()) assert.ok(GEAR_IDS.includes(g), g);
+  assert.deepEqual(exercisesForGear([]), []);
+  const free = exercisesForGear(["barbell", "bench"]);
+  assert.ok(free.includes("bench") && free.includes("deadlift") && !free.includes("squat"), "squat needs a rack");
+  assert.ok(exercisesForGear(["barbell", "bench", "rack"]).includes("squat"));
+  assert.deepEqual(exercisesForGear(["m-hip"]).sort(), ["abduction", "adduction"]);
+  const { normalize } = await import("../js/log/store.js");
+  const d = normalize({ workouts: [], folders: [{ id: "a", name: "회사", color: "#3b82f6", gear: ["barbell", "barbell", 3], exIds: ["bench"] }, { id: "b", name: "x", color: "red", exIds: [] }] });
+  assert.equal(d.folders[0].color, "#3b82f6");
+  assert.deepEqual(d.folders[0].gear, ["barbell"]);
+  assert.equal(d.folders[1].color, undefined, "only #rrggbb colours");
+});

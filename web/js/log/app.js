@@ -22,9 +22,9 @@ import {
   setVolume,
   workoutSummary,
 } from "./calc.js";
-import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
+import { EQUIPMENT, GEAR_GROUPS, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261219a";
+import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261220a";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1053,12 +1053,13 @@ function readRow(row, s) {
   });
 }
 
-function renameWorkout() {
+async function renameWorkout() {
   const w = cur();
   if (!w) return;
-  const name = prompt("운동 이름 (비우면 '저녁 운동'처럼 시간대로)", w.title ?? "");
-  if (name === null) return;
-  if (name.trim()) w.title = name.trim().slice(0, 30);
+  const res = await askText({ title: "운동 이름", desc: "비워 두면 '저녁 운동'처럼 시간대로 붙어요.", value: w.title ?? "", placeholder: "예: 하체 데이", max: 20, ok: "저장", allowEmpty: true });
+  if (!res) return;
+  const name = res.text;
+  if (name) w.title = name.slice(0, 30);
   else delete w.title;
   persist(true);
   closeSheet();
@@ -1511,7 +1512,7 @@ function openPicker(target = "workout", keep = []) {
 function renderPickFilters() {
   const row1 = [
     ["전체", "전체"], ["fav", "좋아하는"], ["freq", "자주하는"], ["recent", "최근"], ["mine", "커스텀"],
-    ...folders().map((f) => [`f:${f.id}`, `📁 ${esc(f.name)}`]),
+    ...folders().map((f) => [`f:${f.id}`, `${folderIcon(f)}${esc(f.name)}`]),
   ];
   if (!row1.some(([v]) => v === state.pickPart)) state.pickPart = "전체";
   const chips = (row, current, attr) =>
@@ -1655,7 +1656,7 @@ function openManage(fromPicker) {
 const manageFolder = () => (state.managePart.startsWith("f:") ? folders().find((f) => `f:${f.id}` === state.managePart) : null);
 
 function renderManageFilters() {
-  const row1 = [["전체", "전체"], ["mine", "커스텀"], ["hidden", "숨김"], ...folders().map((f) => [`f:${f.id}`, `📁 ${esc(f.name)}`])];
+  const row1 = [["전체", "전체"], ["mine", "커스텀"], ["hidden", "숨김"], ...folders().map((f) => [`f:${f.id}`, `${folderIcon(f)}${esc(f.name)}`])];
   if (!row1.some(([v]) => v === state.managePart)) state.managePart = "전체";
   const chips = (row, current, attr) =>
     row.map(([v, t]) => `<button type="button" class="${v === current ? "on" : ""}" data-${attr}="${esc(v)}">${t}</button>`).join("");
@@ -1664,14 +1665,16 @@ function renderManageFilters() {
   $("manage-row3").innerHTML = chips(["전체", ...EQUIPMENT].map((g) => [g, g]), state.pickEq, "eq");
   markFilters(["manage-row3", state.pickEq !== "전체"]);
   const f = manageFolder();
+  $("manage-list")?.style.setProperty("--fc", folderColor(f));
   $("folder-bar").innerHTML = f
-    ? `<div class="folder-bar">
-        <span class="folder-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+    ? `<div class="folder-bar" style="--fc:${esc(folderColor(f))}">
+        <span class="folder-ic" style="color:${esc(folderColor(f))}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
         <div class="grow folder-info">
           <div class="folder-title-line"><b>${esc(f.name)}</b><span class="folder-cnt">${f.exIds.length}종목</span></div>
-          <small class="muted">목록을 탭해 폴더에 담거나 뺍니다</small>
+          <small class="muted">${f.gear?.length ? `기구 ${f.gear.length}개 · 목록을 탭해 담거나 빼요` : "목록을 탭해 폴더에 담거나 뺍니다"}</small>
         </div>
         <div class="folder-acts">
+          <button type="button" class="chip folder-filter-btn" data-sheet="folder-gear">기구</button>
           <button type="button" class="chip folder-filter-btn ${state.folderOnly ? "on" : ""}" data-sheet="folder-only">담은 것만</button>
           <button class="btn small icon folder-ic-btn" type="button" data-sheet="rename-folder" aria-label="폴더 이름 바꾸기">✎</button>
           <button class="btn small icon danger folder-ic-btn" type="button" data-sheet="delete-folder" aria-label="폴더 삭제">🗑</button>
@@ -1973,27 +1976,142 @@ function deleteExercise() {
   backFromForm();
 }
 
+
+// ---- in-app text input (replaces the system prompt(): new/rename folder, rename workout) ----
+const FOLDER_COLORS = ["#22c55e", "#3b82f6", "#a855f7", "#f59e0b", "#ef4444"];
+const FOLDER_SVG = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.2l2 2.2h6.8A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>`;
+const folderColor = (f) => f?.color || FOLDER_COLORS[0];
+const folderIcon = (f) => `<span class="f-ic" style="color:${esc(folderColor(f))}">${FOLDER_SVG}</span>`;
+
+/**
+ * Ask for a short text in an app-styled dialog. Resolves { text, color } or null (취소, back, outside tap).
+ * `colors` adds a colour row (folders).
+ */
+function askText({ title, desc = "", value = "", placeholder = "", max = 15, ok = "확인", allowEmpty = false, colors = null, color = null, icon = "" }) {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "ask-dialog";
+    let picked = color || colors?.[0] || null;
+    d.innerHTML = `<form method="dialog" class="ask-inner">
+      <h2>${icon ? `<span class="ask-ic" style="color:${esc(picked || "")}">${icon}</span>` : ""}${esc(title)}</h2>
+      ${desc ? `<p class="ask-desc">${esc(desc)}</p>` : ""}
+      <div class="ask-field"><input type="text" maxlength="${max}" placeholder="${esc(placeholder)}" value="${esc(value)}" enterkeyhint="done" autocomplete="off">
+        <button type="button" class="ask-clear" aria-label="지우기">✕</button></div>
+      <div class="ask-count"><span>0</span> / ${max}자</div>
+      ${colors ? `<div class="ask-colors"><span>폴더 색상</span><div>${colors.map((c) => `<button type="button" class="ask-color${c === picked ? " on" : ""}" data-c="${c}" style="--c:${c}" aria-label="색 ${c}">${FOLDER_SVG}</button>`).join("")}</div></div>` : ""}
+      <div class="ask-actions"><button type="button" class="btn ask-cancel">취소</button><button type="submit" class="btn primary ask-ok">${esc(ok)}</button></div>
+    </form>`;
+    document.body.append(d);
+    const input = d.querySelector("input"), okBtn = d.querySelector(".ask-ok"), count = d.querySelector(".ask-count span");
+    const sync = () => {
+      count.textContent = [...input.value].length;
+      d.querySelector(".ask-clear").hidden = !input.value;
+      okBtn.disabled = !allowEmpty && !input.value.trim();
+    };
+    let result = null;
+    input.addEventListener("input", sync);
+    d.querySelector(".ask-clear").addEventListener("click", () => { input.value = ""; sync(); input.focus(); });
+    d.querySelector(".ask-cancel").addEventListener("click", () => d.close());
+    d.querySelectorAll(".ask-color").forEach((b) => b.addEventListener("click", () => {
+      picked = b.dataset.c;
+      d.querySelectorAll(".ask-color").forEach((x) => x.classList.toggle("on", x === b));
+      const ic = d.querySelector(".ask-ic");
+      if (ic) ic.style.color = picked;
+    }));
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.querySelector("form").addEventListener("submit", (e) => {
+      if (okBtn.disabled) return e.preventDefault();
+      result = { text: input.value.trim(), color: picked };
+    });
+    d.addEventListener("close", () => { d.remove(); resolve(result); });
+    sync();
+    d.showModal();
+    setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 50);
+  });
+}
+
 // ---- folders (e.g. one per gym) ----------------------------------------------
-function newFolder() {
-  const name = prompt("폴더 이름 (예: 회사 헬스장, OO헬스 강남점)");
-  if (!name?.trim()) return;
-  const f = { id: newId(), name: name.trim().slice(0, 30), exIds: [] };
+async function newFolder() {
+  const res = await askText({ title: "새 폴더 만들기", desc: "운동을 묶어서 관리할 폴더 이름을 입력해 주세요.", placeholder: "예: 회사 헬스장, OO헬스 강남점", max: 15, ok: "만들기", colors: FOLDER_COLORS, icon: FOLDER_SVG });
+  if (!res?.text) return;
+  const f = { id: newId(), name: res.text.slice(0, 30), color: res.color, exIds: [] };
+  const gear = await askGear(f);
+  if (gear) {
+    f.gear = gear;
+    f.exIds = exercisesForGear(gear);
+  }
   state.data.folders.push(f);
   persist(true);
   state.managePart = `f:${f.id}`;
   state.folderOnly = false;
   if (!$("manage-list")) return openManage();
+  state.folderOnly = Boolean(f.exIds.length);
   renderManageFilters();
   renderManageList();
-  toast("이제 이 폴더에 넣을 운동을 눌러 담으세요");
+  toast(f.exIds.length ? `${f.exIds.length}종목을 담았어요. 목록을 눌러 더하거나 빼요` : "이제 이 폴더에 넣을 운동을 눌러 담으세요");
 }
 
-function renameFolder() {
+/**
+ * "이 헬스장에 있는 기구": tick what the gym has; resolves the gear list, or null (건너뛰기/취소).
+ * The count on the button is how many built-in exercises that gear allows.
+ */
+function askGear(f) {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "ask-dialog gear-dialog";
+    const sel = new Set(f.gear ?? ["body"]);
+    d.innerHTML = `<form method="dialog" class="ask-inner">
+      <h2><span class="ask-ic" style="color:${esc(folderColor(f))}">${FOLDER_SVG}</span>${esc(f.name)}에 있는 기구</h2>
+      <p class="ask-desc">고른 기구로 할 수 있는 운동을 폴더에 담아요. 담은 뒤에도 목록에서 더하거나 뺄 수 있어요.</p>
+      <div class="gear-groups">${GEAR_GROUPS.map(([g, items]) => `<div class="gear-group"><b>${g}</b><div>${items.map(([id, t]) => `<button type="button" class="gear-chip${sel.has(id) ? " on" : ""}" data-g="${id}" aria-pressed="${sel.has(id)}">${esc(t)}</button>`).join("")}</div></div>`).join("")}</div>
+      <div class="ask-actions"><button type="button" class="btn ask-cancel">${f.gear ? "취소" : "건너뛰기"}</button><button type="submit" class="btn primary ask-ok"></button></div>
+    </form>`;
+    document.body.append(d);
+    const ok = d.querySelector(".ask-ok");
+    const sync = () => { const n = exercisesForGear([...sel]).length; ok.textContent = `${n}종목 담기`; ok.disabled = !n && !f.gear; };
+    d.querySelectorAll(".gear-chip").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.g;
+      sel.has(id) ? sel.delete(id) : sel.add(id);
+      b.classList.toggle("on", sel.has(id));
+      b.setAttribute("aria-pressed", String(sel.has(id)));
+      sync();
+    }));
+    let result = null;
+    d.querySelector(".ask-cancel").addEventListener("click", () => d.close());
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.querySelector("form").addEventListener("submit", () => { result = [...sel]; });
+    d.addEventListener("close", () => { d.remove(); resolve(result); });
+    sync();
+    d.showModal();
+  });
+}
+
+/** Re-tick an existing folder's gear: add what it now allows, drop what only the old gear allowed. */
+async function folderGear() {
   const f = manageFolder();
   if (!f) return;
-  const name = prompt("폴더 이름", f.name);
-  if (!name?.trim()) return;
-  f.name = name.trim().slice(0, 30);
+  const gear = await askGear(f);
+  if (!gear) return;
+  const before = new Set(exercisesForGear(f.gear ?? []));
+  const now = new Set(exercisesForGear(gear));
+  const kept = f.exIds.filter((id) => now.has(id) || !before.has(id)); // hand-added ones stay
+  const added = [...now].filter((id) => !kept.includes(id));
+  const removed = f.exIds.length - kept.length;
+  f.exIds = [...kept, ...added];
+  f.gear = gear;
+  persist(true);
+  renderManageFilters();
+  renderManageList();
+  toast(`${added.length}종목 담고 ${removed}종목 뺐어요`);
+}
+
+async function renameFolder() {
+  const f = manageFolder();
+  if (!f) return;
+  const res = await askText({ title: "폴더 바꾸기", value: f.name, placeholder: "폴더 이름", max: 15, ok: "저장", colors: FOLDER_COLORS, color: folderColor(f), icon: FOLDER_SVG });
+  if (!res?.text) return;
+  f.name = res.text.slice(0, 30);
+  f.color = res.color;
   persist(true);
   renderManageFilters();
 }
@@ -2291,6 +2409,7 @@ sheetBody.addEventListener("click", (event) => {
       render();
     },
     "new-folder": newFolder,
+    "folder-gear": folderGear,
     "delete-folder": deleteFolder,
     "folder-only": () => {
       state.folderOnly = !state.folderOnly;

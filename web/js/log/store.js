@@ -16,7 +16,7 @@ export function emptyData() {
     customExercises: [],
     exerciseEdits: {}, // built-in exercise id -> { name, part, kind, primary, secondary }
     hiddenExercises: [], // ids hidden from the exercise picker
-    folders: [], // [{ id, name, exIds }] e.g. one per gym, holding what can be done there
+    folders: [], // [{ id, name, color?, gear?, exIds }] gear: what the gym has (catalog GEAR_IDS) e.g. one per gym, holding what can be done there
     favorites: [], // exercise ids marked ♥ in the picker
     routines: [], // [{ id, name, exIds, lastUsed }] saved lists of exercises to start from
     body: [], // [{ day: "YYYY-MM-DD", kg, smm }] body weight and skeletal muscle mass (kg), one per day
@@ -66,7 +66,7 @@ export function normalize(raw) {
   data.body = normalizeBody(raw.body);
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
-    .map((f) => ({ id: String(f.id), name: f.name, exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
+    .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
   return data;
 }
 

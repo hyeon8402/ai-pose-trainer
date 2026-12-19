@@ -460,3 +460,55 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 .body-inputs .unit-field input { padding: 0 28px 0 12px !important; font-size: 1.05rem !important; }
 .body-inputs .unit-field i { right: 9px !important; font-size: 0.85rem; }
 .body-inputs .body-save { min-width: 0 !important; padding: 0 14px !important; }
+
+/* ---- filter rows: all three always visible again (user choice 12-20; folding hid the 장비 row) ---- */
+.sheet-inner:not(.filters-open) #pick-row1:not(.active),
+.sheet-inner:not(.filters-open) #pick-row3:not(.active),
+.sheet-inner:not(.filters-open) #manage-row3:not(.active) { display: flex !important; }
+.filter-toggle { display: none !important; }
+.filter-row .f-ic { display: inline-grid; width: 16px; height: 16px; margin-right: 5px; vertical-align: -2px; }
+.filter-row .f-ic svg { width: 16px; height: 16px; }
+.folder-ic { background: color-mix(in srgb, currentColor 18%, transparent) !important; }
+
+/* ---- in-app text dialog (askText) ---- */
+.ask-dialog { border: 1px solid var(--border-default); border-radius: 24px; background: var(--bg-surface-1); color: var(--text-primary); padding: 0; width: min(92vw, 400px); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.ask-dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
+.ask-inner { display: grid; gap: 12px; padding: 24px 20px 20px; }
+.ask-inner h2 { margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.2rem; font-weight: 800; }
+.ask-ic { display: inline-grid; width: 26px; height: 26px; }
+.ask-ic svg { width: 26px; height: 26px; }
+.ask-desc { margin: -4px 0 4px; text-align: center; color: var(--text-secondary); font-size: .92rem; line-height: 1.5; }
+.ask-field { position: relative; }
+.ask-field input { width: 100%; box-sizing: border-box; height: 52px; padding: 0 46px 0 16px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--bg-surface-2); color: var(--text-primary); font: inherit; font-size: 1rem; }
+.ask-field input:focus { outline: none; border-color: var(--accent-primary); box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.2); }
+.ask-field input::placeholder { color: var(--text-muted); }
+.ask-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--bg-surface-3); color: var(--text-secondary); font-size: .8rem; }
+.ask-count { text-align: right; margin-top: -6px; color: var(--text-muted); font-size: .8rem; }
+.ask-colors { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ask-colors > span { color: var(--text-secondary); font-size: .92rem; }
+.ask-colors > div { display: flex; gap: 8px; }
+.ask-color { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 2px solid transparent; background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); padding: 0; }
+.ask-color svg { width: 20px; height: 20px; }
+.ask-color.on { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
+.ask-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 6px; }
+.ask-actions .btn { min-height: 52px; border-radius: 9999px; font-weight: 800; }
+.ask-ok:disabled { opacity: .45; }
+
+/* ---- gym gear dialog ---- */
+.gear-dialog { width: min(94vw, 440px); max-height: 88vh; }
+.gear-dialog .ask-inner { max-height: 88vh; box-sizing: border-box; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.gear-groups { overflow-y: auto; display: grid; gap: 14px; padding: 2px; }
+.gear-group > b { display: block; font-size: .85rem; color: var(--text-secondary); margin-bottom: 8px; }
+.gear-group > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.gear-chip { min-height: 40px; padding: 0 14px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--bg-surface-2); color: var(--text-secondary); font: inherit; font-size: .9rem; font-weight: 700; }
+.gear-chip.on { background: color-mix(in srgb, var(--accent-primary) 16%, var(--bg-surface-2)); border-color: var(--accent-primary); color: var(--text-primary); }
+.gear-chip.on::before { content: "✓ "; color: var(--accent-primary); }
+/* folder bar follows the folder's colour */
+.folder-bar { border-color: color-mix(in srgb, var(--fc, #ff5a36) 45%, transparent) !important; background: color-mix(in srgb, var(--fc, #ff5a36) 10%, var(--bg-surface-1)) !important; }
+.folder-bar .folder-cnt { color: var(--fc, #ff5a36) !important; background: color-mix(in srgb, var(--fc, #ff5a36) 16%, transparent) !important; }
+/* folder bar: name/info on top, the four actions on their own line (they crowded the info at 412px) */
+.folder-bar { flex-wrap: wrap !important; row-gap: 10px !important; }
+.folder-bar .folder-info { flex: 1 1 calc(100% - 50px); }
+.folder-bar .folder-acts { flex: 1 1 100%; display: flex !important; justify-content: flex-end; gap: 8px; }
+#manage-list .pick-row.picked { background: color-mix(in srgb, var(--fc, #ff5a36) 12%, transparent) !important; }
+#manage-list .fx-check.on { background: var(--fc, #ff5a36) !important; border-color: var(--fc, #ff5a36) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc, #ff5a36) 25%, transparent) !important; }
