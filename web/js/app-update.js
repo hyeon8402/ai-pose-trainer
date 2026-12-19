@@ -172,7 +172,25 @@ export async function checkApp({ quiet = false } = {}) {
   if (!quiet) banner("앱 새 버전 확인 중...", []);
   const apk = await newerApk(info.build).catch(() => null);
   if (!apk) {
-    if (!quiet) banner(navigator.onLine ? `<b>최신 버전이에요</b> (앱 ${info.build})` : "인터넷에 연결되지 않아 확인하지 못했어요", [["확인", null, true]]);
+    if (quiet) return;
+    if (!navigator.onLine) return void banner("인터넷에 연결되지 않아 확인하지 못했어요", [["확인", null, true]]);
+    // the button also checks the screens (they normally update by themselves at the next start)
+    banner("화면 새 버전 확인 중...", []);
+    let s = null;
+    try {
+      s = await downloadScreens((done, all) => {
+        const t = document.querySelector("#app-banner div");
+        if (t) t.textContent = `화면 새 버전 받는 중 ${done}/${all}`;
+      });
+    } catch (e) {
+      return void banner(`<b>화면을 받지 못했어요</b><br>${String(e?.message || e)}`, [["확인", null, true]]);
+    }
+    if (s) {
+      banner(`<b>새 화면을 받았어요</b> (바뀐 파일 ${s.changed}개)`, [
+        ["다음에 열 때", null],
+        ["지금 바꾸기", () => applyScreens(s), true],
+      ]);
+    } else banner(`<b>최신 버전이에요</b> (앱 ${info.build} · 화면도 최신)`, [["확인", null, true]]);
     return;
   }
   if (quiet && Number(localStorage.getItem(APK_SNOOZE) || 0) === apk.build) return;
