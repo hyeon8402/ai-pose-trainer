@@ -388,3 +388,59 @@ details.guide-box ol { margin: 0 !important; padding: 0 16px 14px !important; }
 .w-more, .more { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; overflow: visible; line-height: 1; }
 /* 세트 끝 stays dark red (theme's .btn.primary rule was turning it coral) */
 .set-ctrl .btn.primary.stop { background: #991b1b !important; border: 1px solid var(--status-danger) !important; box-shadow: none !important; color: #fff !important; }
+
+/* =============================================================================
+   Polish V2 (Gemini 2차 마감 명세)
+   ========================================================================== */
+/* P1-1 Korean line breaks: break between words, never mid-word; a word wider
+   than its box still wraps. (overflow-wrap:anywhere was tried: it made the
+   history calendar wider than the screen at 130%, so break-word it is.) */
+body { word-break: keep-all; overflow-wrap: break-word; }
+pre, code, .mono { word-break: normal; }
+
+/* P1-2 toggle switch for plain checkboxes in settings */
+input[type="checkbox"].toggle-switch {
+  appearance: none; -webkit-appearance: none; margin: 0;
+  width: 44px; height: 26px; border-radius: 9999px; flex-shrink: 0;
+  background: var(--bg-surface-3); border: 1px solid var(--border-default);
+  position: relative; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease;
+}
+input[type="checkbox"].toggle-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3); transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+input[type="checkbox"].toggle-switch:checked { background: var(--status-success); border-color: var(--status-success); }
+input[type="checkbox"].toggle-switch:checked::after { transform: translateX(18px); }
+input[type="checkbox"].toggle-switch:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.setting-line:has(.toggle-switch) { min-height: 48px; cursor: pointer; }
+
+/* P1-3 segmented buttons: one selected look everywhere (log, sensor, sensor-setup) */
+.seg button.on {
+  background: var(--bg-surface-3) !important; color: var(--text-primary) !important;
+  border-color: rgba(255, 90, 54, 0.55) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* P2 home: recovery mini ring (share of muscles recovered) */
+.rec-ring {
+  --p: 100; width: 22px; height: 22px; border-radius: 50%; flex: none;
+  background: conic-gradient(var(--status-success) calc(var(--p) * 1%), var(--bg-surface-3) 0);
+  -webkit-mask: radial-gradient(circle, transparent 6.5px, #000 7px); mask: radial-gradient(circle, transparent 6.5px, #000 7px);
+}
+.rec-ring.warn { background: conic-gradient(var(--status-warning) calc(var(--p) * 1%), var(--bg-surface-3) 0); }
+.status-card .row { align-items: center; gap: 8px; }
+
+/* P2 history card: ⋯ vertically centred on the date line, never touching the kg */
+.w-head { padding-right: 46px !important; align-items: center !important; }
+.w-card .w-more { top: 8px !important; right: 4px !important; }
+
+/* P2 camera: tools sit bottom-right above the feedback bar (top-right is the clock) */
+body.cam-live .stage-tools { flex-direction: row; }
+.cam-row-quiet {
+  justify-self: start; align-self: start; width: auto; min-height: 40px; padding: 8px 16px !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important; border-radius: 999px; opacity: 1 !important;
+  font-size: 0.9rem; margin-top: 4px;
+}
+body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important; align-items: center; }
+/* the clock capsule only as tall as its text (it was stretched to the rep counter's height
+   and ran into the tools) */
+.hud-top { align-items: flex-start; }

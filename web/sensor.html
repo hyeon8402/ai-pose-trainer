@@ -42,15 +42,15 @@
     td { text-align: center; padding: 6px 4px; border-top: 1px solid var(--line); }
     .note { margin: 0; font-size: .8rem; color: var(--muted); }
     .warn { color: var(--warn); }
-    #toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 9; max-width: 90vw; }
+    #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); background: rgba(27,32,44,.96); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-size: .9rem; z-index: 50; max-width: 90vw; }
     ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .88rem; color: #cbd5e1; }
     [hidden] { display: none !important; }
   
     .set-ctrl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
     .set-ctrl .btn { min-height: 60px; font-size: 1.15rem; font-weight: 800; white-space: normal; }
     /* GPT review 10 §16: 세트 끝 = full width, dark red, white, ■; the countdown sits where the count is */
-    .set-ctrl.counting { grid-template-columns: 1fr; }
-    .set-ctrl.counting .prep { display: none; }
+    .set-ctrl.counting, .set-ctrl.prepping { grid-template-columns: 1fr; }
+    .set-ctrl.counting .prep, .set-ctrl.prepping .prep { display: none; }
     .set-ctrl .btn.stop { background: #8f1d1d; border: 1px solid #f87171; color: #fff; }
     .set-ctrl .btn.stop::before { content: "■ "; }
     .prep { display: grid; gap: 2px; align-content: center; font-size: .8rem; color: var(--muted, #9aa3b2); }
@@ -87,10 +87,19 @@
     .big .reps b { font-size: 3rem; color: var(--text); }
     .big div { background: transparent; border: 1px solid var(--line); }
     .set-ctrl .btn { min-height: 56px; border-radius: 9999px; }
-    .seg button.on { background: #f8fafc !important; color: #0b0c10 !important; border-color: transparent !important; }
     canvas { background: transparent; border-color: var(--line); }
+    .csv-row { display: flex; justify-content: flex-end; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .csv-btn { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .82rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+    .csv-btn:disabled { display: none; }
+    details.howto { display: block; }
+    details.howto > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-weight: 800; cursor: pointer; }
+    details.howto > summary::-webkit-details-marker { display: none; }
+    details.howto > summary small { color: var(--muted); font-weight: 600; }
+    details.howto > summary small::after { content: " ›"; }
+    details.howto[open] > summary small::after { content: " ⌄"; }
+    details.howto[open] > summary { margin-bottom: 6px; }
 </style>
-  <link rel="stylesheet" href="css/theme.css?v=20261219x">
+  <link rel="stylesheet" href="css/theme.css?v=20261219z">
 </head>
 <body>
   <header>
@@ -130,8 +139,8 @@
           <option value="0">바로</option><option value="3">3초</option><option value="5">5초</option><option value="10">10초</option></select></label>
       </div>
       <p class="note" id="set-note">세트 시작을 누르고 준비 시간이 끝나면(삐 소리) 그때부터 세요. 센서를 차고 바를 잡는 동안은 세지 않아요.</p>
-      <div class="row">
-        <button class="btn grow" type="button" id="btn-csv" disabled>원본 데이터 저장 (CSV)</button>
+      <div class="csv-row">
+        <button class="link-btn csv-btn" type="button" id="btn-csv" disabled>원본 데이터 저장 (CSV) ↓</button>
       </div>
     </section>
 
@@ -148,8 +157,8 @@
       <p class="note" id="result-note">속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요.</p>
     </section>
 
-    <section class="card">
-      <b>사용법</b>
+    <details class="card howto">
+      <summary>사용법 <small>5단계 보기</small></summary>
       <ol class="steps">
         <li>센서 옆 전원 버튼을 눌러 켜요 (화면에 WAITING…)</li>
         <li><b>센서 연결</b> → 목록에서 <b>AI PT Sensor</b> 선택</li>
@@ -158,7 +167,7 @@
         <li>세트가 끝나면 kg 넣고 <b>운동 기록에 저장</b></li>
       </ol>
       <p class="note">센서 앞 버튼: 짧게 = 화면 켜기/끄기, 2초 = 전원 끄기. 5분 동안 연결이 없으면 스스로 꺼져요.</p>
-    </section>
+    </details>
   </main>
   <dialog class="sheet sensor-sheet" id="setup-sheet" aria-label="운동과 센서 위치">
     <div class="sheet-head"><b>운동과 센서 위치</b><button class="btn icon" type="button" id="setup-close" aria-label="닫기">✕</button></div>
@@ -192,6 +201,6 @@
   </dialog>
   <div id="toast" hidden></div>
   <script type="module" src="js/native.js?v=20261219h"></script>
-  <script type="module" src="js/sensor.js?v=20261219u"></script>
+  <script type="module" src="js/sensor.js?v=20261219v"></script>
 </body>
 </html>

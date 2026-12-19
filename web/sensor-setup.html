@@ -69,14 +69,19 @@
     .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .9rem; }
     .kv span:nth-child(odd) { color: var(--muted); }
     [hidden] { display: none !important; }
-  </style>
-  <link rel="stylesheet" href="css/theme.css?v=20261219x">
+      .conn-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 9999px; border: 1px solid var(--line); background: var(--card2); color: var(--muted); font-size: .82rem; font-weight: 700; }
+    .conn-chip .pill { border: 0; background: none; padding: 0; font-size: .82rem; display: inline-flex; align-items: center; gap: 6px; }
+    .conn-chip .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+    .conn-chip .pill.on { background: none; color: #f8fafc; }
+    .conn-chip .pill.on::before { background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.18); }
+</style>
+  <link rel="stylesheet" href="css/theme.css?v=20261219z">
 </head>
 <body>
   <header>
     <a class="btn icon" href="index.html" aria-label="운동 기록으로">‹</a>
     <h1>센서 설정</h1>
-    <span class="pill" id="conn-pill">연결 안 됨</span>
+    <span class="conn-chip"><span class="pill" id="conn-pill">연결 안 됨</span></span>
   </header>
   <main>
     <section class="card">

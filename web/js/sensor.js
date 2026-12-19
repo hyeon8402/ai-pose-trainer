@@ -423,6 +423,7 @@ function renderSet() {
   $("v-reps-label").textContent = st.phase === "prep" ? "준비" : "반복";
   $("v-reps").parentElement.classList.toggle("prep-now", st.phase === "prep");
   $("btn-set").parentElement.classList.toggle("counting", st.phase === "count");
+  $("btn-set").parentElement.classList.toggle("prepping", st.phase === "prep");
   $("prep-select").disabled = st.phase === "prep" || st.phase === "count";
   $("set-note").textContent = {
     idle: "세트 시작을 누르고 준비 시간이 끝나면(삐 소리) 그때부터 세요. 센서를 차고 바를 잡는 동안은 세지 않아요.",

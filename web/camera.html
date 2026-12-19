@@ -49,7 +49,7 @@
     .header-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .header-right .badge { overflow: hidden; text-overflow: ellipsis; max-width: 36vw; }
     .cam-set-btn { min-height: 44px; min-width: 56px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); background: #1b202c; color: #f3f5f9; font: inherit; font-weight: 700; }
-    .stage-tools { position: absolute; top: 12px; right: 12px; z-index: 3; display: none; flex-direction: column; gap: 8px; }
+    .stage-tools { position: absolute; bottom: 64px; right: 12px; z-index: 3; display: none; flex-direction: column; gap: 8px; }
     body.cam-live .stage-tools { display: flex; }
     .tool-btn { width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(10,12,16,.72); color: #f3f5f9; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
     .tool-btn:disabled { opacity: .35; }
@@ -130,7 +130,7 @@
       .cam-layout .tips { display: none; }
     }
   </style>
-  <link rel="stylesheet" href="css/theme.css?v=20261219x">
+  <link rel="stylesheet" href="css/theme.css?v=20261219z">
 </head>
 <body>
   <header class="app-header">
@@ -191,7 +191,6 @@
 
       <input type="file" id="file-input" accept="video/*" hidden>
       <button class="btn cam-row" id="btn-reset" type="button" disabled>영상 닫기</button>
-      <button class="cam-row-quiet" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
 
       <section class="last-card" aria-label="마지막 반복">
         <div class="last-head"><b>마지막 반복</b><button class="link-btn" id="btn-detail" type="button" aria-expanded="false" aria-controls="detail">상세 ›</button></div>
@@ -216,10 +215,11 @@
           <div><dt>폰 기울기 (각도 보정에 써요) · FPS</dt><dd id="tilt">-</dd></div>
         </dl>
       </div>
+      <button class="cam-row-quiet" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
       </div>
 
       <details class="tips">
-        <summary>카메라 놓는 법</summary>
+        <summary>도움말 · 놓는 법·녹화·점수</summary>
         <ul>
           <li><strong>스쿼트:</strong> 옆이나 45&deg; 정도 비스듬히 서서 엉덩이·무릎·발목이 보이게 해요. 정면도 인식되지만 옆이 더 정확해요.</li>
           <li><strong>팔굽혀펴기:</strong> 폰을 바닥에 세워 2~3m 떨어진 곳에 두고, 몸 옆면이 보이게 엎드려요.</li>

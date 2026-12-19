@@ -478,6 +478,10 @@ function renderHome() {
       ? `<span class="status-pill warn">피로 ${tired.length}부위</span>`
       : `<span class="status-pill good">100% 회복</span>`;
 
+  const nMuscles = Object.keys(fatigue).length || Object.keys(MUSCLES).length;
+  const recPct = Math.max(0, Math.round(100 * (1 - tired.length / nMuscles)));
+  const recoveryRing = `<span class="rec-ring ${tired.length ? "warn" : ""}" style="--p:${recPct}" role="img" aria-label="회복된 부위 ${recPct}%" title="회복된 부위 ${recPct}%"></span>`;
+
   return `
   <section class="hero-card">
     <div class="hero-top">
@@ -552,7 +556,7 @@ function renderHome() {
     <div class="row between">
       <div class="row">
         <h3>근육 회복 리포트</h3>
-        ${recoveryBadge}
+        ${recoveryRing}${recoveryBadge}
       </div>
       <button class="btn small ghost" type="button" data-goto="stats">피로도 지도 ›</button>
     </div>
@@ -2599,7 +2603,10 @@ function lineChart(rows, key) {
   const dots = pts
     .map((r, i) => `<circle class="dot ${r[key] === top ? "best" : ""}" cx="${x(i)}" cy="${y(r[key])}" r="${r[key] === top ? 5 : 3.5}"><title>${fmt(r[key])}</title></circle>`)
     .join("");
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="기록 그래프">${grid}<path class="line" d="${path}"/>${dots}${labels}</svg>`;
+  const yb = (H - pad.b).toFixed(1);
+  const area = `${path}L${x(pts.length - 1).toFixed(1)},${yb}L${x(0).toFixed(1)},${yb}Z`;
+  const fill = `<defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a36" stop-opacity=".18"/><stop offset="1" stop-color="#ff5a36" stop-opacity="0"/></linearGradient></defs><path class="area" d="${area}" fill="url(#chart-fill)" stroke="none"/>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="기록 그래프">${grid}${fill}<path class="line" d="${path}"/>${dots}${labels}</svg>`;
 }
 
 // ---- statistics tab (fatigue map, this week, trend, periods, muscles used) ------------
@@ -3084,7 +3091,7 @@ function openSettings(page = "list") {
           .map(([v, n]) => `<option value="${v}" ${soundKey() === v ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn small" type="button" data-sheet="alarm-test">▶ 듣기</button></span></div>
       <p class="legend">폰의 미디어 볼륨을 따라가요. 소리가 작으면 폰 옆 볼륨 버튼으로 미디어 볼륨도 올려 주세요.</p>
-      <label class="row between setting-line"><span>화면이 꺼져도 알림</span><input type="checkbox" id="set-bg-alarm" ${st.bgAlarm !== false ? "checked" : ""}></label>
+      <label class="row between setting-line"><span>화면이 꺼져도 알림</span><input type="checkbox" class="toggle-switch" id="set-bg-alarm" ${st.bgAlarm !== false ? "checked" : ""}></label>
       <p class="legend">휴식하는 동안 조용한 소리를 틀어 두는 방식이라, 화면이 꺼지거나 다른 앱에 있어도 알림이 울려요. 다른 앱에서 듣던 음악이 휴식 동안 멈추거나 작아질 수 있어요. 그게 불편하면 꺼 주세요.</p>
     </div>`);
     initWheels((t) => {
