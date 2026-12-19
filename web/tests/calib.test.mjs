@@ -384,3 +384,30 @@ test("16 bench reps in one long movement: the creep must not trip the runaway gu
   assert.equal(p.reps.length, 16);
   for (const r of p.reps) assert.ok(r.travelCm > 15 && r.travelCm < 32, `travel ${r.travelCm}`);
 });
+
+// 2026-12-19 08:47 — 16 bench reps, the 13th pressed low on purpose (7 cm against 22–24 cm).
+// Counted 16 live; the end-of-movement correction used to drop the low one (16 → 15).
+test("16 bench reps with one deliberately low: stays 16, the low one marked shallow", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const rows = gunzipSync(readFileSync(new URL("./data/sensor_bench_shallow16.csv.gz", import.meta.url))).toString().trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  const cal = { offset: [-0.0006767241379310729, -0.01904730134932564, -0.0485000000000006], scale: [1.0001939655172416, 0.999073388305847, 1.0001120689655176], gyroBias: [-0.8048950524737636, -0.2130847076461768, 0.38519240379810027] };
+  const corr = new Corrector(cal), p = new ImuProcessor();
+  let started = false;
+  for (const r of rows) {
+    if (r[0] > 764.646) break;
+    if (!started && r[0] >= 726.746) {
+      p.startSet();
+      started = true;
+    }
+    p.push(corr.apply({ t: r[0], a: [r[1], r[2], r[3]], g: [r[4], r[5], r[6]] }));
+  }
+  assert.equal(p.reps.length, 16, "live");
+  p.finish();
+  assert.equal(p.reps.length, 16, "after the end");
+  const shallow = p.reps.filter((r) => r.shallow);
+  assert.deepEqual(shallow.map((r) => r.n), [13]);
+  assert.ok(shallow[0].travelCm > 3 && shallow[0].travelCm < 12, `travel ${shallow[0].travelCm}`);
+  assert.equal(p.summary().shallow, 1);
+  assert.ok(p.summary().velocityLoss < 40, "the low rep does not count as fatigue");
+});

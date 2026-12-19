@@ -1,7 +1,7 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219y";
+import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv } from "./imu.js?v=20261219z";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219o";
 import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js?v=20261219d";
@@ -342,6 +342,10 @@ function renderReps() {
   }
   const reps = proc.reps;
   const s = proc.summary();
+  // shallow = kept by the end-of-movement correction as a short lift, or clearly shorter than the set's usual travel
+  const travels = reps.filter((r) => !r.shallow).map((r) => r.travelCm).sort((a, b) => a - b);
+  const median = travels.length ? travels[Math.floor(travels.length / 2)] : 0;
+  const isShallow = (r) => r.shallow || (st.phase === "done" && travels.length >= 4 && r.travelCm < median * 0.6);
   $("v-reps").textContent = reps.length;
   $("v-last-label").textContent = "마지막 속도";
   $("v-loss-label").textContent = "속도 저하";
@@ -350,8 +354,11 @@ function renderReps() {
   $("result").hidden = !reps.length;
   $("rep-head").innerHTML = "<th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th>";
   $("rep-rows").innerHTML = reps
-    .map((r) => `<tr><td>${r.n}</td><td><b>${f(r.meanVelocity)}</b></td><td>${f(r.peakVelocity)}</td><td>${f(r.travelCm, 0)}</td><td>${f(r.concentric, 1)}</td><td>${f(r.eccentric, 1)}</td></tr>`)
+    .map((r) => `<tr${isShallow(r) ? ' class="shallow"' : ""}><td>${r.n}</td><td><b>${f(r.meanVelocity)}</b></td><td>${f(r.peakVelocity)}</td><td>${f(r.travelCm, 0)}${isShallow(r) ? ' <span class="tag-shallow">얕음</span>' : ""}</td><td>${f(r.concentric, 1)}</td><td>${f(r.eccentric, 1)}</td></tr>`)
     .join("");
+  const nShallow = reps.filter(isShallow).length;
+  $("shallow-note").hidden = !nShallow;
+  $("shallow-note").textContent = nShallow ? `얕게 올린 반복 ${nShallow}개도 횟수에 들어 있어요 (표에 '얕음'). 다른 반복보다 이동 거리가 많이 짧은 거예요.` : "";
   $("result-note").textContent = "속도는 센서 값을 적분해서 구한 추정치예요. 잠깐이라도 멈춘 순간(맨 위, 세트 끝)에 숫자가 바로잡혀요. 시작 전에 '준비됨'이 안 떴다면 처음 몇 회 속도가 낮게 나올 수 있어요.";
 }
 

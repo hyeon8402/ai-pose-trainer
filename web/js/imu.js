@@ -384,7 +384,32 @@ export class ImuProcessor {
       if (r.eccentric == null && this.pendingEcc && start - this.pendingEcc.end < 1.5) r.eccentric = this.pendingEcc.dur;
     }
     this.pendingEcc = det.phase === "ecc" && det.ecc ? { dur: t[n - 1] - det.ecc.start, end: t[n - 1] } : null;
-    this.final.push(...det.reps);
+    // A rep counted live but too short for the corrected numbers (a deliberately low press:
+    // under minTravel) used to vanish here, so 16 pressed showed 16 and then 15. Keep it, marked
+    // shallow, when the corrected speed does show a small lift at that moment (2026-12-19).
+    const kept = [...det.reps];
+    // only inside a real run of reps (a long movement with full reps around it): a lone wobble
+    // that the correction removes should stay removed
+    if (span > LONG_MOVE && det.reps.length >= 3) {
+      // where to look: only where the live count had a rep. (Also filling holes in the rhythm was
+      // tried: it brought back a rack movement in the 04:30 ten-rep recording, so not done.)
+      const spots = this.live.reps.filter((l) => !det.reps.some((r) => Math.abs(r.at - l.at) < 0.9)).map((l) => l.at);
+      if (spots.length) {
+        const soft = new RepDetector({ ...this.o, minTravel: SHALLOW_MIN, moveSpeed: this.o.moveSpeed / 2 });
+        for (let i = 0; i < n; i++) soft.push(t[i], vv[i]);
+        soft.push(t[n - 1] + 0.01, 0);
+        const free = soft.reps.filter((r) => !det.reps.some((d) => r.at > d.at - d.concentric - 0.2 && r.at - r.concentric < d.at + 0.2));
+        for (const at of spots) {
+          const near = free.filter((r) => !r.used && Math.abs(r.at - at) < 1.2).sort((x, y) => y.travelCm - x.travelCm)[0];
+          if (!near) continue;
+          near.used = true;
+          const { used, ...rep } = near;
+          kept.push({ ...rep, shallow: true });
+        }
+        kept.sort((x, y) => x.at - y.at);
+      }
+    }
+    this.final.push(...kept);
     return "settled";
   }
 
@@ -392,10 +417,13 @@ export class ImuProcessor {
   summary() {
     const r = this.reps;
     if (!r.length) return { reps: 0 };
-    const v = r.map((x) => x.meanVelocity);
+    // speed numbers come from the full reps (a shallow one is slow by design, not by fatigue)
+    const full = r.filter((x) => !x.shallow);
+    const v = (full.length ? full : r).map((x) => x.meanVelocity);
     const best = Math.max(...v);
     return {
       reps: r.length,
+      shallow: r.length - full.length,
       meanVelocity: v.reduce((a, b) => a + b, 0) / v.length,
       bestVelocity: best,
       lastVelocity: v[v.length - 1],
@@ -405,6 +433,7 @@ export class ImuProcessor {
   }
 }
 
+const SHALLOW_MIN = 0.03; // m — a live-counted rep that settles shorter than minTravel but longer than this stays, marked shallow
 const LONG_MOVE = 4; // s — a movement longer than this gets the per-cycle correction in settle
 
 /**

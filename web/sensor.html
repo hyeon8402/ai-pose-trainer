@@ -88,6 +88,8 @@
     .big div { background: transparent; border: 1px solid var(--line); }
     .set-ctrl .btn { min-height: 56px; border-radius: 9999px; }
     canvas { background: transparent; border-color: var(--line); }
+    .tag-shallow { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: .68rem; font-weight: 800; color: #f59e0b; border: 1px solid rgba(245,158,11,.45); vertical-align: 1px; white-space: nowrap; }
+    tr.shallow td { color: var(--muted); }
     .csv-row { display: flex; justify-content: flex-end; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
     .csv-btn { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .82rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
     .csv-btn:disabled { display: none; }
@@ -151,6 +153,7 @@
         <button class="btn small" type="button" id="btn-undrop" hidden>되돌리기</button>
         <span class="muted small-note">랙에 거는 동작 같은 게 마지막에 세졌으면 빼요</span>
       </div>
+      <p class="note" id="shallow-note" hidden></p>
       <table><thead><tr id="rep-head"><th>#</th><th>평균 m/s</th><th>최고 m/s</th><th>이동 cm</th><th>올림 s</th><th>내림 s</th></tr></thead><tbody id="rep-rows"></tbody></table>
       <div class="row"><input type="number" id="kg" inputmode="decimal" placeholder="kg" style="width:90px">
         <button class="btn primary grow" type="button" id="btn-save">운동 기록에 저장</button></div>
@@ -201,6 +204,6 @@
   </dialog>
   <div id="toast" hidden></div>
   <script type="module" src="js/native.js?v=20261219h"></script>
-  <script type="module" src="js/sensor.js?v=20261219y"></script>
+  <script type="module" src="js/sensor.js?v=20261219z"></script>
 </body>
 </html>
