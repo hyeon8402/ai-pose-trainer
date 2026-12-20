@@ -82,18 +82,7 @@ const NAMES = JSON.parse(fs.readFileSync(new URL("../web/models/muscles.json", i
     if (!done) bad.push(`${NAMES[id]}: 보이는 안쪽 점 못 찾음`);
   }
   ok(`19개 근육 탭 (${good}/${tried})`, good === 19 && tried === 19, bad.join(", "));
-  // 무색 띠(패치 0)는 선택 안 됨
-  const zero = await p.evaluate(() => {
-    const v = globalThis.__map3d; const s = v.surface(); const g = s.mesh.geometry, uv = g.attributes.uv, map = s.mesh.material.map; map.updateMatrix(); const m = map.matrix.elements;
-    for (let i = 0; i < uv.count; i += 3) { const u0 = uv.getX(i), v0 = uv.getY(i); const u = m[0] * u0 + m[3] * v0 + m[6], vv = m[1] * u0 + m[4] * v0 + m[7];
-      if (s.patch[Math.floor(vv * 4096) * 4096 + Math.floor(u * 4096)] === 0 && s.ids[i]) return i; } return -1; });
-  if (zero >= 0) {
-    let checked = false;
-    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { await p.evaluate((a) => globalThis.__map3d.setView(a), a); const pt = await p.evaluate((vi) => globalThis.__map3d.screenOfVertex(vi), zero); if (!pt) continue;
-      const near = await p.evaluate(([x, y]) => { const v = globalThis.__map3d; return v.muscleAt(x, y); }, [pt.x, pt.y]);
-      if (near === null) { checked = true; break; } }
-    ok("무색 띠(패치 0) 정점 위는 선택 없음", checked);
-  }
+  // 무색 띠(패치 0)의 실제 터치·선택 해제는 e2e/map3d-touch.mjs (후보가 없으면 실패)
   ok("JS 오류 없음", !p.errs.length, p.errs.join(" | "));
   await c.close();
 }

@@ -3102,7 +3102,7 @@ function renderStats() {
 /** The fatigue map in 3D (the default), unless the phone can't or the user picked a picture. */
 const is3d = () => (state.data.settings.bodyStyle ?? "3d") === "3d" && !state.no3d;
 const fatigueNow = () => muscleFatigue(state.data.workouts, Date.now() + state.st.fatigueAt * 3600 * 1000, exList());
-const MAP3D = "./body3d.js?v=20261220c";
+const MAP3D = "./body3d.js?v=20261220d";
 function attach3d(fatigue) {
   requestAnimationFrame(async () => {
     const host = $("map3d-host");
@@ -3125,6 +3125,12 @@ function attach3d(fatigue) {
           if (el && f[m]) el.innerHTML = muscleDetail(m, f[m], at);
           mod.recolor3d(f, m);
         },
+        onClear: () => {
+          state.pickedMuscle = null;
+          const el = $("fatigue-detail");
+          if (el) el.innerHTML = fatigueHint();
+          mod.recolor3d(fatigueNow(), null);
+        },
       });
       if (!current()) return;
       if (!ok) return toPicture();
@@ -3140,6 +3146,9 @@ function attach3d(fatigue) {
     }
   });
 }
+
+const fatigueHint = () =>
+  `<span class="muted small-text">${state.data.workouts.length ? "그림에서 부위를 누르면 자세히 볼 수 있어요" : "운동 기록을 쌓으면 부위별 부하가 색으로 표시돼요"}</span>`;
 
 function fatigueCard() {
   const st = state.st;
@@ -3162,7 +3171,7 @@ function fatigueCard() {
     <div class="row between small-text muted"><span>7일 전</span><button class="btn small" type="button" data-st="fatigueAt" data-v="0">지금</button><span>3일 뒤</span></div>
     <div id="fatigue-detail">${picked
       ? muscleDetail(state.pickedMuscle, picked, at)
-      : `<span class="muted small-text">${state.data.workouts.length ? "그림에서 부위를 누르면 자세히 볼 수 있어요" : "운동 기록을 쌓으면 부위별 부하가 색으로 표시돼요"}</span>`}</div>
+      : fatigueHint()}</div>
     <details class="tips"><summary>부위별 상태</summary>
       <div class="bars" id="fatigue-bars">${fatigueBars(list)}</div>
       <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 22시간마다 피로가 절반으로 줄어든다고 보고, 주 근육은 1세트, 보조 근육은 0.5세트로 세요. 힘든 세트 8개를 방금 했으면 100%예요. RIR이 낮을수록(힘들게 할수록) 더 쌓이고, RIR을 안 적으면 RIR 2로 봐요. 18시간 안에 쓴 부위는 낮게 나와도 '회복됨' 대신 '가볍게 씀'으로 보여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>

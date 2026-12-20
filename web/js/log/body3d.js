@@ -36,6 +36,9 @@ export const MUSCLE_IDS = Object.keys(MUSCLES);
 // a surface this close to side-on may borrow the other picture's muscle when its own has none
 export const SIDE = 0.35;
 const PAL = 24; // palette slots (>= muscles + 1)
+// a second tap within this time (and 30 px) is a double tap: zoom there, no pick. The single tap
+// waits exactly as long, so the two can never disagree (12-20 GPT 11번: 280 vs 300 left a gap).
+export const DOUBLE_TAP_MS = 300;
 
 let viewer = null; // one viewer for the app; its canvas moves into each new map
 let failed = false;
@@ -275,6 +278,7 @@ function makeViewer() {
     fatigue: {},
     host: null,
     onPick: () => {},
+    onClear: () => {}, // a tap on an uncoloured band of the 3D mask (patch 0)
     renders: 0,
     idMap,
     mode: "projection", // or "surface" once the 3D mask is in
@@ -553,7 +557,7 @@ function makeViewer() {
     if (e.type !== "pointerup" || !was || was.moved || performance.now() - was.t > 400) return;
     // a tap: wait a moment in case a second tap makes it a double tap (zoom there)
     const now = performance.now();
-    if (lastTap && now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+    if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
       clearTimeout(tapTimer);
       lastTap = null;
       zoomAt(e.clientX, e.clientY);
@@ -563,9 +567,10 @@ function makeViewer() {
     const { clientX, clientY } = e;
     tapTimer = setTimeout(() => {
       lastTap = null;
-      const m = muscleAt(clientX, clientY);
-      if (m) v.onPick(m);
-    }, 280);
+      const t = tapAt(clientX, clientY);
+      if (t.muscle) v.onPick(t.muscle);
+      else if (t.clear) v.onClear(); // only a deliberate "no muscle" band clears; background and blended borders do nothing
+    }, DOUBLE_TAP_MS);
   };
   on(canvas, "pointerup", end);
   on(canvas, "pointercancel", end);
@@ -578,20 +583,33 @@ function makeViewer() {
     ray.setFromCamera(new T.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
     return ray.intersectObject(body, true)[0] ?? null;
   }
-  /** The muscle under a screen point — the same map and rule as the colours. */
-  function muscleAt(clientX, clientY) {
+  /**
+   * What a tap at a screen point means: { muscle } for a muscle, { clear: true } on a band the 3D
+   * mask marks as no muscle (patch 0), or {} for background or a border too blended to call.
+   */
+  function tapAt(clientX, clientY) {
     const hit = hitAt(clientX, clientY);
-    if (!hit) return null;
+    if (!hit) return {};
     if (v.mode === "surface") {
       const map = surf.mesh.material.map;
       let uv = null;
       if (surf.patch && hit.uv && map) {
         map.updateMatrix();
         uv = hit.uv.clone().applyMatrix3(map.matrix); // the same transform as vMapUv
+        const x = Math.min(PATCH_SIZE - 1, Math.max(0, Math.floor(uv.x * PATCH_SIZE)));
+        const y = Math.min(PATCH_SIZE - 1, Math.max(0, Math.floor(uv.y * PATCH_SIZE)));
+        if (surf.patch[y * PATCH_SIZE + x] === 0) return { clear: true };
       }
       const id = surfaceIdAt(surf.ids, surf.patch, hit.face, hit.barycoord, uv);
-      return id ? v.order[id] ?? null : null;
+      return id ? { muscle: v.order[id] ?? null } : {};
     }
+    return { muscle: projectionMuscle(hit) };
+  }
+  /** The muscle under a screen point — the same map and rule as the colours. */
+  function muscleAt(clientX, clientY) {
+    return tapAt(clientX, clientY).muscle ?? null;
+  }
+  function projectionMuscle(hit) {
     const inv = uniforms.uBodyInv.value;
     const p = hit.point.clone().applyMatrix4(inv);
     const nObj = hit.normal ?? hit.face?.normal ?? new T.Vector3(1, 0, 0); // interpolated, like the shader
@@ -624,6 +642,20 @@ function makeViewer() {
     return { x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height, depth: s.z };
   };
   v.surface = () => surf;
+  /** For tests: what the first surface under a screen point holds (patch texel, vertex number). */
+  v.hitInfo = (x, y) => {
+    const hit = hitAt(x, y);
+    if (!hit || !surf) return null;
+    const map = surf.mesh.material.map;
+    map.updateMatrix();
+    const uv = hit.uv.clone().applyMatrix3(map.matrix);
+    const px = Math.min(PATCH_SIZE - 1, Math.max(0, Math.floor(uv.x * PATCH_SIZE)));
+    const py = Math.min(PATCH_SIZE - 1, Math.max(0, Math.floor(uv.y * PATCH_SIZE)));
+    const local = hit.point.clone().applyMatrix4(uniforms.uBodyInv.value);
+    const w = [hit.barycoord.x, hit.barycoord.y, hit.barycoord.z];
+    const base = surf.ids[[hit.face.a, hit.face.b, hit.face.c][w.indexOf(Math.max(...w))]];
+    return { patch: surf.patch ? surf.patch[py * PATCH_SIZE + px] : null, base, y: local.y, z: local.z, x: local.x };
+  };
   v.setDebug = (colors) => {
     v.debug = colors;
     recolor();
@@ -678,9 +710,10 @@ function makeViewer() {
 
 /**
  * Put the 3D map into `host` (replacing what is there once the model has loaded), coloured by
- * `fatigue`. `onPick(muscle)` is called when a muscle is tapped. Resolves false if 3D can't run.
+ * `fatigue`. `onPick(muscle)` is called when a muscle is tapped, `onClear()` when an uncoloured band
+ * (no muscle) is. Resolves false if 3D can't run.
  */
-export async function mount3d(host, fatigue, { picked = null, onPick = () => {} } = {}) {
+export async function mount3d(host, fatigue, { picked = null, onPick = () => {}, onClear = () => {} } = {}) {
   if (!supported3d()) return false;
   let v = viewer;
   try {
@@ -689,6 +722,7 @@ export async function mount3d(host, fatigue, { picked = null, onPick = () => {} 
       viewer = v;
     }
     v.onPick = onPick;
+    v.onClear = onClear;
     v.fatigue = fatigue;
     v.picked = picked;
     v.host = host;
