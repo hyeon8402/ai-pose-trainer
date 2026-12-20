@@ -666,3 +666,8 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 .focus-btns .add-wide { grid-column: 1 / -1; }
 .focus-sets .set-row.header { padding: 0 0 2px; background: none; border: 0; min-height: 0; }
 .confirm-dialog .btn:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+.map3d-views .distinct-btn.on { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; }
+.map3d-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 4px 0; font-size: .72rem; color: var(--text-secondary); }
+.map3d-legend[hidden] { display: none; }
+.map3d-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.map3d-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

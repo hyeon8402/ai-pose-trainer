@@ -25,8 +25,8 @@ import { fatigueColor } from "./body.js";
 
 const MODEL = "models/body.glb?v=1";
 const MASK = "models/muscles.u8?v=3";
-const MASK_META = "models/muscles.json?v=11";
-const PATCH = "models/muscle-patch.png?v=11";
+const MASK_META = "models/muscles.json?v=12";
+const PATCH = "models/muscle-patch.png?v=12";
 const PATCH_SIZE = 4096;
 const KEEP = 255;
 // model units → body.webp pixels: front view looks at +x (picture x = cx - z), back at -x
@@ -39,6 +39,16 @@ const PAL = 24; // palette slots (>= muscles + 1)
 // a second tap within this time (and 30 px) is a double tap: zoom there, no pick. The single tap
 // waits exactly as long, so the two can never disagree (12-20 GPT 11번: 280 vs 300 left a gap).
 export const DOUBLE_TAP_MS = 300;
+// "구분 색": every muscle its own colour instead of fatigue, to see where one muscle ends and the
+// next begins (for checking the mask on the phone). Neighbours get far-apart hues.
+export const DISTINCT = {
+  chest: "#22c55e", frontDelt: "#ef4444", sideDelt: "#f472b6", rearDelt: "#a855f7",
+  biceps: "#facc15", triceps: "#14b8a6", forearms: "#fb923c",
+  abs: "#8b5cf6", obliques: "#f59e0b",
+  traps: "#06b6d4", upperBack: "#84cc16", lats: "#3b82f6", lowerBack: "#e879f9",
+  glutes: "#f43f5e", quads: "#0ea5e9", hamstrings: "#eab308", adductors: "#a3e635", abductors: "#c084fc", calves: "#10b981",
+};
+const DISTINCT_KEY = "ai-pose-trainer.map3dDistinct";
 
 let viewer = null; // one viewer for the app; its canvas moves into each new map
 let failed = false;
@@ -232,8 +242,14 @@ function makeViewer() {
   wrap.className = "map3d-wrap";
   const bar = document.createElement("div");
   bar.className = "map3d-views";
-  bar.innerHTML = `<button type="button" data-view="front">앞</button><button type="button" data-view="back">뒤</button><button type="button" data-view="reset">전체 보기</button>`;
-  wrap.append(canvas, bar);
+  bar.innerHTML = `<button type="button" data-view="front">앞</button><button type="button" data-view="back">뒤</button><button type="button" data-view="reset">전체 보기</button><button type="button" data-view="distinct" class="distinct-btn" aria-pressed="false">구분 색</button>`;
+  const legend = document.createElement("div");
+  legend.className = "map3d-legend";
+  legend.hidden = true;
+  legend.innerHTML = Object.entries(DISTINCT)
+    .map(([m, c]) => `<span><i style="background:${c}"></i>${MUSCLES[m]?.name ?? m}</span>`)
+    .join("");
+  wrap.append(canvas, bar, legend);
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(26, 1, 0.05, 20);
@@ -284,7 +300,11 @@ function makeViewer() {
     mode: "projection", // or "surface" once the 3D mask is in
     order: ["none", ...MUSCLE_IDS], // palette slot → muscle name
     debug: null, // tests: { muscle: "#hex" } instead of fatigue colours
+    distinct: false, // "구분 색" switch
   };
+  try {
+    v.distinct = localStorage.getItem(DISTINCT_KEY) === "1";
+  } catch (_e) {}
 
   const f = FIT;
   const glsl = (x) => x.toFixed(4);
@@ -420,7 +440,8 @@ function makeViewer() {
     const surface = v.mode === "surface";
     v.order.forEach((m, i) => {
       if (!i) return;
-      const hex = v.debug ? v.debug[m] : (v.fatigue[m]?.percent ?? 0) >= 5 ? fatigueColor(v.fatigue[m].percent) : null;
+      const colors = v.debug || (v.distinct ? DISTINCT : null);
+      const hex = colors ? colors[m] : (v.fatigue[m]?.percent ?? 0) >= 5 ? fatigueColor(v.fatigue[m].percent) : null;
       const picked = surface && m === v.picked;
       if (!hex && !picked) return;
       const c = new T.Color(hex || "#ffffff"); // sRGB hex → linear, as the shader works in linear
@@ -429,6 +450,10 @@ function makeViewer() {
       pal[i].set(c.r, c.g, c.b, surface ? (picked && !hex ? 0.55 : 0.82) : 1);
     });
     uniforms.uPicked.value = !surface && v.picked ? MUSCLE_IDS.indexOf(v.picked) + 1 : 0;
+    const btn = bar.querySelector(".distinct-btn");
+    btn.classList.toggle("on", v.distinct);
+    btn.setAttribute("aria-pressed", String(v.distinct));
+    legend.hidden = !v.distinct;
     request();
   }
 
@@ -509,6 +534,13 @@ function makeViewer() {
     const b = e.target.closest("[data-view]");
     if (!b) return;
     const view = b.dataset.view;
+    if (view === "distinct") {
+      v.distinct = !v.distinct;
+      try {
+        localStorage.setItem(DISTINCT_KEY, v.distinct ? "1" : "0");
+      } catch (_e) {}
+      return recolor();
+    }
     turnTo(view === "back" ? Math.PI : view === "front" ? 0 : 0.35);
   });
 
