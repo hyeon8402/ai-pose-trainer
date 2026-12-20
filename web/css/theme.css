@@ -636,3 +636,7 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 .map3d-canvas { display: block; touch-action: pan-y; cursor: grab; }
 .map3d-hint { margin: 8px 0 0; text-align: center; font-size: .76rem; color: var(--text-muted); }
 .credits { margin-top: 10px; }
+.fatigue-legend i.none { background: transparent; border: 1px solid var(--border-strong, #555); box-sizing: border-box; }
+.map3d-wrap { position: relative; }
+.map3d-views { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
+.map3d-views button { min-width: 48px; min-height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--border-default); background: rgba(14,16,22,.72); color: var(--text-primary); font: inherit; font-size: .78rem; font-weight: 700; backdrop-filter: blur(6px); }
