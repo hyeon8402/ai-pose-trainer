@@ -25,8 +25,8 @@ import { fatigueColor } from "./body.js";
 
 const MODEL = "models/body.glb?v=1";
 const MASK = "models/muscles.u8?v=3";
-const MASK_META = "models/muscles.json?v=13";
-const PATCH = "models/muscle-patch.png?v=13";
+const MASK_META = "models/muscles.json?v=14";
+const PATCH = "models/muscle-patch.png?v=14";
 const PATCH_SIZE = 4096;
 const KEEP = 255;
 // model units → body.webp pixels: front view looks at +x (picture x = cx - z), back at -x
