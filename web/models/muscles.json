@@ -154,9 +154,9 @@
   "file": "muscle-patch.png",
   "size": 4096,
   "keep": 255,
-  "source": "collab/3d/muscles-19/uv-v15/patch.png",
+  "source": "collab/3d/muscles-19/uv-v16/patch.png",
   "note": "0 = 무색, 1~19 = 근육, 255 = 정점 마스크 그대로. vMapUv(텍스처 변환 후) 기준, 행 0 = v 0",
-  "sha256": "601a209afe478735ce64d48b1ba0a5b8a531cb82455848016fcf00b9ffda6d5d"
+  "sha256": "006baa43ffc21c3b52a58ad8084227e59b8ebf35ed57c7de55416e1b932ca96f"
  },
  "mask": "collab/3d/muscles-19/chest-calves-v3/muscles.u8"
 }
