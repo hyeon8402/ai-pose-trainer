@@ -1,0 +1,162 @@
+{
+ "model": "web/models/body.glb",
+ "modelSha256": "dc56c187aa39eefdfb3d1f9c4095786d6bbf5560127f5a81941e9b621f5ca501",
+ "maskSha256": "c733d48504b70b7233f6b74ec4725c0226c78a5c2f72f4b8939d75a5207be851",
+ "vertexCount": 110220,
+ "triangles": 199960,
+ "ids": [
+  "none",
+  "chest",
+  "frontDelt",
+  "sideDelt",
+  "rearDelt",
+  "biceps",
+  "triceps",
+  "forearms",
+  "abs",
+  "obliques",
+  "traps",
+  "upperBack",
+  "lats",
+  "lowerBack",
+  "glutes",
+  "quads",
+  "hamstrings",
+  "adductors",
+  "abductors",
+  "calves"
+ ],
+ "counts": [
+  31020,
+  4352,
+  1208,
+  2461,
+  1718,
+  3924,
+  4438,
+  11634,
+  3389,
+  4895,
+  3552,
+  1647,
+  3854,
+  2247,
+  4101,
+  11900,
+  5511,
+  2518,
+  3597,
+  2254
+ ],
+ "previewColors": [
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   34,
+   188,
+   154
+  ],
+  [
+   248,
+   182,
+   78
+  ],
+  [
+   96,
+   155,
+   236
+  ],
+  [
+   172,
+   129,
+   235
+  ],
+  [
+   89,
+   184,
+   250
+  ],
+  [
+   242,
+   125,
+   57
+  ],
+  [
+   86,
+   202,
+   183
+  ],
+  [
+   238,
+   161,
+   67
+  ],
+  [
+   180,
+   123,
+   220
+  ],
+  [
+   83,
+   154,
+   237
+  ],
+  [
+   249,
+   184,
+   71
+  ],
+  [
+   35,
+   182,
+   149
+  ],
+  [
+   177,
+   124,
+   230
+  ],
+  [
+   235,
+   121,
+   81
+  ],
+  [
+   88,
+   154,
+   255
+  ],
+  [
+   236,
+   172,
+   53
+  ],
+  [
+   165,
+   116,
+   222
+  ],
+  [
+   67,
+   190,
+   152
+  ],
+  [
+   57,
+   188,
+   161
+  ]
+ ],
+ "patch": {
+  "file": "muscle-patch.png",
+  "size": 4096,
+  "keep": 255,
+  "source": "collab/3d/muscles-19/uv-v11/patch.png",
+  "note": "0 = 무색, 1~19 = 근육, 255 = 정점 마스크 그대로. vMapUv(텍스처 변환 후) 기준, 행 0 = v 0",
+  "sha256": "cfce67d75db41b3ee05987a6d4e76500565da5f12d227bfe43f3756981d618b2"
+ },
+ "mask": "collab/3d/muscles-19/chest-calves-v3/muscles.u8"
+}

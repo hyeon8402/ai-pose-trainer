@@ -9,15 +9,26 @@
 // same map with the same rule, so what you see is what you tap. Moving the time slider changes
 // only the palette. FIT is how the model was matched to the picture (same height, centred).
 //
+// Since 12-20 (GPT 3D review, v11) the muscles come from a mask made on the 3D model itself when
+// it is there: one muscle number per vertex (models/muscles.u8, made for this exact body.glb —
+// checked by SHA-256) plus a 4096² UV patch that redraws the borders (models/muscle-patch.png:
+// 0 = no muscle, 1–19 = muscle, 255 = keep the vertex number). Colours and taps both read it. The
+// 2D projection above stays as the fallback when the mask, the model or WebGL features don't fit.
+//
 // Drawing happens only when something changes; the slow first spin stops at the first touch and
 // never runs while the card is off screen or the app is hidden.
 
-import * as T from "../../vendor/three-bundle.js?v=0.187.1";
+import * as T from "../../vendor/three-bundle.js?v=0.187.2";
 import { PHOTO, regionPolygons, smoothPath } from "./body-photo.js";
 import { MUSCLES } from "./catalog.js";
 import { fatigueColor } from "./body.js";
 
 const MODEL = "models/body.glb?v=1";
+const MASK = "models/muscles.u8?v=3";
+const MASK_META = "models/muscles.json?v=11";
+const PATCH = "models/muscle-patch.png?v=11";
+const PATCH_SIZE = 4096;
+const KEEP = 255;
 // model units → body.webp pixels: front view looks at +x (picture x = cx - z), back at -x
 export const FIT = { y0: 0.4895, front: { cx: 224, top: 7, s: 983 / 0.979 }, back: { cx: 672, top: 6, s: 971 / 0.979 } };
 /** Fixed muscle numbers: 0 = no muscle, 1… in catalog order. */
@@ -89,6 +100,117 @@ export function idAtBody(map, p, nx, w = PHOTO.width, h = PHOTO.height) {
   return at(nx >= 0 ? "back" : "front");
 }
 
+async function sha256(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  return [...d].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * An 8-bit greyscale PNG (no interlace) → raw bytes, decoded here: the browser's image path would
+ * need a 64 MB RGBA canvas for 4096² and may apply colour management. Null for any other PNG.
+ */
+export async function decodeGrayPng(buf) {
+  const d = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  if (d.getUint32(0) !== 0x89504e47 || typeof DecompressionStream === "undefined") return null;
+  let w = 0;
+  let h = 0;
+  const parts = [];
+  for (let i = 8; i + 8 <= u8.length; ) {
+    const len = d.getUint32(i);
+    const type = String.fromCharCode(...u8.subarray(i + 4, i + 8));
+    if (type === "IHDR") {
+      w = d.getUint32(i + 8);
+      h = d.getUint32(i + 12);
+      const [depth, color, , , interlace] = u8.subarray(i + 16, i + 21);
+      if (depth !== 8 || color !== 0 || interlace !== 0) return null;
+    } else if (type === "IDAT") parts.push(u8.subarray(i + 8, i + 8 + len));
+    else if (type === "IEND") break;
+    i += 12 + len;
+  }
+  if (!w || !h || !parts.length) return null;
+  const raw = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  if (raw.length !== (w + 1) * h) return null;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (w + 1)];
+    const src = y * (w + 1) + 1;
+    const o = y * w;
+    if (f === 0) {
+      out.set(raw.subarray(src, src + w), o);
+      continue;
+    }
+    for (let x = 0; x < w; x++) {
+      const a = x ? out[o + x - 1] : 0; // left
+      const b = y ? out[o - w + x] : 0; // up
+      const c = x && y ? out[o - w + x - 1] : 0; // up-left
+      let pred = 0;
+      if (f === 1) pred = a;
+      else if (f === 2) pred = b;
+      else if (f === 3) pred = (a + b) >> 1;
+      else if (f === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      } else if (f !== 0) return null;
+      out[o + x] = (raw[src + x] + pred) & 255;
+    }
+  }
+  return { w, h, data: out };
+}
+
+/** The UV patch as raw bytes (one per texel, row 0 = v 0), or null. */
+async function loadPatch(meta) {
+  try {
+    const res = await fetch(PATCH);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    if (meta.patch?.sha256 && (await sha256(buf)) !== meta.patch.sha256) return null;
+    const img = await decodeGrayPng(buf);
+    return img && img.w === PATCH_SIZE && img.h === PATCH_SIZE ? img.data : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+/** The surface mask (vertex numbers + names), checked against the model bytes, or null. */
+async function loadMask(modelBuf) {
+  try {
+    const [mres, jres] = await Promise.all([fetch(MASK), fetch(MASK_META)]);
+    if (!mres.ok || !jres.ok) return null;
+    const meta = await jres.json();
+    const ids = new Uint8Array(await mres.arrayBuffer());
+    if (meta.ids?.[0] !== "none" || meta.ids.length > PAL) return null;
+    const [ms, gs] = await Promise.all([sha256(ids), sha256(modelBuf)]);
+    if (ms !== meta.maskSha256 || gs !== meta.modelSha256) return null;
+    return { ids, meta };
+  } catch (_e) {
+    return null;
+  }
+}
+
+/**
+ * Which muscle number a surface point shows: the patch texel at its (texture-transformed) UV when
+ * that holds a muscle or "none", else the vertex numbers weighed by the barycentric position —
+ * a number needs more than half the weight, so a tap right on a blended border picks nothing.
+ */
+export function surfaceIdAt(ids, patch, face, bary, uv) {
+  if (patch && uv) {
+    const x = Math.min(PATCH_SIZE - 1, Math.max(0, Math.floor(uv.x * PATCH_SIZE)));
+    const y = Math.min(PATCH_SIZE - 1, Math.max(0, Math.floor(uv.y * PATCH_SIZE)));
+    const p = patch[y * PATCH_SIZE + x];
+    if (p !== KEEP) return p;
+  }
+  const votes = new Map();
+  for (const [vi, w] of [[face.a, bary.x], [face.b, bary.y], [face.c, bary.z]]) votes.set(ids[vi], (votes.get(ids[vi]) || 0) + w);
+  let best = 0;
+  let bw = 0;
+  for (const [id, w] of votes) if (w > bw) [best, bw] = [id, w];
+  return bw > 0.5 ? best : 0;
+}
+
 function makeViewer() {
   const ac = new AbortController();
   const on = (el, type, fn, opts = {}) => el.addEventListener(type, fn, { ...opts, signal: ac.signal });
@@ -134,6 +256,8 @@ function makeViewer() {
     uIds: { value: idTex },
     uPal: { value: pal },
     uPicked: { value: 0 },
+    uPatch: { value: null },
+    uHasPatch: { value: false },
     uBodyInv: { value: new T.Matrix4() },
   };
 
@@ -153,6 +277,9 @@ function makeViewer() {
     onPick: () => {},
     renders: 0,
     idMap,
+    mode: "projection", // or "surface" once the 3D mask is in
+    order: ["none", ...MUSCLE_IDS], // palette slot → muscle name
+    debug: null, // tests: { muscle: "#hex" } instead of fatigue colours
   };
 
   const f = FIT;
@@ -205,18 +332,76 @@ function makeViewer() {
     mat.needsUpdate = true;
   };
 
+  // the 3D mask: palette by vertex number (interpolated across a triangle), the UV patch on top
+  const patchSurface = (mat) => {
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", `#include <common>\nattribute float muscleId;\nuniform vec4 uPal[${PAL}];\nvarying vec4 vTint;`)
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 c = uPal[int(muscleId + 0.5)]; vTint = vec4(c.rgb * c.a, c.a); }");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>\nuniform vec4 uPal[${PAL}];\nuniform sampler2D uPatch;\nuniform bool uHasPatch;\nvarying vec4 vTint;`)
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+          {
+            vec4 t = vTint;
+            #ifdef USE_MAP
+            if (uHasPatch) {
+              ivec2 q = clamp(ivec2(floor(vMapUv * ${PATCH_SIZE}.0)), ivec2(0), ivec2(${PATCH_SIZE - 1}));
+              int pid = int(texelFetch(uPatch, q, 0).r * 255.0 + 0.5);
+              if (pid < ${PAL}) { vec4 c = uPal[pid]; t = vec4(c.rgb * c.a, c.a); }
+            }
+            #endif
+            float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+            diffuseColor.rgb = diffuseColor.rgb * (1.0 - t.a) + t.rgb * (0.45 + lum * 1.1);
+          }`,
+        );
+    };
+    mat.customProgramCacheKey = () => "ai-pt-surface-v11";
+    mat.needsUpdate = true;
+  };
+  let surf = null; // { ids, patch, meta }
+
   v.ready = (async () => {
     const loader = new T.GLTFLoader();
     loader.setMeshoptDecoder(T.MeshoptDecoder);
-    const gltf = await loader.loadAsync(MODEL);
+    const res = await fetch(MODEL);
+    if (!res.ok) throw new Error(`model ${res.status}`);
+    const modelBuf = await res.arrayBuffer();
+    const forced = globalThis.location?.search.match(/map3d=(projection|surface|nopatch)/)?.[1];
+    const [gltf, mask] = await Promise.all([loader.parseAsync(modelBuf.slice(0), ""), forced === "projection" ? null : loadMask(modelBuf)]);
     body = gltf.scene;
     body.rotation.y = -Math.PI / 2; // the model faces +x
     body.traverse((o) => {
       if (!o.isMesh) return;
       meshes.push(o);
-      patch(o.material);
     });
     if (!meshes.length) throw new Error("no mesh in model");
+    const one = meshes.length === 1 ? meshes[0] : null;
+    if (mask && one && one.geometry.attributes.position.count === mask.ids.length && mask.meta.vertexCount === mask.ids.length) {
+      const patchBytes = forced === "nopatch" || !one.material.map ? null : await loadPatch(mask.meta);
+      one.geometry.setAttribute("muscleId", new T.BufferAttribute(mask.ids, 1));
+      if (patchBytes) {
+        const tex = new T.DataTexture(patchBytes, PATCH_SIZE, PATCH_SIZE, T.RedFormat, T.UnsignedByteType);
+        tex.minFilter = tex.magFilter = T.NearestFilter;
+        tex.generateMipmaps = false;
+        tex.flipY = false;
+        tex.unpackAlignment = 1;
+        tex.needsUpdate = true;
+        uniforms.uPatch.value = tex;
+        uniforms.uHasPatch.value = true;
+      } else {
+        uniforms.uPatch.value = idTex; // any texture; not read
+      }
+      surf = { ids: mask.ids, patch: patchBytes, meta: mask.meta, mesh: one };
+      v.mode = "surface";
+      v.order = mask.meta.ids;
+      v.patched = Boolean(patchBytes);
+      patchSurface(one.material);
+    } else {
+      for (const o of meshes) patch(o.material);
+    }
     const box = new T.Box3().setFromObject(body);
     const k = 1 / box.getSize(new T.Vector3()).y;
     body.scale.setScalar(k);
@@ -228,13 +413,18 @@ function makeViewer() {
 
   function recolor() {
     for (let i = 0; i < PAL; i++) pal[i].set(0, 0, 0, 0);
-    MUSCLE_IDS.forEach((m, i) => {
-      const p = v.fatigue[m]?.percent ?? 0;
-      if (p < 5) return;
-      const c = new T.Color(fatigueColor(p)); // sRGB hex → linear, as the shader works in linear
-      pal[i + 1].set(c.r, c.g, c.b, 1);
+    const surface = v.mode === "surface";
+    v.order.forEach((m, i) => {
+      if (!i) return;
+      const hex = v.debug ? v.debug[m] : (v.fatigue[m]?.percent ?? 0) >= 5 ? fatigueColor(v.fatigue[m].percent) : null;
+      const picked = surface && m === v.picked;
+      if (!hex && !picked) return;
+      const c = new T.Color(hex || "#ffffff"); // sRGB hex → linear, as the shader works in linear
+      if (picked) c.lerp(new T.Color(1, 1, 1), hex ? 0.45 : 1); // the 3D mask has no outline: lighten instead
+      // the projection shader applies 0.82 itself; the surface shader takes the strength from here
+      pal[i].set(c.r, c.g, c.b, surface ? (picked && !hex ? 0.55 : 0.82) : 1);
     });
-    uniforms.uPicked.value = v.picked ? MUSCLE_IDS.indexOf(v.picked) + 1 : 0;
+    uniforms.uPicked.value = !surface && v.picked ? MUSCLE_IDS.indexOf(v.picked) + 1 : 0;
     request();
   }
 
@@ -392,6 +582,16 @@ function makeViewer() {
   function muscleAt(clientX, clientY) {
     const hit = hitAt(clientX, clientY);
     if (!hit) return null;
+    if (v.mode === "surface") {
+      const map = surf.mesh.material.map;
+      let uv = null;
+      if (surf.patch && hit.uv && map) {
+        map.updateMatrix();
+        uv = hit.uv.clone().applyMatrix3(map.matrix); // the same transform as vMapUv
+      }
+      const id = surfaceIdAt(surf.ids, surf.patch, hit.face, hit.barycoord, uv);
+      return id ? v.order[id] ?? null : null;
+    }
     const inv = uniforms.uBodyInv.value;
     const p = hit.point.clone().applyMatrix4(inv);
     const nObj = hit.normal ?? hit.face?.normal ?? new T.Vector3(1, 0, 0); // interpolated, like the shader
@@ -413,6 +613,21 @@ function makeViewer() {
   v.request = request;
   v.draw = draw;
   v.muscleAt = muscleAt;
+  /** For tests: the screen point of mesh vertex i (null if behind), and the surface data. */
+  v.screenOfVertex = (i) => {
+    if (!surf) return null;
+    draw();
+    const pos = surf.mesh.geometry.attributes.position;
+    const p = new T.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(surf.mesh.matrixWorld);
+    const s = p.clone().project(camera);
+    const r = canvas.getBoundingClientRect();
+    return { x: r.left + ((s.x + 1) / 2) * r.width, y: r.top + ((1 - s.y) / 2) * r.height, depth: s.z };
+  };
+  v.surface = () => surf;
+  v.setDebug = (colors) => {
+    v.debug = colors;
+    recolor();
+  };
   v.setView = (angle, tilt = 0, zoom = 1) => {
     v.spin = false;
     tween = null;
@@ -446,6 +661,7 @@ function makeViewer() {
       o.material.dispose();
     });
     idTex.dispose();
+    if (uniforms.uPatch.value && uniforms.uPatch.value !== idTex) uniforms.uPatch.value.dispose();
     renderer.dispose();
     wrap.remove();
   };

@@ -1,4 +1,4 @@
-// 3D 피로도 지도 점검 (GPT 10번 반영): node e2e/map3d.mjs [outDir]
+// 3D 피로도 지도 점검 (GPT 10번 반영, 12-20 v11 마스크 뒤에도 공통 동작): node e2e/map3d.mjs [outDir]
 // 색·탭 같은 ID, 부위 안쪽 탭, 멈춤·화면 밖 렌더 0, 로딩 중 시점, 모델 실패 시 2D, 두 번 탭 확대
 import { chromium } from "/opt/npm-tools/node_modules/playwright/index.mjs";
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
@@ -12,7 +12,7 @@ const data = { workouts: [W(6, [["bench", 6, 70]]), W(30, [["squat", 4, 80]])], 
 const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const res = {}; const fails = [];
 const ok = (name, cond, info = "") => { (cond ? console.log : (m) => { console.log(m); fails.push(name); })(`${cond ? "OK" : "XX"}  ${name} ${info}`); };
-async function page() {
+async function page(q = "") {
   const c = await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
   await c.route("https://**", (rt) => rt.fulfill({ status: 404, body: "" }));
   await c.addInitScript((data) => {
@@ -21,14 +21,16 @@ async function page() {
     for (const C of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) if (C) for (const fn of ["drawElements", "drawArrays"]) { const o = C.prototype[fn]; C.prototype[fn] = function (...a) { globalThis.__draws++; return o.apply(this, a); }; }
   }, data);
   const p = await c.newPage(); p.errs = []; p.on("pageerror", (e) => p.errs.push(e.message)); 
-  await p.goto("http://localhost:8799/index.html?test3d"); await p.waitForTimeout(700);
+  await p.goto(`http://localhost:8799/index.html?test3d${q}`); await p.waitForTimeout(700);
   return { c, p };
 }
 const ready = async (p) => { await p.click("[data-tab=stats]"); await p.waitForSelector("#map3d-host.ready", { timeout: 120000 }); await p.waitForTimeout(600); await p.locator("#map3d-host").scrollIntoViewIfNeeded(); };
 const tap = async (p, pt) => { await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(450); return (await p.locator("#fatigue-detail").innerText()).split("\n")[0]; };
-// 1) 색·탭: 겹치는 곳(가슴색이 보이던 곳)과 앞·뒤 대표 부위
+// 1) 2D 투영 방식(3D 마스크가 없을 때의 대체 경로): 색·탭 같은 ID, 앞·뒤 대표 부위
+//    3D 정점 마스크 방식은 e2e/map3d-surface.mjs
 {
-  const { c, p } = await page(); await ready(p);
+  const { c, p } = await page("&map3d=projection"); await ready(p);
+  ok("대체 경로는 2D 투영", (await p.evaluate(() => globalThis.__map3d.mode)) === "projection");
   await p.evaluate(() => globalThis.__map3d.setView(0)); await p.waitForTimeout(300);
   // 근육마다 그 영역 안쪽 한 점(가운데 줄의 가운데)을 골라 탭 → 같은 근육이 잡혀야 함
   const spots = await p.evaluate(async () => {
