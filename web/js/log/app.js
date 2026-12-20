@@ -3102,7 +3102,7 @@ function renderStats() {
 /** The fatigue map in 3D (the default), unless the phone can't or the user picked a picture. */
 const is3d = () => (state.data.settings.bodyStyle ?? "3d") === "3d" && !state.no3d;
 const fatigueNow = () => muscleFatigue(state.data.workouts, Date.now() + state.st.fatigueAt * 3600 * 1000, exList());
-const MAP3D = "./body3d.js?v=20261220i";
+const MAP3D = "./body3d.js?v=20261220j";
 function attach3d(fatigue) {
   requestAnimationFrame(async () => {
     const host = $("map3d-host");
