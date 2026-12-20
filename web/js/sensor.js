@@ -1,6 +1,7 @@
 // AI PT 센서 page: connects to the M5StickC Plus2 over Web Bluetooth, counts reps and
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
+import { askConfirm } from "./ask.js?v=20261220a";
 import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv, shallowTest } from "./imu.js?v=20261220a";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js?v=20261219b";
 import { Corrector, loadCal } from "./calib.js?v=20261219o";
@@ -365,10 +366,10 @@ function unsaved() {
 }
 
 /** 세트 시작 → 준비 시간 → 세기 → 세트 끝. */
-function onSetButton() {
+async function onSetButton() {
   if (st.phase === "count") return endSet();
   if (st.phase === "prep") return cancelPrep();
-  if (unsaved() && !confirm("지난 세트를 저장하지 않았어요. 지우고 새 세트를 시작할까요?")) return;
+  if (unsaved() && !(await askConfirm("지난 세트를 저장하지 않았어요. 지우고 새 세트를 시작할까요?", { ok: "새 세트 시작", danger: true }))) return;
   st.frozen = null;
   const n = prepSeconds();
   st.phase = "prep";
@@ -630,7 +631,7 @@ $("btn-disconnect").addEventListener("click", () => {
 });
 $("btn-beep").addEventListener("click", () => sendCtrl("Z"));
 $("btn-off").addEventListener("click", async () => {
-  if (!confirm("센서 전원을 끌까요?")) return;
+  if (!(await askConfirm("센서 전원을 끌까요?"))) return;
   st.wantDisconnect = true;
   link.want();
   await sendCtrl("O");

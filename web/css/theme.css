@@ -183,15 +183,15 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 
 /* settings list: grouped like the phone's own settings */
 .set-list { gap: 0 !important; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; }
-.set-list .set-row {
+.set-list .menu-row {
   background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   min-height: 68px !important;
   position: relative;
 }
-.set-list .set-row + .set-row::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--border-subtle); }
-.set-row small { color: var(--text-secondary) !important; }
+.set-list .menu-row + .menu-row::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--border-subtle); }
+.menu-row small { color: var(--text-secondary) !important; }
 .set-chev { color: var(--text-muted) !important; }
 .set-back { background: var(--bg-surface-2) !important; border-radius: var(--radius-pill) !important; width: 44px !important; height: 44px !important; }
 .set-danger-btn { border-color: rgba(239, 68, 68, 0.35) !important; color: var(--status-danger) !important; }
@@ -640,3 +640,29 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 .map3d-wrap { position: relative; }
 .map3d-views { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
 .map3d-views button { min-width: 48px; min-height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--border-default); background: rgba(14,16,22,.72); color: var(--text-primary); font: inherit; font-size: .78rem; font-weight: 700; backdrop-filter: blur(6px); }
+
+/* ---- yes/no dialog (ask.js) ---- */
+.confirm-dialog h2 { display: block; text-align: center; font-size: 1.08rem; line-height: 1.45; word-break: keep-all; }
+.confirm-dialog .ask-desc { word-break: keep-all; }
+.confirm-dialog .ask-actions .btn { min-height: 50px; border-radius: 9999px; font-weight: 800; font-size: .98rem; }
+.confirm-dialog .ask-actions .btn.danger { background: #ef4444; border: 0; color: #fff; }
+.confirm-dialog .ask-actions .btn.primary { background: var(--accent-primary); border: 0; color: #fff; }
+
+/* ---- focus view: name on its own line, tools as one row of chips (12-20 UI) ---- */
+.focus-name { display: block !important; }
+.focus-name h2 { font-size: 1.45rem !important; line-height: 1.25; margin: 0; word-break: keep-all; }
+.focus-tools { display: flex; gap: 8px; margin-top: 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.focus-tools::-webkit-scrollbar { display: none; }
+.focus-tools .cam-inline-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 9999px; white-space: nowrap; font-size: .86rem; font-weight: 700; }
+.focus-tools .info-inline-btn b { font-weight: 700; font-size: 1rem; line-height: 1; }
+.vol-progress { display: grid; gap: 7px; margin-top: 12px; }
+.vol-txt { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.vol-txt small { color: var(--text-secondary); font-size: .82rem; }
+.vol-txt b { font-size: 1.15rem; }
+.vol-txt .up { color: var(--status-success, #22c55e); font-weight: 800; font-size: .88rem; }
+.vol-bar { height: 6px; border-radius: 9999px; background: var(--bg-surface-3); overflow: hidden; }
+.vol-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-primary); transition: width .3s ease; }
+.vol-progress.past .vol-bar i { background: var(--status-success, #22c55e); }
+.focus-btns .add-wide { grid-column: 1 / -1; }
+.focus-sets .set-row.header { padding: 0 0 2px; background: none; border: 0; min-height: 0; }
+.confirm-dialog .btn:focus:not(:focus-visible) { outline: none; box-shadow: none; }

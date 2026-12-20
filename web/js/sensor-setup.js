@@ -1,5 +1,6 @@
 // Sensor settings page (sensor-setup.html): connect, six-face calibration one face at a
 // time, the usual place the sensor is worn, and the Bluetooth firmware update.
+import { askConfirm } from "./ask.js?v=20261220a";
 import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js?v=20261220a";
 import { FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js?v=20261219o";
 import { OTA_UUID, sendFirmware } from "./ota.js?v=20261219b";
@@ -199,7 +200,7 @@ async function loadLatest() {
 
 async function update() {
   if (!st.ota || st.updating) return;
-  if (!confirm("센서 프로그램을 무선으로 업데이트할까요? 1분쯤 걸려요. 도중에 끊겨도 예전 프로그램은 그대로 남아요.")) return;
+  if (!(await askConfirm("센서 프로그램을 무선으로 업데이트할까요? 1분쯤 걸려요. 도중에 끊겨도 예전 프로그램은 그대로 남아요."))) return;
   st.updating = true;
   st.calib = null;
   st.link.keepScreenOn(true); // leaving the app would drop the link mid-update
@@ -313,8 +314,8 @@ $("btn-connect").addEventListener("click", () => {
 });
 $("btn-beep").addEventListener("click", () => st.ctrl?.writeValue(new TextEncoder().encode("Z")).catch(() => {}));
 $("btn-cal").addEventListener("click", startCal);
-$("btn-cal-clear").addEventListener("click", () => {
-  if (!confirm("저장된 캘리브레이션 값을 지울까요?")) return;
+$("btn-cal-clear").addEventListener("click", async () => {
+  if (!(await askConfirm("저장된 캘리브레이션 값을 지울까요?"))) return;
   clearCal(calId());
   st.cal = null;
   render();

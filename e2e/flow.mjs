@@ -94,7 +94,8 @@ await step("기록 삭제", async () => {
   await p.keyboard.press("Escape"); await p.waitForTimeout(200); await p.keyboard.press("Escape"); await p.waitForTimeout(200); await p.click("[data-tab=history]"); await p.waitForTimeout(300);
   await p.locator("[data-wmenu]").first().click(); await p.waitForTimeout(300); await p.screenshot({ path: "/tmp/flow_wmenu.png" });
   const del = p.locator("dialog[open] button, .sheet button").filter({ hasText: /삭제|지우기/ }).first(); await del.click(); await p.waitForTimeout(300);
-  const again = p.locator("dialog[open] button, .sheet button").filter({ hasText: /삭제|지우기|지워/ }).first(); if (await again.count() && await again.isVisible().catch(() => false)) { await again.click(); await p.waitForTimeout(400); }
+  // the app's own yes/no dialog (ask.js) replaced confirm() on 12-20
+  const yes = p.locator(".confirm-dialog .ask-ok"); ok("삭제 확인은 앱 창(지우기)", (await yes.count()) === 1 && /지우기/.test(await yes.innerText())); await yes.click(); await p.waitForTimeout(400);
   ok("삭제 뒤 0개", ((await store()).workouts || []).length === 0, "개수 " + ((await store()).workouts || []).length);
 });
 ok("JS 오류 없음", errs.length === 0, errs.slice(0, 3).join(" / "));

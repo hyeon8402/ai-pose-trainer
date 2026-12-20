@@ -2301,10 +2301,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .set-head h2 { margin: 0; flex: 1; font-size: 1.3rem; }
 .set-back { width: 48px; height: 48px; border-radius: 14px; border: 0; background: #1b202b; color: #f7f8fc; font-size: 1.6rem; font-weight: 700; }
 .set-list { display: grid; gap: 10px; }
-.set-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 12px 16px; border-radius: 15px; border: 1px solid rgba(255,255,255,.05); background: #1b202b; color: #f7f8fc; text-align: left; text-decoration: none; font: inherit; }
-.set-row b { display: block; font-size: 1.05rem; }
-.set-row small { display: block; margin-top: 3px; color: #bcc6d6; font-size: .86rem; line-height: 1.35; }
-.set-row:active { background: #232937; }
+.menu-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 12px 16px; border-radius: 15px; border: 1px solid rgba(255,255,255,.05); background: #1b202b; color: #f7f8fc; text-align: left; text-decoration: none; font: inherit; }
+.menu-row b { display: block; font-size: 1.05rem; }
+.menu-row small { display: block; margin-top: 3px; color: #bcc6d6; font-size: .86rem; line-height: 1.35; }
+.menu-row:active { background: #232937; }
 .set-chev { font-size: 1.5rem; color: #f7f8fc; opacity: .8; }
 .set-danger { margin-top: 28px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.06); }
 .set-danger-btn { width: 100%; min-height: 48px; background: transparent; border: 1px solid rgba(248,113,113,.28); color: #f87171; font-weight: 700; }

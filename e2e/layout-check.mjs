@@ -10,7 +10,7 @@ const check = () => {
   const modal = document.querySelector("dialog[open]");
   const vis = (e) => { const s = getComputedStyle(e), q = e.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && q.width > 0 && q.height > 0 && !e.closest("[hidden]") && !e.closest("dialog:not([open])"); };
   const shown = (e) => { const q = e.getBoundingClientRect(); let r = { left: q.left, top: q.top, right: q.right, bottom: q.bottom }; for (let a = e.parentElement; a; a = a.parentElement) { const s = getComputedStyle(a); if (["auto", "scroll", "hidden"].includes(s.overflowY) || ["auto", "scroll", "hidden"].includes(s.overflowX)) { const c = a.getBoundingClientRect(); r = { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) }; } } return r; };
-  const btns = [...(modal || document).querySelectorAll("button, a.btn, select, .set-row")].filter(vis).filter((e) => !e.closest(".calendar") && !e.closest(".wheel"));
+  const btns = [...(modal || document).querySelectorAll("button, a.btn, select, .menu-row")].filter(vis).filter((e) => !e.closest(".calendar") && !e.closest(".wheel"));
   const fixed = (e) => { for (let a = e; a; a = a.parentElement) if (["fixed", "sticky"].includes(getComputedStyle(a).position)) return true; return false; };
   const clipped = btns.filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX === "visible" && e.tagName !== "SELECT").map((e) => e.id || e.textContent.trim().slice(0, 14));
   const boxes = btns.map((e) => [e, shown(e)]).filter(([, r]) => r.right > r.left + 1 && r.bottom > r.top + 1);

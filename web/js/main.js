@@ -3,6 +3,7 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
+import { askConfirm } from "./ask.js?v=20261220a";
 import { drawLayers, drawSkeleton } from "./draw.js?v=20261218k";
 import { EXERCISES, depthLabel } from "./exercises.js?v=20261218k";
 import { LandmarkFilter } from "./filter.js?v=20261218k";
@@ -1674,11 +1675,11 @@ el.settings.addEventListener("click", (e) => {
 });
 el.btnRegister.addEventListener("click", () => el.settings.close());
 // 녹화 중에 뒤로 가면: 저장하고 나갈지 묻기
-document.querySelector(".back-link")?.addEventListener("click", (e) => {
+document.querySelector(".back-link")?.addEventListener("click", async (e) => {
   if (!app.rec) return;
   e.preventDefault();
-  if (!confirm("녹화 중이에요. 녹화를 저장하고 나갈까요?\n취소를 누르면 계속 촬영해요.")) return;
   const href = e.currentTarget.href;
+  if (!(await askConfirm("녹화 중이에요. 녹화를 저장하고 나갈까요?", { cancel: "계속 촬영" }))) return;
   stopRecording();
   setTimeout(() => (location.href = href), 1500); // give the download a moment
 });
