@@ -68,6 +68,8 @@ await step("홈·기록·통계·종목", async () => {
   const home = p.locator('[data-action="result-home"]'); if (await home.count()) await home.click(); await p.waitForTimeout(400);
   let txt = await p.evaluate(() => document.body.innerText); ok("홈: 이번 주 운동 1회", /1회 · 월요일부터/.test(txt)); ok("홈: 회복 리포트에 가슴", /가슴 \d+%/.test(txt), (txt.match(/근육 회복 리포트[\s\S]{0,80}/) || [""])[0].replace(/\n/g, " "));
   await p.click("[data-tab=history]"); await p.waitForTimeout(400); txt = await p.evaluate(() => document.body.innerText); ok("기록: 오늘 카드", /벤치프레스/.test(txt) && /스쿼트/.test(txt)); ok("기록: 달력 1회", /1회/.test(txt));
+  // the 2D picture path (3D is checked by e2e/map3d.mjs)
+  await p.click("#btn-settings"); await p.click("[data-sheet=set-me]"); await p.selectOption("#set-body", "photo"); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   await p.click("[data-tab=stats]"); await p.waitForTimeout(500); await p.locator('[data-muscle="chest"]').first().click({ force: true }); await p.waitForTimeout(200);
   txt = await p.locator("#fatigue-detail").innerText(); ok("통계: 가슴 상세", /가슴/.test(txt) && /벤치프레스 100%/.test(txt), txt.replace(/\n/g, " | "));
   await p.locator('[data-muscle="triceps"]').first().click({ force: true }); txt = await p.locator("#fatigue-detail").innerText(); ok("통계: 삼두 '가볍게 씀'", /가볍게 씀/.test(txt) || /뒤 회복/.test(txt), txt.replace(/\n/g, " | "));

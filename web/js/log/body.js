@@ -27,7 +27,7 @@ export function fatigueColor(percent) {
  * style "drawing": the vector drawing from vue-human-muscle-anatomy.
  */
 export function bodyMapSvg(fatigue, style = "photo") {
-  return style === "drawing" ? drawingSvg(fatigue) : photoSvg(fatigue);
+  return style === "drawing" ? drawingSvg(fatigue) : photoSvg(fatigue); // "3d" → photo until the model loads
 }
 
 let photoShapes = null;

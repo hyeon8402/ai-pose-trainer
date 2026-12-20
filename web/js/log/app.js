@@ -3081,10 +3081,36 @@ function renderStats() {
   ${bodyStatsCard()}`;
 }
 
+/** The fatigue map in 3D (the default), unless the phone can't or the user picked a picture. */
+const is3d = () => (state.data.settings.bodyStyle ?? "3d") === "3d" && !state.no3d;
+function attach3d(fatigue) {
+  requestAnimationFrame(async () => {
+    const host = $("map3d-host");
+    if (!host) return;
+    const { mount3d } = await import("./body3d.js?v=20261220a");
+    const ok = await mount3d(host, fatigue, {
+      picked: state.pickedMuscle,
+      onPick: (m) => {
+        state.pickedMuscle = m;
+        const at = Date.now() + state.st.fatigueAt * 3600 * 1000;
+        const f = muscleFatigue(state.data.workouts, at, exList());
+        const el = $("fatigue-detail");
+        if (el && f[m]) el.innerHTML = muscleDetail(m, f[m], at);
+        import("./body3d.js?v=20261220a").then((b) => b.recolor3d(f, m));
+      },
+    });
+    if (!ok) {
+      state.no3d = true; // stays on the picture for this visit
+      host.querySelector(".map3d-loading")?.remove();
+    }
+  });
+}
+
 function fatigueCard() {
   const st = state.st;
   const at = Date.now() + st.fatigueAt * 3600 * 1000;
   const fatigue = muscleFatigue(state.data.workouts, at, exList());
+  if (is3d()) attach3d(fatigue);
   const picked = state.pickedMuscle && fatigue[state.pickedMuscle];
   const d = new Date(at);
   const label = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${d.getHours()}시`;
@@ -3092,7 +3118,7 @@ function fatigueCard() {
   return `
   <section class="card">
     <h2>근육 피로도</h2>
-    <div id="fatigue-map">${bodyMapSvg(fatigue, state.data.settings.bodyStyle)}</div>
+    ${is3d() ? `<div id="fatigue-map" class="map3d"><div class="map3d-host" id="map3d-host">${bodyMapSvg(fatigue, "photo")}<span class="map3d-loading">3D 불러오는 중…</span></div><p class="map3d-hint">손가락으로 돌리고, 두 손가락으로 확대 · 부위를 누르면 자세히</p></div>` : `<div id="fatigue-map">${bodyMapSvg(fatigue, state.data.settings.bodyStyle)}</div>`}
     <div class="fatigue-legend">${[["낮음", 10], ["보통", 40], ["높음", 70], ["매우 높음", 95]]
       .map(([t, p]) => `<span><i style="background:${fatigueColor(p)}"></i>${t}</span>`)
       .join("")}</div>
@@ -3120,7 +3146,9 @@ function onFatigueTime(hours) {
   const at = Date.now() + hours * 3600 * 1000;
   const fatigue = muscleFatigue(state.data.workouts, at, exList());
   const d = new Date(at);
-  if (state.data.settings.bodyStyle === "drawing") {
+  if (is3d() && $("map3d-host")?.classList.contains("ready")) {
+    import("./body3d.js?v=20261220a").then((b) => b.recolor3d(fatigue));
+  } else if (state.data.settings.bodyStyle === "drawing") {
     $("fatigue-map").innerHTML = bodyMapSvg(fatigue, "drawing");
   } else {
     // photo: only recolour, so the picture does not flicker while dragging
@@ -3512,7 +3540,8 @@ function openSettings(page = "list") {
       <label class="row between"><span>키 (cm)</span><input type="number" id="set-height" inputmode="numeric" min="120" max="230" placeholder="175" value="${st.heightCm ?? ""}" style="width:88px;text-align:center"></label>
       <p class="legend">카메라 거리·속도 계산에 써요 (이동 거리 cm, 속도 m/s).</p>
       <label class="row between setting-line"><span>피로도 지도 그림</span><select id="set-body" style="width:auto">
-        <option value="photo" ${st.bodyStyle !== "drawing" ? "selected" : ""}>실사 (제미나이)</option>
+        <option value="3d" ${(st.bodyStyle ?? "3d") === "3d" ? "selected" : ""}>3D (돌려 보기)</option>
+        <option value="photo" ${st.bodyStyle === "photo" ? "selected" : ""}>실사 (제미나이)</option>
         <option value="drawing" ${st.bodyStyle === "drawing" ? "selected" : ""}>단순 그림</option></select></label>
     </div>`);
     return;
@@ -3576,7 +3605,8 @@ function openSettings(page = "list") {
         : `<div class="row between"><span>웹으로 쓰는 중</span><b>Chrome</b></div>
            <p class="legend">안드로이드 앱(AI PT)으로 쓰면 화면을 옮기거나 꺼도 센서 연결이 유지돼요. 기록은 웹과 따로라 백업 저장 → 앱에서 불러오기로 옮겨요.</p>
            <a class="btn" href="https://github.com/hyeon8402/ai-pose-trainer/releases" target="_blank" rel="noopener">안드로이드 앱 받기</a>`}
-    </div>`);
+    </div>
+    <p class="legend credits">3D 근육 모델: 앱의 근육 그림을 바탕으로 Tripo AI로 만듦 · 3D 표시: three.js (MIT)</p>`);
     globalThis.Capacitor?.Plugins?.App?.getInfo?.().then((i) => {
       const el = $("app-build");
       if (el) el.textContent = `버전 ${i.build}`;
@@ -3592,7 +3622,7 @@ function openSettings(page = "list") {
       ${row('data-sheet="set-rest"', "휴식과 알림", `${restText(st.restSeconds)} · ${SOUND_NAME[soundKey()]}`)}
       ${row('href="sensor-setup.html"', "센서 설정", `${sensorBadge.text || "연결"} · 보정 · 센서 업데이트`, "set-sensor-sub")}
       ${row('data-sheet="manage"', "운동 종류와 폴더", "종목 편집과 폴더 관리")}
-      ${row('data-sheet="set-me"', "내 정보와 표시", `키 ${st.heightCm ? st.heightCm + "cm" : "미입력"} · 피로도 ${st.bodyStyle === "drawing" ? "단순 그림" : "실사"}`)}
+      ${row('data-sheet="set-me"', "내 정보와 표시", `키 ${st.heightCm ? st.heightCm + "cm" : "미입력"} · 피로도 ${{ drawing: "단순 그림", photo: "실사" }[st.bodyStyle] ?? "3D"}`)}
       ${row('data-sheet="set-coach"', "AI 코치용 기록", `.md 파일 · ${COACH_WEEKS.includes(st.coachWeeks) ? st.coachWeeks : 4}주 · ${(COACH_GOALS[st.coachGoal] ?? COACH_GOALS.hypertrophy).split(" (")[0]}`)}
       ${row('data-sheet="set-data"', "백업과 복원", `${WHERE()} · ${ghSummary()}`)}
       ${row('data-sheet="set-app"', "앱 정보", IN_APP() ? "AI PT 앱 업데이트 확인" : "웹으로 쓰는 중 · 안드로이드 앱")}
