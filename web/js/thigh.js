@@ -189,7 +189,6 @@ export class ThighProcessor {
       return "rep";
     }
     return "half";
-    return event;
   }
 
   /** The thigh is back at the top: the standing-up time runs to where it got (3° off its lowest). */

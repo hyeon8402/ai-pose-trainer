@@ -83,7 +83,7 @@ select.field {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   background: #11233b; border-top: 1px solid #23406a; z-index: 20; flex-wrap: nowrap;
 }
-.rest-label { font-size: 0.85rem; color: var(--muted); }
+
 button.rest-time { background: none; border: 0; color: inherit; padding: 0; text-decoration: underline dotted #4f6d96; text-underline-offset: 4px; }
 .rest-time { font-family: inherit; font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.2em; }
 .rest-progress { flex: 1; min-width: 30px; height: 6px; border-radius: 3px; background: #23406a; overflow: hidden; }
@@ -122,8 +122,6 @@ button.rest-time { background: none; border: 0; color: inherit; padding: 0; text
   padding: 10px 12px; font: inherit; display: grid; gap: 2px;
 }
 .pick-list button small { color: var(--muted); }
-.muscle-checks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.muscle-checks label { background: var(--panel-2); border-radius: 10px; padding: 6px 8px; font-size: 0.85rem; display: flex; gap: 6px; align-items: center; }
 
 /* ---- history / calendar ---- */
 .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
@@ -209,18 +207,13 @@ button.rest-time { background: none; border: 0; color: inherit; padding: 0; text
 .thumb.anim img:nth-child(2) { animation: frame-swap 1.6s steps(1) infinite; }
 @keyframes frame-swap { 0% { opacity: 0; } 50% { opacity: 1; } }
 .thumb.none { background: var(--panel-2); display: inline-grid; place-items: center; font-size: 1.4rem; }
-.thumb.big-thumb { width: 96px; height: 96px; }
+
 .thumb.hero { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 14px; }
 .thumb.hero img { object-fit: contain; background: #fff; }
 .thumb-btn { padding: 0; border: 0; background: none; border-radius: 10px; flex: none; line-height: 0; }
 .ex-head .thumb { width: 44px; height: 44px; }
-.pick-list button.has-thumb { grid-template-columns: 52px 1fr; align-items: center; column-gap: 12px; display: grid; }
+
 .pick-text { display: grid; gap: 2px; }
-.pick-check {
-  display: flex; align-items: center; gap: 12px; background: var(--panel-2); border-radius: 12px; padding: 8px 12px;
-}
-.pick-check .thumb { width: 40px; height: 40px; }
-.pick-check input { width: 22px; height: 22px; }
 
 /* ---- statistics tab ---- */
 .seg { display: inline-flex; border: 1px solid #2d3342; border-radius: 12px; overflow: hidden; }
@@ -305,9 +298,7 @@ select.pill option { color: var(--text); background: var(--panel); }
 
 /* ---- home / workout screen ---- */
 .log-app { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
-.quick-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.tile { background: none; border: 0; color: var(--muted); font: inherit; font-weight: 700; display: grid; justify-items: center; gap: 6px; padding: 10px 0; text-decoration: none; }
-.tile span { font-size: 1.7rem; }
+
 .section-title { margin: 6px 2px -2px; font-size: 1.5rem; }
 .card.routine h3 { font-size: 1.05rem; }
 .bottom-action {
@@ -316,7 +307,7 @@ select.pill option { color: var(--text); background: var(--panel); }
 }
 .bottom-action.two { grid-template-columns: 1fr 1fr; }
 .bottom-action .btn { min-height: 56px; font-size: 1.15rem; font-weight: 800; border-radius: 16px; max-width: 640px; width: 100%; margin: 0 auto; }
-.btn.free, .btn.add-ex { background: #8a1f05; border-color: #8a1f05; color: #fff; }
+.btn.free { background: #8a1f05; border-color: #8a1f05; color: #fff; }
 .btn.add-routine { background: #fff; border-color: #fff; color: #8a1f05; }
 .log-app.resting .rest-bar { bottom: calc(140px + env(safe-area-inset-bottom)); }
 .target-map .body-map { max-width: 320px; }
@@ -333,12 +324,7 @@ select.pill option { color: var(--text); background: var(--panel); }
 .motion-empty { display: grid; justify-items: center; gap: 10px; font-size: .9rem; }
 .motion-empty b { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #8a8f98; color: #1a1d22; font-size: 2.2rem; line-height: 1; }
 .thumb.motion-pic { width: 200px; height: 200px; border-radius: 16px; }
-.field-line { width: 100%; padding: 14px; border-radius: 12px; font-size: 1rem; }
-.two-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.field-btn { display: grid; gap: 2px; padding: 10px 12px; border-radius: 999px; border: 1px solid var(--line, #3a3f47); background: transparent; color: var(--text, #fff); font: inherit; font-weight: 700; text-align: center; overflow: hidden; }
-.field-btn small { color: var(--muted); font-weight: 500; font-size: .72rem; }
-.field-btn.empty { color: #ff5a3c; }
-.field-btn.wide { width: 100%; }
+
 .panel-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 5; }
 .bottom-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; max-height: 72vh; overflow: auto; background: #24272c; border-radius: 18px 18px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
 .bottom-panel .grip { width: 40px; height: 4px; border-radius: 2px; background: #555b63; justify-self: center; }
@@ -407,8 +393,7 @@ h3.sub { margin: 8px 0 0; font-size: 1rem; }
 .rest-ctl .round { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #8a1f05; color: #fff; font-size: 1.2rem; font-weight: 800; }
 .rest-ctl .round.go { background: #fff; color: #8a1f05; }
 .log-app.resting .bottom-action.rest-ctl { display: none; }
-.toggle-line { padding: 10px 2px; }
-.toggle-line input { width: 22px; height: 22px; }
+
 .stars { display: flex; gap: 6px; justify-content: center; }
 .stars button { background: none; border: 0; font-size: 2rem; color: #4a4f57; padding: 0 2px; }
 .stars button.on { color: #ff5a3c; }
@@ -744,8 +729,7 @@ body.log-app {
   font-weight: 800;
   border-radius: 16px;
 }
-.btn.free,
-.btn.add-ex {
+.btn.free {
   background: linear-gradient(135deg, #ff5a3c 0%, #d9381e 100%);
   border: 0;
   color: #fff;
@@ -845,7 +829,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .pick-row { border-color: rgba(255, 255, 255, 0.05); }
 .pick-row .fav.on { color: #ff5a3c; }
 .pick-row.picked { background: rgba(255, 90, 60, 0.08); }
-.wheel .sel, .wheel-band { background: rgba(255, 90, 60, 0.1); }
+.wheel .sel { background: rgba(255, 90, 60, 0.1); }
 
 /* workout */
 .set-row input, .set-row select { background: #1b202c; border-color: rgba(255, 255, 255, 0.07); border-radius: 10px; }
@@ -1113,14 +1097,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
-.manage-ex-btn {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 2px;
-}
 
 .backup-card {
   background: linear-gradient(155deg, #181e2c 0%, #121620 100%);
@@ -1207,22 +1183,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   gap: 6px;
   min-height: 46px;
   font-weight: 800;
-}
-.backup-danger-zone {
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-.wipe-btn {
-  width: 100%;
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: rgba(248, 113, 113, 0.08);
-  border: 1px solid rgba(248, 113, 113, 0.22);
-  color: #f87171;
-  font-weight: 700;
 }
 
 /* ==== UI POLISH 3 ==== */
@@ -1422,16 +1382,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   background: rgba(255, 90, 60, 0.16);
   color: #ff7b63;
 }
-.field-btn {
-  border-radius: 14px;
-  background: #1b202c;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 11px 12px;
-}
-.field-btn.empty {
-  border-color: rgba(255, 90, 60, 0.34);
-  background: rgba(255, 90, 60, 0.07);
-}
+
 /* custom exercise form in the tall sheet: don't stretch the 추가 button over the empty space */
 .sheet.tall .sheet-inner:has(.form-top) { grid-template-rows: none; align-content: start; }
 .sheet-inner:has(.form-top) .big-start { min-height: 52px; height: auto; }
@@ -1520,24 +1471,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
   place-items: center;
   cursor: pointer;
 }
-.action-move-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.btn.action-move-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  background: #181d28;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: var(--text);
-}
+
 .action-sheet-group {
   background: #181d28;
   border: 1px solid rgba(255, 255, 255, 0.07);

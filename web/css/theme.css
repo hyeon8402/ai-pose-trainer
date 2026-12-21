@@ -66,7 +66,7 @@ body {
 }
 
 /* ---- numbers: never jiggle, units small and quiet ---- */
-.metric-num, .stat b, .big b, #v-reps, .hud-count, .hud-clock, .rest-time, .r-grid b,
+.stat b, .big b, #v-reps, .rest-time, .r-grid b,
 td, .calendar button, .wheel > div, .w-meta-pills, .unit-field input, .set-row input {
   font-variant-numeric: tabular-nums;
 }
@@ -259,7 +259,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 /* bottom actions: 자유 운동 (70 %, the one coral button) + 루틴 (30 %, quiet) */
 .bottom-action { background: linear-gradient(to top, var(--bg-base) 62%, rgba(9, 10, 13, 0)) !important; }
 .bottom-action.two { grid-template-columns: 7fr 3fr !important; max-width: 640px; margin: 0 auto; }
-.btn.free, .btn.add-ex { background: var(--accent-primary) !important; box-shadow: 0 8px 22px var(--accent-primary-glow) !important; border-radius: var(--radius-pill) !important; min-height: 56px !important; }
+.btn.free { background: var(--accent-primary) !important; box-shadow: 0 8px 22px var(--accent-primary-glow) !important; border-radius: var(--radius-pill) !important; min-height: 56px !important; }
 .btn.add-routine { background: var(--bg-surface-2) !important; border: 1px solid var(--border-default) !important; color: var(--text-primary) !important; border-radius: var(--radius-pill) !important; min-height: 56px !important; font-size: 0.95rem !important; padding: 0 8px !important; white-space: nowrap; }
 /* the last card is never under the floating buttons */
 .log-app .log-main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }

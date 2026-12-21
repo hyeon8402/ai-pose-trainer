@@ -10,7 +10,7 @@
 //    if newer than this app, a banner offers the APK (Android asks to confirm the install).
 // 3. First run: how to bring the workout records over from Chrome (separate storage).
 
-import { bytesToBase64, isApp } from "./native.js?v=20261219h";
+import { bytesToBase64, isApp } from "./native.js";
 
 export const SITE = "https://hyeon8402.github.io/ai-pose-trainer/";
 const REPO_API = "https://api.github.com/repos/hyeon8402/ai-pose-trainer/releases?per_page=20";

@@ -34,7 +34,6 @@ const EST_MAX = 0.5; // s a virtual joint may follow its neighbour after it was 
 const RECOVER_S = 0.7; // pick: a bone off for this long (in time, not frames) may learn the new length
 const BLAME_KEEP = 0.5; // s a joint found wrong stays the prime suspect…
 const BLAME_MAX = 3; // …for at most this long in a row (then a new length may be learned)
-const JUMP_CLEAR = 2; // pick: one end must have moved this many times more than the other
 
 class LowPass {
   constructor() {

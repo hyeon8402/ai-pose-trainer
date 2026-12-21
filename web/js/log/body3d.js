@@ -18,15 +18,15 @@
 // Drawing happens only when something changes; the slow first spin stops at the first touch and
 // never runs while the card is off screen or the app is hidden.
 
-import * as T from "../../vendor/three-bundle.js?v=0.187.2";
+import * as T from "../../vendor/three-bundle.js";
 import { PHOTO, regionPolygons, smoothPath } from "./body-photo.js";
 import { MUSCLES } from "./catalog.js";
 import { fatigueColor } from "./body.js";
 
-const MODEL = "models/body.glb?v=1";
-const MASK = "models/muscles.u8?v=3";
-const MASK_META = "models/muscles.json?v=18";
-const PATCH = "models/muscle-patch.png?v=18";
+const MODEL = "models/body.glb";
+const MASK = "models/muscles.u8";
+const MASK_META = "models/muscles.json";
+const PATCH = "models/muscle-patch.png";
 const PATCH_SIZE = 4096;
 const KEEP = 255;
 // model units → body.webp pixels: front view looks at +x (picture x = cx - z), back at -x

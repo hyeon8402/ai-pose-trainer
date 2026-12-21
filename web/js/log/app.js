@@ -3,7 +3,7 @@
  * estimated 1RM, and the muscle fatigue map. Everything is stored on the phone.
  * (Written for the Korean fork; not part of the original project.)
  */
-import { askConfirm } from "../ask.js?v=20261220a";
+import { askConfirm } from "../ask.js";
 import { bodyMapSvg, fatigueColor } from "./body.js";
 import {
   FATIGUE,
@@ -24,10 +24,10 @@ import {
   workoutSummary,
   GYM_SCOPED_EQ,
 } from "./calc.js";
-import { coachReport, weightRanges, weightRange, COACH_GOALS, COACH_WEEKS } from "./coach.js?v=20261220b";
-import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, PARTS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
+import { coachReport, weightRanges, weightRange, COACH_GOALS, COACH_WEEKS } from "./coach.js";
+import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js?v=20261220c";
+import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +48,6 @@ const SET_TYPE_LIST = [
   ["failure", "실패", "끝까지 못 한 세트", "F"],
   ["assisted", "보조", "보조를 받아 세트를 완료", "B"],
 ];
-const SET_TYPES = SET_TYPE_LIST.map((t) => t[0]);
 const TYPE_LABEL = Object.fromEntries(SET_TYPE_LIST.filter((t) => t[3]).map((t) => [t[0], t[3]]));
 const TYPE_NAME = Object.fromEntries(SET_TYPE_LIST.map((t) => [t[0], t[1]]));
 
@@ -1945,7 +1944,7 @@ function readExerciseForm() {
 }
 
 async function saveExercise() {
-  const { id, from } = state.form || {};
+  const { id } = state.form || {};
   const values = readExerciseForm();
   if (!values.name) return toast("이름을 입력해 주세요");
   const clash = exList().find((e) => e.id !== id && !e.deleted && e.name.replace(/\s/g, "") === values.name.replace(/\s/g, ""));
@@ -1980,7 +1979,7 @@ async function saveExercise() {
 }
 
 function setHidden(hide) {
-  const { id, from } = state.form || {};
+  const { id } = state.form || {};
   if (!id) return;
   const hidden = new Set(state.data.hiddenExercises);
   hide ? hidden.add(id) : hidden.delete(id);
@@ -2003,7 +2002,7 @@ async function restoreDefault() {
 }
 
 async function deleteExercise() {
-  const { id, from } = state.form || {};
+  const { id } = state.form || {};
   const own = state.data.customExercises.find((e) => e.id === id);
   if (!own) return;
   const used = usage().get(id) || 0;
@@ -3102,7 +3101,7 @@ function renderStats() {
 /** The fatigue map in 3D (the default), unless the phone can't or the user picked a picture. */
 const is3d = () => (state.data.settings.bodyStyle ?? "3d") === "3d" && !state.no3d;
 const fatigueNow = () => muscleFatigue(state.data.workouts, Date.now() + state.st.fatigueAt * 3600 * 1000, exList());
-const MAP3D = "./body3d.js?v=20261220k";
+const MAP3D = "./body3d.js";
 function attach3d(fatigue) {
   requestAnimationFrame(async () => {
     const host = $("map3d-host");
@@ -3719,7 +3718,7 @@ async function updateSensorBadge() {
   sensorBadge.wasConnected = true;
   let battery = null;
   try {
-    const { SVC_UUID, STATUS_UUID, parseStatus } = await import("../imu.js?v=20261220a");
+    const { SVC_UUID, STATUS_UUID, parseStatus } = await import("../imu.js");
     const svc = await dev.gatt.getPrimaryService(SVC_UUID);
     const v = await (await svc.getCharacteristic(STATUS_UUID)).readValue();
     if (v?.byteLength) battery = parseStatus(v).battery;

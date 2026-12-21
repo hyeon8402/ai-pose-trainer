@@ -1,10 +1,10 @@
 // Sensor settings page (sensor-setup.html): connect, six-face calibration one face at a
 // time, the usual place the sensor is worn, and the Bluetooth firmware update.
-import { askConfirm } from "./ask.js?v=20261220a";
-import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js?v=20261220a";
-import { FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js?v=20261219o";
-import { OTA_UUID, sendFirmware } from "./ota.js?v=20261219b";
-import { RESET_REASON, SensorLink, autoConnect, autoSupport, durationText, loadLog, rememberDevice } from "./sensor-link.js?v=20261219d";
+import { askConfirm } from "./ask.js";
+import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js";
+import { FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js";
+import { OTA_UUID, sendFirmware } from "./ota.js";
+import { RESET_REASON, SensorLink, autoConnect, autoSupport, durationText, loadLog, rememberDevice } from "./sensor-link.js";
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = "ai-pose-trainer.sensorMode";

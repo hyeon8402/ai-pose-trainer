@@ -3,16 +3,16 @@
  *
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
-import { askConfirm } from "./ask.js?v=20261220a";
-import { drawLayers, drawSkeleton } from "./draw.js?v=20261218k";
-import { EXERCISES, depthLabel } from "./exercises.js?v=20261218k";
-import { LandmarkFilter } from "./filter.js?v=20261218k";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, partStatus, VIEW_SECONDS } from "./body-profile.js?v=20261218k";
-import { findExercise } from "./log/catalog.js?v=20261218k";
-import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js?v=20261218k";
-import { fixMp4Duration } from "./mp4fix.js?v=20261218k";
-import { PoseDetector } from "./pose.js?v=20261218k";
-import { betterHip, rail, timingStatus } from "./machine-motion.js?v=20261218k";
+import { askConfirm } from "./ask.js";
+import { drawLayers, drawSkeleton } from "./draw.js";
+import { EXERCISES, depthLabel } from "./exercises.js";
+import { LandmarkFilter } from "./filter.js";
+import { ProfileRecorder, loadProfile, saveProfile, clearProfile, VIEW_SECONDS } from "./body-profile.js";
+import { findExercise } from "./log/catalog.js";
+import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
+import { fixMp4Duration } from "./mp4fix.js";
+import { PoseDetector } from "./pose.js";
+import { betterHip, rail, timingStatus } from "./machine-motion.js";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -1257,7 +1257,6 @@ function lastRepLine() {
 }
 
 // ---- 세트 결과 화면 --------------------------------------------------------------
-const PART_KO = { depth: "깊이", form: "자세", tempo: "템포", balance: "좌우 균형" };
 const statusClass = (st) => (st ? `r-${st}` : "");
 const scoreClass = (v) => (v == null ? "" : v >= 85 ? "r-good" : v >= 70 ? "r-borderline" : "r-error");
 const n1 = (v, d = 1) => (v == null ? "-" : (Math.round(v * 10 ** d) / 10 ** d).toString());
