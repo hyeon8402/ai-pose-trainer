@@ -65,6 +65,11 @@
     body.cam-live .camera-primary, body.cam-file .camera-primary { display: grid; }
     body.cam-file #btn-rec { display: none; }
     body.cam-file .camera-primary { grid-template-columns: 1fr; }
+    /* after a gallery video is analysed: 결과 보기 | 뼈대 영상 저장 */
+    #btn-export { display: none; }
+    body.cam-review #btn-export { display: block; }
+    body.cam-review .camera-primary { grid-template-columns: 1fr 1fr; }
+    body.cam-exporting #btn-export { background: #2a3142; border-color: #ff8c42; }
     .camera-primary > .btn { min-width: 0; min-height: 60px; padding-inline: 10px; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
     .camera-primary #btn-rec { padding-inline: 16px; }
 
@@ -181,6 +186,7 @@
       <div class="camera-primary" id="camera-primary">
         <button class="btn primary" id="btn-start" type="button" disabled>시작</button>
         <button class="btn" id="btn-rec" type="button" disabled>● 녹화</button>
+        <button class="btn" id="btn-export" type="button">뼈대 영상 저장</button>
       </div>
 
       <div class="cam-more">

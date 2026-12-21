@@ -12,6 +12,7 @@ import { findExercise } from "./log/catalog.js";
 import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
+import { isApp } from "./native.js";
 import { betterHip, rail, timingStatus } from "./machine-motion.js";
 
 const COUNTDOWN_SECONDS = 3;
@@ -80,6 +81,7 @@ const el = {
   btnCamera: $("btn-camera"),
   btnStart: $("btn-start"),
   btnReset: $("btn-reset"),
+  btnExport: $("btn-export"),
   btnFlip: $("btn-flip"),
   btnSound: $("btn-sound"),
   btnRec: $("btn-rec"),
@@ -560,7 +562,11 @@ function regAction(what) {
 function drawFromLog(t) {
   const log = app.frameLog;
   const i = Math.max(0, Math.min(log.length - 1, Math.round(t * FILE_FPS)));
-  const fr = log[i];
+  drawFrame(ctx, log[i], el.canvas.width, el.canvas.height);
+}
+
+/** One analysed frame's joints on a canvas (the screen, or the saved video's layer). */
+function drawFrame(c, fr, w, h) {
   const mode = app.viewMode === "main" ? mainMode() : app.viewMode;
   const layers =
     mode === "both"
@@ -568,8 +574,8 @@ function drawFromLog(t) {
       : mode === "profile"
         ? [{ lm: fr.profile, est: fr.est }]
         : [{ lm: fr.base, faded: false }];
-  if (mode === "base") drawSkeleton(ctx, fr.base, el.canvas.width, el.canvas.height);
-  else drawLayers(ctx, layers, el.canvas.width, el.canvas.height);
+  if (mode === "base") drawSkeleton(c, fr.base, w, h);
+  else drawLayers(c, layers, w, h);
 }
 
 /**
@@ -677,6 +683,7 @@ async function runFile(model) {
     app.seenCount = state.count;
     while (app.repTimes.length < app.counter.attempts.length) app.repTimes.push(t);
     render(state, now);
+    Object.assign(app.frameLog[app.frameLog.length - 1], { count: state.count, fb: state.feedback || "", last: lastRepLine() });
     if (i % 10 === 0) setStatus(`영상 분석 중 ${Math.round((100 * i) / frames)}% · ${MODEL_KO[used]} 모델`);
   }
   if (app.fileRun === run) onFileEnded();
@@ -701,6 +708,7 @@ function onFileEnded() {
 /** Back to the start screen (camera off, no file). */
 function closeFile(showSplash = true) {
   if (!app.file) return;
+  app.exporting?.abort();
   if (app.running) {
     app.running = false;
     app.counter.finish(nowSeconds());
@@ -729,6 +737,52 @@ function closeFile(showSplash = true) {
 }
 
 /** Jump the analysed video to rep i (a moment before it starts) and play it. */
+// ---- 뼈대 영상 저장 (분석한 영상 + 뼈대·횟수를 MP4로) ----------------------------------
+/** Press once to make it, again while it runs to cancel. */
+async function exportVideo() {
+  if (app.exporting) return app.exporting.abort();
+  if (!(app.file && app.reviewing && app.frameLog?.length)) return;
+  const ac = new AbortController();
+  app.exporting = ac;
+  const video = el.video;
+  const back = video.currentTime;
+  video.pause();
+  video.controls = false;
+  exportLabel(0);
+  renderControls();
+  try {
+    const { exportSkeletonVideo } = await import("./export-video.js");
+    const blob = await exportSkeletonVideo({
+      video,
+      frames: app.frameLog,
+      seek: (t) => seekTo(video, t),
+      drawOverlay: drawFrame,
+      drawHud: (c, fr, w, h, t) => drawHud(c, w, h, { count: fr.count ?? 0, clock: fmtTime(t), last: fr.last ?? "", message: ko(fr.fb || "") }),
+      onProgress: exportLabel,
+      signal: ac.signal,
+    });
+    saveBlob(blob, `${fileStem("-skeleton")}.mp4`);
+    notify(isApp ? "뼈대 영상을 만들었어요 · 저장하거나 보낼 곳을 골라 주세요" : "뼈대 영상을 저장했어요 (다운로드 폴더)", 5000);
+  } catch (error) {
+    if (error?.name === "AbortError") notify("뼈대 영상 만들기를 멈췄어요", 3000);
+    else notify(error?.name === "NotSupportedError" ? error.message : "뼈대 영상을 만들지 못했어요", 5000);
+  } finally {
+    if (app.file) {
+      await seekTo(video, back);
+      video.controls = true;
+      app.lastVideoTime = -1;
+    }
+    app.exporting = null;
+    exportLabel(null);
+    renderControls();
+  }
+}
+
+function exportLabel(p) {
+  setText(el.btnExport, p == null ? "뼈대 영상 저장" : `만드는 중 ${Math.round(p * 100)}% · 취소`);
+  el.btnExport.setAttribute("aria-label", p == null ? "뼈대와 횟수가 그려진 영상으로 저장" : "뼈대 영상 만들기 취소");
+}
+
 function jumpToRep(i) {
   const end = app.repTimes[i];
   const a = app.counter.attempts[i];
@@ -916,6 +970,9 @@ function renderControls() {
   cl.toggle("cam-file", Boolean(app.file));
   cl.toggle("cam-running", app.running);
   cl.toggle("cam-rec", Boolean(app.rec));
+  cl.toggle("cam-review", Boolean(app.file && app.reviewing && app.frameLog?.length));
+  cl.toggle("cam-exporting", Boolean(app.exporting));
+  if (app.file) el.btnReset.disabled = el.btnStart.disabled = Boolean(app.exporting);
   startLabel();
   el.btnReset.textContent = app.file ? "영상 닫기" : "초기화";
   el.btnStart.classList.toggle("stop", app.running);
@@ -1046,10 +1103,20 @@ async function saveRecording(rec) {
       /* 고치지 못해도 원본은 그대로 저장해요 */
     }
   }
+  saveBlob(blob, `${fileStem()}.${type.includes("mp4") ? "mp4" : "webm"}`);
+  notify("영상을 저장했어요 (다운로드 폴더)", 5000);
+}
+
+/** workout-squat-20261221-155012 */
+function fileStem(extra = "") {
   const d = new Date();
   const p = (n) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-  const name = `workout-${app.exerciseName.toLowerCase().replace(/\s+/g, "-")}-${stamp}.${type.includes("mp4") ? "mp4" : "webm"}`;
+  return `workout-${app.exerciseName.toLowerCase().replace(/\s+/g, "-")}${extra}-${stamp}`;
+}
+
+/** Download (web) — in the app native.js turns this into "save or send" (share sheet). */
+function saveBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -1058,7 +1125,61 @@ async function saveRecording(rec) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  notify("영상을 저장했어요 (다운로드 폴더)", 5000);
+}
+
+/**
+ * The bar drawn into saved videos: exercise, count, clock (+ the red recording time), the
+ * last rep's numbers under it, and the coaching message at the bottom.
+ */
+function drawHud(r, w, h, { count, clock, rec = "", last = "", message = "" }) {
+  // 1% of the height, but a tall phone video is sized as if it were 16:9 (otherwise the text
+  // is too big for its narrow width)
+  const u = Math.min(h, (w * 16) / 9) / 100;
+  const font = (size, weight = 700) =>
+    `${weight} ${Math.round(size * u)}px system-ui, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif`;
+  /** Sets a font that fits the width: smaller down to 70%, then cut with "…". Returns the text. */
+  const fit = (text, size, weight, max) => {
+    r.font = font(size, weight);
+    const k = max / r.measureText(text).width;
+    if (k >= 1) return text;
+    r.font = font(size * Math.max(0.7, k), weight);
+    let t = text;
+    while (t.length > 1 && r.measureText(`${t}…`).width > max) t = t.slice(0, -1);
+    return t === text ? t : `${t.trimEnd()}…`;
+  };
+  r.fillStyle = "rgba(0, 0, 0, 0.55)";
+  r.fillRect(0, 0, w, 19 * u);
+  r.textBaseline = "top";
+  r.fillStyle = "#ffffff";
+  r.font = font(5);
+  r.fillText(EXERCISE_KO[app.exerciseName] ?? app.exerciseName, 3 * u, 2.5 * u);
+  r.fillStyle = "#5be37d";
+  r.font = font(10, 800);
+  r.fillText(`${count}회`, 3 * u, 8 * u);
+  r.textAlign = "right";
+  r.fillStyle = "#ffffff";
+  r.font = font(5);
+  r.fillText(clock, w - 3 * u, 2.5 * u);
+  if (rec) {
+    r.fillStyle = "#ff5b5b";
+    r.fillText(rec, w - 3 * u, 9.5 * u);
+  }
+  r.textAlign = "left";
+  if (last) {
+    const text = fit(`마지막: ${last}`, 3.4, 600, w - 6 * u);
+    r.fillStyle = "rgba(0, 0, 0, 0.4)";
+    r.fillRect(0, 19 * u, w, 6.5 * u);
+    r.fillStyle = "#d3d8e2";
+    r.fillText(text, 3 * u, 19 * u + 1.5 * u);
+  }
+  if (message) {
+    const text = fit(message, 4.5, 700, w - 8 * u);
+    const tw = r.measureText(text).width;
+    r.fillStyle = "rgba(0, 0, 0, 0.55)";
+    r.fillRect((w - tw) / 2 - 2 * u, h - 11 * u, tw + 4 * u, 8 * u);
+    r.fillStyle = "#ffffff";
+    r.fillText(text, (w - tw) / 2, h - 9.5 * u);
+  }
 }
 
 function drawRecordingFrame(state, now) {
@@ -1074,41 +1195,14 @@ function drawRecordingFrame(state, now) {
   r.drawImage(el.canvas, 0, 0, w, h);
   r.restore();
 
-  const u = h / 100; // 1% of the height
-  const font = (size, weight = 700) =>
-    `${weight} ${Math.round(size * u)}px system-ui, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif`;
-  r.fillStyle = "rgba(0, 0, 0, 0.55)";
-  r.fillRect(0, 0, w, 19 * u);
-  r.textBaseline = "top";
-  r.fillStyle = "#ffffff";
-  r.font = font(5);
-  r.fillText(EXERCISE_KO[app.exerciseName] ?? app.exerciseName, 3 * u, 2.5 * u);
-  r.fillStyle = "#5be37d";
-  r.font = font(10, 800);
-  r.fillText(`${state.count}회`, 3 * u, 8 * u);
-  r.textAlign = "right";
-  r.fillStyle = "#ffffff";
-  r.font = font(5);
   const counting = app.running && now >= app.runStart;
-  r.fillText(fmtTime(counting ? now - app.runStart : app.lastElapsed), w - 3 * u, 2.5 * u);
-  r.fillStyle = "#ff5b5b";
-  r.fillText(`● ${fmtTime(now - app.rec.start)}`, w - 3 * u, 9.5 * u);
-  r.textAlign = "left";
-  const info = lastRepLine();
-  if (info) {
-    r.font = font(3.4, 600);
-    r.fillStyle = "#d3d8e2";
-    r.fillText(`마지막: ${info}`, 3 * u, 19 * u + 1.5 * u);
-  }
-  const message = ko(state.feedback || "");
-  if (message) {
-    r.font = font(4.5);
-    const tw = r.measureText(message).width;
-    r.fillStyle = "rgba(0, 0, 0, 0.55)";
-    r.fillRect((w - tw) / 2 - 2 * u, h - 11 * u, tw + 4 * u, 8 * u);
-    r.fillStyle = "#ffffff";
-    r.fillText(message, (w - tw) / 2, h - 9.5 * u);
-  }
+  drawHud(r, w, h, {
+    count: state.count,
+    clock: fmtTime(counting ? now - app.runStart : app.lastElapsed),
+    rec: `● ${fmtTime(now - app.rec.start)}`,
+    last: lastRepLine(),
+    message: ko(state.feedback || ""),
+  });
   setText(el.rec, `● 녹화 ${fmtTime(now - app.rec.start)}`);
 }
 
@@ -1334,6 +1428,7 @@ function showResult() {
     <h3>반복별</h3>
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
     ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
+    ${app.file && app.frameLog?.length && !app.running ? '<button class="btn" type="button" id="result-export">🎬 뼈대 영상 저장 <small>(뼈대·횟수가 그려진 MP4)</small></button>' : ""}
     ${s.backView ? '<p class="legend-line">좌우 차이는 정면에서 찍은 영상에서만 재요. 옆·대각선·뒤에서는 카메라 하나로 양쪽 다리를 정확히 비교할 수 없어서 뺐어요. 깊이·몸통·템포는 옆이나 앞쪽 대각선 45°가 가장 정확해요.</p>' : ""}
     ${measuredNote(full)}
     ${app.file && app.exerciseName === "Hack squat" ? railHtml() : ""}
@@ -1518,6 +1613,10 @@ function askPrompt(situation) {
 
 $("result-body").addEventListener("click", async (event) => {
   if (event.target.id === "close-result") $("result").close();
+  if (event.target.closest("#result-export")) {
+    $("result").close();
+    return exportVideo();
+  }
   const reg = event.target.closest("[data-reg]");
   if (reg) return regAction(reg.dataset.reg);
   const view = event.target.closest("[data-view]");
@@ -1631,6 +1730,7 @@ el.btnProfile.addEventListener("click", () => {
 el.btnRegister.addEventListener("click", () => (app.reg ? endReg(false) : startReg()));
 renderModel();
 el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startRecording()));
+el.btnExport.addEventListener("click", exportVideo);
 el.btnCameraOff.addEventListener("click", () => stopCamera());
 // 탭을 닫거나 다른 앱으로 가면 카메라를 꺼요 (녹화 중이면 거기까지 저장해요).
 document.addEventListener("visibilitychange", () => {
