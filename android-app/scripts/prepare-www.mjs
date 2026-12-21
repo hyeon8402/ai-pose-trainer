@@ -1,11 +1,15 @@
 // Copies the web app (../web) into www/ for the Android app and writes app-files.json:
 // every file with its SHA-1, so the app can later download only the files that changed
 // on GitHub Pages (see web/js/app-update.js). The same script runs in CI for the site.
+// Before that it puts a version on every link between the files (stamp.mjs), the same way in
+// both places, so the app's files and the site's files are byte for byte the same.
 //   node scripts/prepare-www.mjs [outDir=www] [--manifest-only <dir>]
+// --manifest-only changes the files in <dir> (the versions): it is for CI's checkout, not for web/ here.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { stampDir } from "./stamp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const web = path.resolve(here, "../../web");
@@ -34,10 +38,21 @@ export function manifest(root, version) {
   return { version: version || all, files };
 }
 
+/** Versions on the links; a broken link or a hand-written version stops the build. */
+function stamp(dir) {
+  const r = stampDir(dir);
+  if (r.problems.length) {
+    console.error(r.problems.join("\n"));
+    process.exit(1);
+  }
+  console.log(`versions put on the links in ${r.stamped} of ${r.files} files`);
+}
+
 const args = process.argv.slice(2);
 if (args[0] === "--manifest-only") {
   // CI: write app-files.json into the built site
   const dir = path.resolve(args[1]);
+  stamp(dir);
   fs.writeFileSync(path.join(dir, "app-files.json"), JSON.stringify(manifest(dir)));
   console.log("app-files.json", manifest(dir).version);
 } else {
@@ -47,6 +62,7 @@ if (args[0] === "--manifest-only") {
     fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true });
     fs.copyFileSync(path.join(web, rel), path.join(out, rel));
   }
+  stamp(out);
   const m = manifest(out);
   fs.writeFileSync(path.join(out, "app-files.json"), JSON.stringify(m));
   console.log(`www: ${Object.keys(m.files).length} files, version ${m.version}`);
