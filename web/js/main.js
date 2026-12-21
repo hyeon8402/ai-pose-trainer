@@ -12,7 +12,7 @@ import { findExercise } from "./log/catalog.js";
 import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
-import { isApp } from "./native.js";
+import { isApp, saveVideo } from "./native.js";
 import { betterHip, rail, timingStatus } from "./machine-motion.js";
 
 const COUNTDOWN_SECONDS = 3;
@@ -761,8 +761,7 @@ async function exportVideo() {
       onProgress: exportLabel,
       signal: ac.signal,
     });
-    saveBlob(blob, `${fileStem("-skeleton")}.mp4`);
-    notify(isApp ? "뼈대 영상을 만들었어요 · 저장하거나 보낼 곳을 골라 주세요" : "뼈대 영상을 저장했어요 (다운로드 폴더)", 5000);
+    await keepVideo(blob, `${fileStem("-skeleton")}.mp4`, "뼈대 영상을");
   } catch (error) {
     if (error?.name === "AbortError") notify("뼈대 영상 만들기를 멈췄어요", 3000);
     else notify(error?.name === "NotSupportedError" ? error.message : "뼈대 영상을 만들지 못했어요", 5000);
@@ -1103,8 +1102,22 @@ async function saveRecording(rec) {
       /* 고치지 못해도 원본은 그대로 저장해요 */
     }
   }
-  saveBlob(blob, `${fileStem()}.${type.includes("mp4") ? "mp4" : "webm"}`);
-  notify("영상을 저장했어요 (다운로드 폴더)", 5000);
+  await keepVideo(blob, `${fileStem()}.${type.includes("mp4") ? "mp4" : "webm"}`, "영상을");
+}
+
+/** In the app: straight into the gallery (or the share sheet); in Chrome: a download. */
+async function keepVideo(blob, name, what) {
+  if (isApp) {
+    try {
+      const where = await saveVideo(blob, name);
+      if (where === "gallery") notify(`${what} 갤러리에 저장했어요`, 5000);
+    } catch (_error) {
+      notify(`${what} 저장하지 못했어요`, 5000);
+    }
+    return;
+  }
+  saveBlob(blob, name);
+  notify(`${what} 저장했어요 (다운로드 폴더)`, 5000);
 }
 
 /** workout-squat-20261221-155012 */

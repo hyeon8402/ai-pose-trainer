@@ -8,6 +8,8 @@
 //               between screens, and a notification keeps it going with the screen off.
 //   vibrate     → the app's vibration (WebView ignores navigator.vibrate)
 //   downloads   <a download> with a blob: → saved and handed to the share sheet
+//   videos      saveVideo(): recordings go straight into the gallery, album "AI PT"
+//               (MediaSaverPlugin, app-7 and later; older apps: the share sheet)
 //   share       navigator.share → the app's share sheet
 //   window.open another site → opened by Android (browser, or the ChatGPT / Gemini app)
 
@@ -206,11 +208,82 @@ export function nativeBluetooth(BLE, { storage = globalThis.localStorage, alive 
 }
 
 // ---- the rest: vibration, downloads, share, outside links ----------------------------------
+const CHUNK = 3 * 1024 * 1024; // a multiple of 3: each piece is whole base64
+
+/**
+ * Writes a blob into the app's cache in pieces (a 60 MB video as one base64 string would be
+ * 80 MB more in memory at once) and returns its file:// uri.
+ */
+export async function writeCache(blob, name, { FS = P.Filesystem } = {}) {
+  let uri = null;
+  for (let at = 0; at < blob.size || at === 0; at += CHUNK) {
+    const data = bytesToBase64(new Uint8Array(await blob.slice(at, at + CHUNK).arrayBuffer()));
+    if (at === 0) uri = (await FS.writeFile({ path: name, data, directory: "CACHE" })).uri;
+    else await FS.appendFile({ path: name, data, directory: "CACHE" });
+    if (!blob.size) break;
+  }
+  return uri;
+}
+
 async function saveAndShare(href, name) {
   const blob = await fetch(href).then((r) => r.blob());
-  const data = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
-  const { uri } = await P.Filesystem.writeFile({ path: name, data, directory: "CACHE" });
+  const uri = await writeCache(blob, name);
   await P.Share.share({ title: name, files: [uri], dialogTitle: "저장하거나 보낼 곳을 골라요" });
+}
+
+let lastVideo = null; // the cache copy of the last saved video, kept for "보내기"
+
+/**
+ * A video the app made → the gallery (album "AI PT"), with a "보내기" button to send it on.
+ * Resolves to "gallery", or "shared" when it went to the share sheet instead (an app from
+ * before app-7, or Android 8-9), or null outside the app (the caller downloads it).
+ */
+export async function saveVideo(blob, name) {
+  if (!isApp) return null;
+  if (lastVideo) P.Filesystem.deleteFile({ path: lastVideo, directory: "CACHE" }).catch(() => {});
+  lastVideo = name;
+  const uri = await writeCache(blob, name);
+  if (P.MediaSaver) {
+    try {
+      await P.MediaSaver.saveVideo({ path: uri, name, mime: blob.type || "video/mp4" });
+      savedToast(`갤러리 'AI PT' 앨범에 저장했어요`, () => P.Share.share({ title: name, files: [uri], dialogTitle: "보낼 곳을 골라요" }));
+      return "gallery";
+    } catch (_e) {
+      /* below: the share sheet still lets it be saved */
+    }
+  }
+  try {
+    await P.Share.share({ title: name, files: [uri], dialogTitle: "저장하거나 보낼 곳을 골라요" });
+  } catch (e) {
+    if (!/cancel/i.test(e?.message || "")) throw e; // closing the share sheet is not an error
+  }
+  return "shared";
+}
+
+/** A message at the bottom for a few seconds, with one button. */
+function savedToast(text, onSend) {
+  document.getElementById("saved-toast")?.remove();
+  const box = document.createElement("div");
+  box.id = "saved-toast";
+  box.setAttribute("role", "status");
+  box.style.cssText =
+    "position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;align-items:center;gap:10px;" +
+    "padding:12px 12px 12px 16px;border-radius:16px;background:rgba(24,28,38,.96);border:1px solid rgba(255,255,255,.12);color:#f3f5f9;" +
+    "font:600 15px/1.35 system-ui,'Noto Sans KR',sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4)";
+  const label = document.createElement("span");
+  label.style.flex = "1";
+  label.textContent = `✓ ${text}`;
+  const send = document.createElement("button");
+  send.type = "button";
+  send.textContent = "보내기";
+  send.style.cssText = "flex:none;min-height:40px;padding:0 16px;border-radius:12px;border:0;background:#ff6a3d;color:#fff;font:700 15px system-ui,'Noto Sans KR',sans-serif";
+  send.addEventListener("click", () => {
+    box.remove();
+    Promise.resolve(onSend()).catch(() => {});
+  });
+  box.append(label, send);
+  document.body.append(box);
+  setTimeout(() => box.remove(), 8000);
 }
 
 if (isApp) {
