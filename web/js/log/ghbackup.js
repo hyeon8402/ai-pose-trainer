@@ -3,7 +3,9 @@
 // The workout log lives only in this browser. This copies it to a private repo with the
 // GitHub REST "contents" API, straight from the phone (no server of ours in between):
 //   backup/data.json   the log (workouts, routines, folders, custom exercises, settings)
-//   backup/media.json  photos/GIFs the user added — only uploaded when they changed
+//   backup/media.json  photos/GIFs the user added to exercises — only uploaded when they changed
+//   backup/photos/     calendar photos, one file each, uploaded once: a single file with all
+//                      of them would be sent again (and kept again) for every new photo
 // Every upload is a commit, so the repo's history is the list of older backups.
 //
 // The access token (a fine-grained token limited to that one repo) is kept in this
@@ -14,9 +16,10 @@ const KEY = "gh-backup-v1";
 const API = "https://api.github.com";
 export const DATA_PATH = "backup/data.json";
 export const MEDIA_PATH = "backup/media.json";
+export const photoPath = ({ day, id }) => `backup/photos/${day}_${id}.jpg`;
 export const DEFAULT_REPO = "hyeon8402/workout-backup";
 
-/** { token, repo, lastAt, lastError, mediaHash, pending } */
+/** { token, repo, lastAt, lastError, mediaHash, photosDone, pending } */
 export function ghConfig(storage = globalThis.localStorage) {
   try {
     const c = JSON.parse(storage.getItem(KEY) || "{}");
@@ -43,9 +46,9 @@ export function forgetGh(storage = globalThis.localStorage) {
 
 export const ghReady = (c = ghConfig()) => Boolean(c.token && /^[\w.-]+\/[\w.-]+$/.test(c.repo || ""));
 
-/** UTF-8 text → base64, in chunks so big backups don't blow the call stack. */
+/** UTF-8 text (or bytes) → base64, in chunks so big backups don't blow the call stack. */
 export function toBase64(text) {
-  const bytes = new TextEncoder().encode(text);
+  const bytes = text instanceof Uint8Array ? text : new TextEncoder().encode(text);
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
@@ -108,10 +111,48 @@ async function putFile(c, path, text, message) {
 }
 
 /**
- * Upload a backup. dataText is the log's backup text without photos; mediaText is the
- * photos' backup text, uploaded only when it changed since the last upload.
+ * Calendar photos not in the repo yet, one file each. The repo is asked again whether it is
+ * still private first. Each finished one is remembered, so a cut-off upload goes on from there.
  */
-export async function pushBackup({ dataText, mediaText, label }) {
+async function pushPhotos(c, photos, getPhoto) {
+  const done = new Set(c.photosDone || []);
+  const todo = photos.filter((p) => !done.has(p.id));
+  if (!todo.length) return;
+  await checkRepo(c);
+  for (const p of todo) {
+    const blob = await getPhoto(p.id);
+    if (!blob) continue; // not on this phone
+    const path = photoPath(p);
+    if (!(await currentSha(c, path))) {
+      const content = toBase64(new Uint8Array(await blob.arrayBuffer()));
+      await call(c, `/contents/${path}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `눈바디 사진 (${p.day})`, content }),
+      });
+    }
+    done.add(p.id);
+    saveGhConfig({ photosDone: [...done] });
+  }
+}
+
+/** A calendar photo from the repo, or null if it is not there. */
+export async function fetchPhoto(photo) {
+  try {
+    const res = await call(ghConfig(), `/contents/${photoPath(photo)}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+    return new Blob([await res.arrayBuffer()], { type: "image/jpeg" });
+  } catch (error) {
+    if (error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Upload a backup. dataText is the log's backup text without photos; mediaText is the
+ * exercise photos' backup text, uploaded only when it changed since the last upload;
+ * photos are the calendar's ([{ day, id }], read with getPhoto(id)).
+ */
+export async function pushBackup({ dataText, mediaText, label, photos = [], getPhoto }) {
   const c = ghConfig();
   if (!ghReady(c)) throw new Error("GitHub 백업이 연결되지 않았어요");
   const when = new Date().toLocaleString("ko-KR", { hour12: false });
@@ -124,6 +165,7 @@ export async function pushBackup({ dataText, mediaText, label }) {
       mediaHash = h;
     }
   }
+  await pushPhotos(c, photos, getPhoto);
   return saveGhConfig({ lastAt: Date.now(), lastError: null, pending: false, mediaHash });
 }
 

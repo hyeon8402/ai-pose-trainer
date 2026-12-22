@@ -20,6 +20,7 @@ export function emptyData() {
     favorites: [], // exercise ids marked ♥ in the picker
     routines: [], // [{ id, name, exIds, lastUsed }] saved lists of exercises to start from
     body: [], // [{ day: "YYYY-MM-DD", kg, smm }] body weight and skeletal muscle mass (kg), one per day
+    days: {}, // "YYYY-MM-DD" -> { photos: [{ id, at }] } what the calendar keeps for a day (plans and work shifts can join later)
     settings: { restSeconds: 90, sound: true, alarmVolume: "high", bgAlarm: true },
   };
 }
@@ -65,6 +66,7 @@ export function normalize(raw) {
       ...(typeof r.lastUsed === "number" ? { lastUsed: r.lastUsed } : {}),
     }));
   data.body = normalizeBody(raw.body);
+  data.days = normalizeDays(raw.days);
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
     .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), ...machinesOf(f), ...dumbbellsOf(f), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
@@ -121,6 +123,56 @@ export function setBody(data, day, { kg = null, smm = null } = {}) {
   data.body.push(e);
   data.body.sort((a, b) => (a.day < b.day ? -1 : 1));
   return e;
+}
+
+// ---- what the calendar keeps for a day ---------------------------------------------
+export const MAX_DAY_PHOTOS = 3;
+
+/** Days with something in them. Fields this version does not know are kept as they are. */
+function normalizeDays(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [day, d] of Object.entries(raw)) {
+    if (!DAY_RE.test(day) || !d || typeof d !== "object" || Array.isArray(d)) continue;
+    const { photos, ...rest } = d;
+    const seen = new Set();
+    const list = (Array.isArray(photos) ? photos : [])
+      .filter((p) => p && /^[\w-]+$/.test(p.id) && !seen.has(p.id) && seen.add(p.id))
+      .map((p) => ({ id: p.id, at: Number.isFinite(p.at) ? p.at : 0 }));
+    if (list.length || Object.keys(rest).length) out[day] = { ...rest, ...(list.length ? { photos: list } : {}) };
+  }
+  return out;
+}
+
+/** Two sets of days as one: `mine` wins, photos of both are kept. */
+function mergeDays(mine, theirs) {
+  const out = { ...theirs };
+  for (const [day, d] of Object.entries(mine || {})) {
+    const photos = [...(d.photos || []), ...(theirs[day]?.photos || [])];
+    out[day] = { ...theirs[day], ...d, photos };
+  }
+  return normalizeDays(out);
+}
+
+export const dayPhotos = (data, day) => data.days?.[day]?.photos || [];
+/** Days that have a photo, oldest first. */
+export const photoDays = (data) => Object.keys(data.days || {}).filter((k) => dayPhotos(data, k).length).sort();
+/** Every photo: [{ day, id }], oldest day first. */
+export const allPhotos = (data) => photoDays(data).flatMap((day) => dayPhotos(data, day).map(({ id }) => ({ day, id })));
+
+/** @returns false when the day is full */
+export function addDayPhoto(data, day, id, at = Date.now()) {
+  if (!DAY_RE.test(day)) throw new Error("bad day");
+  const list = dayPhotos(data, day);
+  if (list.length >= MAX_DAY_PHOTOS) return false;
+  data.days = { ...data.days, [day]: { ...data.days?.[day], photos: [...list, { id, at }] } };
+  return true;
+}
+
+export function removeDayPhoto(data, day, id) {
+  if (!data.days?.[day]) return;
+  const photos = dayPhotos(data, day).filter((p) => p.id !== id);
+  data.days = normalizeDays({ ...data.days, [day]: { ...data.days[day], photos } });
 }
 
 /** The record of a day, and the latest earlier value of each number (for the change). */
@@ -271,6 +323,7 @@ export function restoreBackup(text, current, { merge = true } = {}) {
     routines: [...current.routines, ...incoming.routines.filter((r) => !current.routines.some((c) => c.id === r.id))],
     // body records: this phone's entry wins on the same day
     body: normalizeBody([...incoming.body, ...(current.body || [])]),
+    days: mergeDays(current.days, incoming.days),
     folders: [
       ...current.folders,
       ...incoming.folders.filter((f) => !current.folders.some((c) => c.id === f.id)),

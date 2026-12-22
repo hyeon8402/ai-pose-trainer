@@ -26,9 +26,10 @@ import {
 } from "./calc.js";
 import { coachReport, weightRanges, weightRange, COACH_GOALS, COACH_WEEKS } from "./coach.js";
 import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
-import { deleteMedia, exportMedia, importMedia, loadAll, mediaUrl, putMedia } from "./media.js";
-import { askToKeep, backupMedia, backupText, bodyOn, dayPart, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js";
-import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
+import { deleteMedia, exportMedia, getMedia, importMedia, loadAll, mediaIds, mediaUrl, putMedia } from "./media.js";
+import { addPhotos, openCompare, openPhoto, photoCard } from "./photos.js";
+import { allPhotos, askToKeep, backupMedia, backupText, bodyOn, dayPart, dayPhotos, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js";
+import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, fetchPhoto, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
 
 const $ = (id) => document.getElementById(id);
 const view = $("view");
@@ -2839,7 +2840,7 @@ function renderHistory() {
       k === state.calDay ? "selected" : "",
       bodyDays.has(k) ? "body" : "",
     ].join(" ");
-    cells.push(`<button type="button" class="${cls}" data-day="${k}">${d.getDate()}</button>`);
+    cells.push(`<button type="button" class="${cls}" data-day="${k}">${d.getDate()}${dayPhotos(state.data, k).length ? '<i class="cal-photo"></i>' : ""}</button>`);
     if (i >= 34 && d.getMonth() !== month.getMonth() && d.getDay() === 6) break;
   }
   const monthCount = finished.filter((w) => new Date(w.start).getMonth() === month.getMonth() && new Date(w.start).getFullYear() === month.getFullYear()).length;
@@ -2852,9 +2853,10 @@ function renderHistory() {
       <button class="btn small" type="button" data-month="1" aria-label="다음 달">▶</button>
     </div>
     <div class="calendar">${DOW.map((d) => `<span class="dow">${d}</span>`).join("")}${cells.join("")}</div>
-    <div class="cal-legend small-text muted"><span><i class="c-work"></i>운동</span><span><i class="c-body"></i>체중·골격근량</span></div>
+    <div class="cal-legend small-text muted"><span><i class="c-work"></i>운동</span><span><i class="c-body"></i>체중·골격근량</span><span><i class="c-photo"></i>눈바디</span></div>
   </section>
   ${bodyCard(state.calDay || today)}
+  ${photoCard(state.data, state.calDay || today, today, !state.calDay || state.calDay === today ? "오늘" : dateText(new Date(state.calDay + "T00:00").getTime()))}
   <h3 class="muted small-text">${state.calDay ? `${dateText(new Date(state.calDay + "T00:00").getTime())} 기록 <button class="btn small" type="button" data-day="">전체 보기</button>` : "최근 기록"}</h3>
   ${shown.length
     ? shown.map((w) => `<section class="card w-card"><button class="more w-more" type="button" data-wmenu="${esc(w.id)}" aria-label="기록 메뉴">⋯</button>${workoutCardBody(w)}</section>`).join("")
@@ -3540,7 +3542,30 @@ const counts = (d) => ({
   workouts: d.workouts.filter((w) => w.end).length,
   routines: (d.routines || []).length,
   custom: (d.customExercises || []).filter((e) => !e.deleted).length,
+  photos: allPhotos(d).length,
 });
+/** Calendar pictures no day points at any more (after 전체 교체 or 기록 삭제). */
+async function dropLoosePhotos() {
+  const used = new Set(allPhotos(state.data).map((p) => `d:${p.id}`));
+  for (const id of mediaIds()) if (id.startsWith("d:") && !used.has(id)) await deleteMedia(id).catch(() => {});
+}
+async function onPhotoAdd(input) {
+  const day = input.dataset.photoAdd;
+  const files = [...input.files];
+  input.value = "";
+  if (!files.length) return;
+  toast("사진 용량을 줄이는 중...", 8000);
+  const r = await addPhotos(() => state.data, day, files);
+  persist(true);
+  const typed = ["body-kg", "body-smm"].map((k) => [k, $(k)?.value]); // typed but not saved yet
+  render();
+  for (const [k, v] of typed) if (v && $(k)) $(k).value = v;
+  toast(
+    [r.added ? `사진 ${r.added}장을 넣었어요` : "", r.over ? `하루 3장까지라 ${r.over}장은 뺐어요` : "", r.failed ? `${r.failed}장은 저장하지 못했어요` : ""].filter(Boolean).join(" · "),
+    r.over || r.failed ? 4500 : 2500,
+  );
+  if (r.added) ghAutoBackup("눈바디 사진");
+}
 function ghSummary() {
   const c = ghConfig();
   if (!ghReady(c)) return "자동 백업 꺼짐";
@@ -3794,8 +3819,8 @@ async function confirmReplace(now, backup) {
   for (;;) {
     const c = await askSheet(`
       <div class="set-head"><h2>전체 교체할까요?</h2><button class="sheet-close-x" type="button" data-choice="cancel" aria-label="취소">✕</button></div>
-      <div class="restore-compare"><div><small>지금 (지워져요)</small><b>${now.workouts}회</b><small>루틴 ${now.routines} · 종목 ${now.custom}</small></div>
-        <div><small>백업</small><b>${backup.workouts}회</b><small>루틴 ${backup.routines} · 종목 ${backup.custom}</small></div></div>
+      <div class="restore-compare"><div><small>지금 (지워져요)</small><b>${now.workouts}회</b><small>루틴 ${now.routines} · 종목 ${now.custom} · 눈바디 ${now.photos}장</small></div>
+        <div><small>백업</small><b>${backup.workouts}회</b><small>루틴 ${backup.routines} · 종목 ${backup.custom} · 눈바디 ${backup.photos}장</small></div></div>
       <p class="legend">되돌릴 수 없어요. 설정(휴식 시간·키 등)도 백업 때 것으로 바뀌어요. 불안하면 지금 기록을 먼저 백업 파일로 저장해 두세요.</p>
       <button class="btn" type="button" data-choice="backup">지금 기록 먼저 백업 저장</button>
       <div class="row"><button class="btn grow" type="button" data-choice="cancel">취소</button>
@@ -3819,6 +3844,7 @@ async function applyBackup(text, media) {
   state.data = restoreBackup(text, state.data, { merge });
   await importMedia(media ?? backupMedia(text));
   persist(true);
+  if (!merge) await dropLoosePhotos();
   closeSheet();
   render();
   toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록)`);
@@ -3841,9 +3867,14 @@ async function importBackup(file) {
 
 // ---- GitHub 자동 백업 (private repo; see ghbackup.js) ----------------------------
 let ghBusy = false;
+let ghAgain = false;
 /** Back up to GitHub if it is set up. Quiet on success unless asked; a failure is retried later. */
 async function ghAutoBackup(label, { loud = false } = {}) {
-  if (!ghReady() || ghBusy) return;
+  if (!ghReady()) return;
+  if (ghBusy) {
+    ghAgain = true; // something changed while the last one was going out
+    return;
+  }
   if (!navigator.onLine) {
     saveGhConfig({ pending: true });
     if (loud) toast("인터넷이 연결되면 백업할게요");
@@ -3851,10 +3882,10 @@ async function ghAutoBackup(label, { loud = false } = {}) {
   }
   ghBusy = true;
   try {
-    const media = await exportMedia();
+    const media = await exportMedia((id) => !id.startsWith("d:")); // calendar photos go one by one
     const dataText = backupText(state.data, {});
     const mediaText = Object.keys(media).length ? JSON.stringify(media) : null;
-    await pushBackup({ dataText, mediaText, label });
+    await pushBackup({ dataText, mediaText, label, photos: allPhotos(state.data), getPhoto: (id) => getMedia(`d:${id}`) });
     toast(loud ? "GitHub에 백업했어요" : "☁ GitHub 자동 백업 완료", loud ? 2500 : 1600);
   } catch (error) {
     saveGhConfig({ pending: true, lastError: error.message || "백업 실패" });
@@ -3862,6 +3893,10 @@ async function ghAutoBackup(label, { loud = false } = {}) {
   } finally {
     ghBusy = false;
     if ($("gh-box")) renderGhBox();
+    if (ghAgain) {
+      ghAgain = false;
+      if (!ghConfig().pending) ghAutoBackup(label);
+    }
   }
 }
 
@@ -3911,7 +3946,7 @@ async function ghConnect() {
   } catch (error) {
     return toast(error.message || "연결하지 못했어요", 5000);
   }
-  saveGhConfig({ repo, token, lastError: null, mediaHash: null });
+  saveGhConfig({ repo, token, lastError: null, mediaHash: null, photosDone: [] });
   renderGhBox();
   await ghAutoBackup("첫 백업", { loud: true });
 }
@@ -3937,13 +3972,28 @@ async function ghRestoreList() {
       : `<p class="muted">아직 백업이 없어요.</p>`}`);
 }
 
+/** Calendar photos the restored days mention but this phone does not have. */
+async function ghFetchPhotos() {
+  const todo = allPhotos(state.data).filter((p) => !mediaUrl(`d:${p.id}`));
+  let missing = 0;
+  for (const [i, p] of todo.entries()) {
+    toast(`눈바디 사진을 받는 중... ${i + 1}/${todo.length}`, 20000);
+    const blob = await fetchPhoto(p);
+    if (blob) await putMedia(`d:${p.id}`, blob);
+    else missing += 1;
+  }
+  if (!todo.length) return;
+  render();
+  toast(missing ? `사진 ${todo.length - missing}장을 받았어요 · ${missing}장은 백업에 없어요` : `눈바디 사진 ${todo.length}장도 불러왔어요`, 4000);
+}
+
 async function ghRestore(sha) {
   try {
     toast("백업을 받는 중...", 8000);
     const text = await fetchFile(DATA_PATH, sha);
     if (!text) return toast("그 백업을 찾지 못했어요", 4000);
     const mediaText = await fetchFile(MEDIA_PATH);
-    await applyBackup(text, mediaText ? JSON.parse(mediaText) : {});
+    if (await applyBackup(text, mediaText ? JSON.parse(mediaText) : {})) await ghFetchPhotos();
   } catch (error) {
     toast(error.message || "불러오지 못했어요", 5000);
   }
@@ -3958,7 +4008,7 @@ async function wipeAll() {
       ${pageHead("기록 삭제")}
       <div class="settings-card">
         <b>지워지는 것</b>
-        <p class="legend" style="margin:0">운동 기록 ${n.workouts}회, 저장 루틴 ${n.routines}개, 커스텀 종목 ${n.custom}개, 몸무게·골격근량 기록, 즐겨찾기·폴더, 종목 편집·숨김</p>
+        <p class="legend" style="margin:0">운동 기록 ${n.workouts}회, 저장 루틴 ${n.routines}개, 커스텀 종목 ${n.custom}개, 몸무게·골격근량 기록, 눈바디 사진 ${n.photos}장, 즐겨찾기·폴더, 종목 편집·숨김</p>
         <b class="setting-line">남는 것</b>
         <p class="legend" style="margin:0">설정(휴식 시간·소리·키), GitHub 연결과 저장소에 있는 백업</p>
       </div>
@@ -3984,6 +4034,7 @@ async function wipeAll() {
   state.data.settings = settings;
   stopRest();
   persist(true);
+  await dropLoosePhotos();
   closeSheet();
   render();
   toast("모든 기록을 지웠어요");
@@ -4011,6 +4062,17 @@ view.addEventListener("click", (event) => {
   if (action) return onWorkoutClick(action);
   const bsave = t.closest("[data-body-save]");
   if (bsave) return onBodySave(bsave.dataset.bodySave);
+  const po = t.closest("[data-photo-open]");
+  if (po)
+    return openPhoto(state.data, po.dataset.photoDay, po.dataset.photoOpen, {
+      onChange: () => {
+        persist(true);
+        render();
+        ghAutoBackup("눈바디 사진 정리");
+      },
+    });
+  const pc = t.closest("[data-photo-compare]");
+  if (pc) return openCompare(state.data, pc.dataset.photoCompare);
   const bdel = t.closest("[data-body-del]");
   if (bdel) {
     const day = bdel.dataset.bodyDel;
@@ -4128,6 +4190,7 @@ view.addEventListener("input", (event) => {
   if (event.target.id === "fatigue-time") onFatigueTime(Number(event.target.value));
 });
 view.addEventListener("change", (event) => {
+  if (event.target.matches("[data-photo-add]")) return onPhotoAdd(event.target);
   if (event.target.id === "st-group" || event.target.id === "st-metric") {
     state.st[event.target.id === "st-group" ? "group" : "metric"] = event.target.value;
     render();

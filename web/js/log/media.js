@@ -65,8 +65,16 @@ export async function deleteMedia(id) {
   setUrl(id, null);
 }
 
-/** All pictures as data URLs, for the backup file. */
-export async function exportMedia() {
+/** The kept ids (exercise id, "m:<folder>:<gear>" machine photo, "d:<id>" calendar photo). */
+export const mediaIds = () => [...urls.keys()];
+
+/** One picture as it is kept, or null. */
+export async function getMedia(id) {
+  return (await run("readonly", (store) => store.get(id))) || null;
+}
+
+/** Pictures as data URLs, for the backup file; `want(id)` picks which. */
+export async function exportMedia(want = () => true) {
   const out = {};
   try {
     const db = await open();
@@ -76,7 +84,7 @@ export async function exportMedia() {
       request.onsuccess = () => {
         const c = request.result;
         if (!c) return resolve(list);
-        list.push([c.key, c.value]);
+        if (want(c.key)) list.push([c.key, c.value]);
         c.continue();
       };
       request.onerror = () => resolve(list);
