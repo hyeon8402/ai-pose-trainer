@@ -27,6 +27,8 @@ const timeText = (t) => {
   return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}:${t.slice(3)}`;
 };
 const clock = (t) => `${Number(t.slice(0, 2)) % 12 || 12}:${t.slice(3)}`;
+/** What stands by an event in the month: "9:00~9:50 ②". */
+const besideText = ({ it, n }) => [it.time ? `${clock(it.time)}${it.end ? `~${clock(it.end)}` : ""}` : "", n ? (CIRCLED[n - 1] ?? n) : ""].filter(Boolean).join(" ");
 const dayText = (day) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일 (${DOW[dowOf(day)]})`;
 const monthText = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
 const red = (day) => dowOf(day) === 0 || holidayOf(day);
@@ -77,7 +79,7 @@ export function renderCalendar(data) {
           return `<span class="pl-band">${bar ? `<span class="pl-bar${bar.start ? " start" : ""}${bar.end ? " end" : ""}" style="--c:${bar.color};--n:${bar.b - bar.a + 1}"><span>${esc(bar.name)}</span></span>` : ""}</span>`;
         }).join("")}
         ${holidayOf(day) ? `<small class="pl-hol">${holidayOf(day)}</small>` : ""}
-        ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${[e.it.time ? clock(e.it.time) : "", e.n ? (CIRCLED[e.n - 1] ?? e.n) : ""].filter(Boolean).join(" ")}</em></span>`).join("")}
+        ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${besideText(e)}</em></span>`).join("")}
         ${list.length > MAX_ROWS ? `<span class="pl-more">+${list.length - MAX_ROWS + 1}</span>` : ""}
       </button>`;
     }).join("");
@@ -906,27 +908,37 @@ function drawMonth(data, month) {
       let ty = y + 62;
       const rows = barRows(bars, di);
       const list = itemsOn(data, day).filter((e) => !ids[di].has(e.it.id));
-      const room = Math.floor((y + ch - ty) / 38);
       ty += rows * 38;
-      const fits = Math.max(0, room - rows);
-      const shown = list.length > fits ? Math.max(0, fits - 1) : list.length;
-      for (const e of list.slice(0, shown)) {
+      // one line each: name and time; two when they do not fit side by side
+      font(23, 600);
+      const wide = (t) => g.measureText(t).width;
+      const lines = list.map((e) => {
+        const name = e.it.name + (e.note ? ` · ${e.note}` : "");
+        const right = besideText(e);
+        return { e, name, right, two: Boolean(right) && wide(name) + wide(right) + 12 > cw - 32 };
+      });
+      const end = y + ch - 4;
+      let left2 = lines.length;
+      for (const { e, name, right, two } of lines) {
+        const h = two ? 60 : 34;
+        const more = left2 > 1 ? 30 : 0; // room for "+n개 더" unless this is the last one
+        if (ty + h + more > end && !(left2 === 1 && ty + h <= end)) break;
         g.globalAlpha = e.x ? 0.5 : 1;
-        box(x + 8, ty, cw - 16, 34, mix(e.it.color, 0.36));
+        box(x + 8, ty, cw - 16, h, mix(e.it.color, 0.36));
         font(23, 600);
-        const right = [e.it.time ? clock(e.it.time) : "", e.n ? (CIRCLED[e.n - 1] ?? e.n) : ""].filter(Boolean).join(" ");
-        const rw = text(right, x + cw - 16, ty + 18, { align: "right" });
-        const tw = text(e.it.name + (e.note ? ` · ${e.note}` : ""), x + 16, ty + 18, { max: cw - 44 - rw });
+        const rw = right ? text(right, x + cw - 16, ty + (two ? 44 : 18), { align: "right" }) : 0;
+        const tw = text(name, x + 16, ty + 18, { max: two ? cw - 32 : cw - 44 - rw });
         if (e.x) {
           g.fillStyle = "#16181d";
           g.fillRect(x + 16, ty + 17, tw, 2.5);
         }
         g.globalAlpha = 1;
-        ty += 38;
+        ty += h + 4;
+        left2 -= 1;
       }
-      if (shown < list.length) {
+      if (left2) {
         font(22, 700);
-        text(`+${list.length - shown}개 더`, x + 16, ty + 16, { color: "#5b6270" });
+        text(`+${left2}개 더`, x + 16, ty + 14, { color: "#5b6270" });
       }
     });
   });

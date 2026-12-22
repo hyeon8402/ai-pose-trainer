@@ -124,7 +124,7 @@ await setTime("start", "16:10");
 check("시작을 바꾸면 끝도 같이", (await p.inputValue("#pq-time")) === "16:10" && (await p.inputValue("#pq-until")) === "17:40", await p.inputValue("#pq-until"));
 await setTime("start", "14:00");
 await pl("time", ":text('넣기'):not([data-none])");
-check("시간을 물어보는 버튼", /병원 2:00/.test(await cell("2026-12-16")), await cell("2026-12-16"));
+check("시간을 물어보는 버튼", /병원 2:00~3:30/.test(await cell("2026-12-16")), await cell("2026-12-16"));
 await close();
 // 빠른 입력
 await p.click('.pl-foot [data-pl="stamp"]');
