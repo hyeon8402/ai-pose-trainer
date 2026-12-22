@@ -540,7 +540,7 @@ function itemSheet(id) {
     <button class="btn" type="button" data-pl="makeup" data-id="${id}">보강 날짜 넣기</button>
     ${it.kind === "once" && !e.note ? "" : `<label class="pl-field"><span>이날 메모</span><input id="pl-note" class="field" maxlength="100" value="${esc(e.note)}" placeholder="예: 준비물, 변경된 시간"></label>
     <button class="btn" type="button" data-pl="note" data-id="${id}">메모 저장</button>`}`}
-    <button class="btn ghost" type="button" data-pl="edit" data-id="${id}">${it.kind === "week" ? "일정 자체를 고치기" : "일정·메모 고치기"}</button>
+    <div class="pl-two"><button class="btn" type="button" data-pl="edit" data-id="${id}">일정 고치기</button><button class="btn danger" type="button" data-pl="wipe" data-id="${id}">일정 지우기</button></div>
     ${it.kind === "span" || quickList(data).some((q) => q.name === it.name) ? "" : `<button class="btn ghost" type="button" data-pl="quick-from" data-id="${id}">빠른 버튼으로 저장</button>`}`);
 }
 
@@ -562,10 +562,20 @@ function formSheet(item, back) {
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${f.color === c ? "on" : ""}" style="--c:${c}" data-pl="color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${f.color === c}"></button>`).join("")}</div>
     ${f.kind === "week" ? `<label class="pl-check"><input id="pf-count" type="checkbox" ${f.count ? "checked" : ""}><span>한 달 회차 세기 ①②③ <small class="muted">취소한 날은 빼요</small></span></label>` : ""}
     <button class="btn primary" type="button" data-pl="save">저장</button>
-    ${old ? `${f.kind === "week" ? `<button class="btn" type="button" data-pl="stop">${dayText(ui.day)}부터 그만하기</button>` : ""}<button class="btn danger" type="button" data-pl="remove">전부 지우기</button>` : ""}`);
+    ${old ? `<button class="btn danger" type="button" data-pl="wipe" data-id="${f.id}" data-back="${back}">일정 지우기</button>` : ""}`);
 }
 
 /** What is typed so far, so switching 매주/하루 or a colour loses nothing. */
+/** A weekly event: which of its days to delete. */
+function wipeSheet(it, back) {
+  const on = itemsOn(app.data(), ui.day).some((e) => e.it.id === it.id);
+  const row = (action, name, small) => `<button class="btn danger pl-wipe" type="button" data-pl="${action}" data-id="${it.id}" data-back="${back}"><b>${name}</b><small>${small}</small></button>`;
+  app.openSheet(`
+    ${head(`${esc(it.name)} 지우기`, `${whenText(it)}`, back)}
+    ${on ? row("wipe-day", "이날만 지우기", `${dayText(ui.day)} 하루만 빠져요`) : ""}
+    ${row("stop", "이날부터 뒤로 모두 지우기", `${dayText(ui.day)}부터 빠지고, 지난 날은 남아요`)}
+    ${row("remove", "전부 지우기", "지난 날까지 모두 사라져요")}`);
+}
 function readForm() {
   const v = (id) => document.getElementById(id)?.value;
   const f = ui.form;
@@ -738,13 +748,24 @@ const ACTIONS = {
     if (!saveItem(app.data(), f)) return app.toast(f.kind === "span" ? "첫날과 마지막 날을 확인해 주세요" : "날짜를 확인해 주세요");
     done("일정을 저장했어요", f.back === "list" ? listSheet : daySheet);
   },
-  stop: () => {
-    removeItem(app.data(), ui.form.id, ui.day);
-    done(`${dayText(ui.day)}부터 빠졌어요. 지난 일정은 그대로예요`);
+  wipe: (b) => {
+    const it = app.data().plan.items.find((i) => i.id === b.dataset.id);
+    if (b.dataset.back === "list") ui.day = keyOf(new Date()); // the list is not about a day
+    if (it.kind === "week") return wipeSheet(it, b.dataset.back || "day");
+    return ACTIONS.remove(b);
   },
-  remove: async () => {
-    const { id, name, back } = ui.form;
-    if (!(await askConfirm(`'${name}' 일정을 지울까요? 지난 날짜에서도 모두 사라져요.`))) return;
+  "wipe-day": (b) => {
+    setException(app.data(), ui.day, b.dataset.id, { skip: true });
+    done("이날만 지웠어요");
+  },
+  stop: (b) => {
+    removeItem(app.data(), b.dataset.id, ui.day);
+    done(`${dayText(ui.day)}부터 지웠어요. 지난 일정은 그대로예요`, b.dataset.back === "list" ? listSheet : daySheet);
+  },
+  remove: async (b) => {
+    const { id, back } = b.dataset;
+    const it = app.data().plan.items.find((i) => i.id === id);
+    if (!(await askConfirm(`'${it.name}' 일정을 지울까요?${it.kind === "week" ? " 지난 날짜에서도 모두 사라져요." : ""}`))) return;
     removeItem(app.data(), id);
     done("일정을 지웠어요", back === "list" ? listSheet : daySheet);
   },

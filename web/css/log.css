@@ -2356,6 +2356,8 @@ body.log-app:has(.pl .pl-scroll) { padding-bottom: calc(64px + env(safe-area-ins
 .pl-item { line-height: 1.36; padding: .16em 5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; }
 .pl-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pl-item em { flex: none; margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
+.pl-wipe { display: grid; gap: 2px; padding: 12px 14px; text-align: left; justify-items: start; }
+.pl-wipe small { color: var(--muted); font-weight: 500; }
 /* a folded corner: this one has a memo */
 .pl-item.memo, .pl-bar.memo { background-image: linear-gradient(225deg, #fff .42em, transparent .46em); }
 .pl-item.memo { padding-right: .8em; }
