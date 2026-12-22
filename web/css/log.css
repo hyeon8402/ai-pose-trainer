@@ -2356,6 +2356,13 @@ body.log-app:has(.pl .pl-scroll) { padding-bottom: calc(64px + env(safe-area-ins
 .pl-item { line-height: 1.36; padding: .16em 5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; }
 .pl-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pl-item em { flex: none; margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
+/* a folded corner: this one has a memo */
+.pl-item.memo, .pl-bar.memo { background-image: linear-gradient(225deg, #fff .42em, transparent .46em); }
+.pl-item.memo { padding-right: .8em; }
+.pl-says { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+small.pl-says { margin-top: 4px; color: var(--text) !important; }
+p.pl-says { padding: 12px 14px; border-radius: 12px; background: #1b202c; }
+.pl-field textarea.field { min-height: 76px; resize: none; line-height: 1.45; }
 .pl-more { color: var(--muted); padding-left: 5px; }
 .pl-grid.small .pl-item { flex-flow: column nowrap; gap: 0; line-height: 1.22; padding: 2px 4px; letter-spacing: -.04em; }
 .pl-item em:empty { display: none; }

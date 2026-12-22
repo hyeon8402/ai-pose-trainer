@@ -153,3 +153,16 @@ test("a day's own order and a weekly event left out for one day", () => {
   assert.equal(itemsOn(d, "2026-12-24")[0].n, 3); // 3rd, 10th, 24th
   assert.deepEqual(skippedOn(d, "2026-12-17").map((i) => i.id), ["a"]);
 });
+
+test("a memo stays with its event, in the calendar file too, and marks its bar", () => {
+  const d = { days: {}, plan: { turns: [], items: [] } };
+  saveItem(d, { id: "m1", kind: "span", name: "여행", color: "#4a8fd4", from: "2026-12-28", to: "2026-12-30", memo: "  숙소 3시\n주차 됨 " });
+  saveItem(d, { id: "m2", kind: "once", name: "병원", day: "2026-12-29", memo: "   " });
+  assert.equal(d.plan.items[0].memo, "숙소 3시\n주차 됨");
+  assert.ok(!("memo" in d.plan.items[1]));
+  const other = { days: {}, plan: { turns: [], items: [] } };
+  readPlan(planText(d), other);
+  assert.equal(other.plan.items[0].memo, "숙소 3시\n주차 됨");
+  const { bars } = weekBars(d, monthWeeks("2026-12").at(-1));
+  assert.deepEqual(bars.map((b) => [b.name, b.memo]), [["여행", true]]);
+});

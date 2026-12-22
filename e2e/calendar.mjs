@@ -110,6 +110,28 @@ await close();
 await p.click('[data-pl-move="1"]');
 check("다음 달", /2027년 1월/.test(await p.innerText(".pl-title")) && /새해/.test(await p.getAttribute('[data-pl-day="2027-01-01"]', "aria-label")));
 await p.click('[data-pl-move="0"]');
+// a memo on the event itself (weekly, one day, several days)
+await day("2026-12-09");
+await pl("add");
+await p.fill("#pf-name", "모임");
+await p.fill("#pf-memo", "준비물: 물통\n2번 출구 <앞>");
+await p.click('#sheet [data-kind="span"]');
+check("종류를 바꿔도 메모가 그대로", (await p.inputValue("#pf-memo")) === "준비물: 물통\n2번 출구 <앞>");
+await p.click('#sheet [data-kind="once"]');
+await pl("save");
+check("날짜 창에 메모가 보임", (await p.innerText("#sheet .pl-row .pl-says")) === "준비물: 물통\n2번 출구 <앞>", await p.innerText("#sheet"));
+check("달력 칸에 메모 표시", await p.evaluate(() => document.querySelectorAll('[data-pl-day="2026-12-09"] .pl-item.memo').length === 1));
+await p.locator("#sheet .pl-row", { hasText: "모임" }).click();
+await pl("edit");
+await p.fill("#pf-memo", "");
+await pl("save");
+check("메모를 비우면 표시도 사라짐", await p.evaluate(() => !document.querySelector('[data-pl-day="2026-12-09"] .memo') && !document.querySelector("#sheet .pl-says")));
+await p.locator("#sheet .pl-row", { hasText: "모임" }).click();
+await pl("edit");
+await pl("remove");
+await p.locator("dialog.confirm-dialog .ask-ok").click();
+await p.waitForTimeout(300);
+await close();
 // quick buttons in a day's sheet
 await day("2026-12-16");
 await p.locator("#sheet .pl-chip", { hasText: "회식" }).click();

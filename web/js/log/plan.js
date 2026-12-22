@@ -6,6 +6,7 @@
  *                    week by week from the last turn; a later turn starts the order again
  *   data.plan.items  events: every week (kind "week", dow, from?, to?), one day ("once", day)
  *                    or several days in a row ("span", from, to)
+ *                    (memo: a note on the event itself, up to 300 letters)
  *   data.days[day]   what is different on one day: shift (chosen by hand; also off, annual or monthly leave), ex: { [item id]:
  *                    { x: true (cancelled: struck through), skip: true (left out that day),
  *                    note } }, order: [item ids] when the day's list was put in order by hand
@@ -141,6 +142,7 @@ export function normalizeItem(it) {
     ...(TIME_RE.test(it.time) ? { time: it.time } : {}),
     ...(TIME_RE.test(it.time) && TIME_RE.test(it.end) ? { end: it.end } : {}),
     ...(it.count === true && it.kind === "week" ? { count: true } : {}),
+    ...(typeof it.memo === "string" && it.memo.trim() ? { memo: it.memo.trim().slice(0, 300) } : {}),
     ...(it.kind === "once" && ID_RE.test(it.quick) ? { quick: it.quick } : {}),
     ...(it.makeup === true && it.kind === "once" ? { makeup: true } : {}),
   };
@@ -255,8 +257,8 @@ export function weekBars(data, week) {
     const m = new Map();
     const add = (it, span) => {
       const key = `${it.color}|${it.name}`;
-      const e = m.get(key) || { name: it.name, color: it.color, span: false, ids: [] };
-      m.set(key, { ...e, span: e.span || span, ids: [...e.ids, it.id] });
+      const e = m.get(key) || { name: it.name, color: it.color, span: false, memo: false, ids: [] };
+      m.set(key, { ...e, span: e.span || span, memo: e.memo || Boolean(it.memo), ids: [...e.ids, it.id] });
     };
     for (const it of spansOn(data, day)) add(it, true);
     for (const e of itemsOn(data, day)) if (plain(e)) add(e.it, false);
@@ -271,8 +273,8 @@ export function weekBars(data, week) {
       if (!e.span && !before && !after) continue; // a single day on its own stays an ordinary event
       for (const id of e.ids) ids[i].add(id);
       const last = bars.find((b) => b.key === key && b.b === i - 1);
-      if (last && week[i].slice(0, 7) === week[i - 1].slice(0, 7)) Object.assign(last, { b: i, end: !after });
-      else bars.push({ key, name: e.name, color: e.color, a: i, b: i, start: !before, end: !after });
+      if (last && week[i].slice(0, 7) === week[i - 1].slice(0, 7)) Object.assign(last, { b: i, end: !after, memo: last.memo || e.memo });
+      else bars.push({ key, name: e.name, color: e.color, memo: e.memo, a: i, b: i, start: !before, end: !after });
     }
   }
   bars.sort((x, y) => x.a - y.a || y.b - x.b);

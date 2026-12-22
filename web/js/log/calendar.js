@@ -29,6 +29,9 @@ const timeText = (t) => {
 const clock = (t) => `${Number(t.slice(0, 2)) % 12 || 12}:${t.slice(3)}`;
 /** What stands by an event in the month: "9:00~9:50 ②". */
 const besideText = ({ it, n }) => [it.time ? `${clock(it.time)}${it.end ? `~${clock(it.end)}` : ""}` : "", n ? (CIRCLED[n - 1] ?? n) : ""].filter(Boolean).join(" ");
+/** An event's own memo and that day's, one under the other. */
+const memoText = ({ it, note }) => [it.memo, note].filter(Boolean).join("\n");
+const memoField = (id, name, value, hint) => `<label class="pl-field"><span>${name}</span><textarea id="${id}" class="field pl-memo" maxlength="300" rows="2" placeholder="${hint}">${esc(value || "")}</textarea></label>`;
 const dayText = (day) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일 (${DOW[dowOf(day)]})`;
 const monthText = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
 const red = (day) => dowOf(day) === 0 || holidayOf(day);
@@ -71,15 +74,15 @@ export function renderCalendar(data) {
       const list = all.filter((e) => !ids[i].has(e.it.id));
       const s = SHIFTS[key];
       const unknown = !key && isWeekend(day) && data.plan.turns.length > 0;
-      const label = [dayText(day), holidayOf(day), s?.name, ...spansOn(data, day).map((x) => x.name), ...all.map((e) => `${e.it.name}${e.x ? " 취소" : ""}`)].filter(Boolean).join(", ");
+      const label = [dayText(day), holidayOf(day), s?.name, ...spansOn(data, day).map((x) => x.name), ...all.map((e) => `${e.it.name}${e.x ? " 취소" : ""}${memoText(e) ? " 메모 있음" : ""}`)].filter(Boolean).join(", ");
       return `<button type="button" class="pl-day${out ? " out" : ""}${day === today ? " today" : ""}" data-pl-day="${day}" aria-label="${esc(label)}">
         <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${s ? `<i class="pl-mark" style="--c:${s.color}">${s.mark}</i>` : unknown ? `<i class="pl-mark none">?</i>` : ""}</b>
         ${Array.from({ length: barRows(bars, i) }, (_, row) => {
           const bar = bars.find((x) => x.row === row && x.a === i); // drawn once, from its first day over the others
-          return `<span class="pl-band">${bar ? `<span class="pl-bar${bar.start ? " start" : ""}${bar.end ? " end" : ""}" style="--c:${bar.color};--n:${bar.b - bar.a + 1}"><span>${esc(bar.name)}</span></span>` : ""}</span>`;
+          return `<span class="pl-band">${bar ? `<span class="pl-bar${bar.start ? " start" : ""}${bar.end ? " end" : ""}${bar.memo ? " memo" : ""}" style="--c:${bar.color};--n:${bar.b - bar.a + 1}"><span>${esc(bar.name)}</span></span>` : ""}</span>`;
         }).join("")}
         ${holidayOf(day) ? `<small class="pl-hol">${holidayOf(day)}</small>` : ""}
-        ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${besideText(e)}</em></span>`).join("")}
+        ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}${memoText(e) ? " memo" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${besideText(e)}</em></span>`).join("")}
         ${list.length > MAX_ROWS ? `<span class="pl-more">+${list.length - MAX_ROWS + 1}</span>` : ""}
       </button>`;
     }).join("");
@@ -514,7 +517,7 @@ function daySheet(day = ui.day) {
     ${!isWeekend(day) && key && !weekSame ? `<button class="btn" type="button" data-pl="week">이번 주 월~금 모두 ${josa(SHIFTS[key].name, "으로")}</button>` : ""}
     ${own ? `<button class="btn ghost" type="button" data-pl="shift" data-shift="">${auto ? `자동(${SHIFTS[auto].name})으로 되돌리기` : "미정으로 되돌리기"}</button>` : ""}
     ${withGone([...spansOn(data, day).map((it) => ({ it })), ...list].map(({ it, x, note, n }) => { const fixed = it.kind === "span"; return `<div class="pl-qrow${fixed ? "" : " mv"}" data-list="day" data-id="${it.id}"><span class="pl-del" aria-hidden="true">${it.kind === "week" ? "이날만 삭제" : fixed ? "모든 날 삭제" : "삭제"}</span>
-      <button type="button" class="pl-row grow${x ? " x" : ""}" style="--c:${it.color}" data-pl="item" data-id="${it.id}"><span class="grow"><b>${esc(it.name)}${n ? ` ${CIRCLED[n - 1] ?? n}` : ""}</b><small>${esc([x ? "취소" : "", whenText(it), note].filter(Boolean).join(" · "))}</small></span></button>
+      <button type="button" class="pl-row grow${x ? " x" : ""}" style="--c:${it.color}" data-pl="item" data-id="${it.id}"><span class="grow"><b>${esc(it.name)}${n ? ` ${CIRCLED[n - 1] ?? n}` : ""}</b><small>${esc([x ? "취소" : "", whenText(it)].filter(Boolean).join(" · "))}</small>${memoText({ it, note }) ? `<small class="pl-says">${esc(memoText({ it, note }))}</small>` : ""}</span></button>
       ${fixed ? `<span class="pl-nograb"></span>` : grip(it.id, it.name, list.findIndex((e) => e.it.id === it.id))}</div>`; }), takeGone("day"))}
     ${skippedOn(data, day).length && !ui.back ? `<button class="btn ghost" type="button" data-pl="unskip">이날 지운 매주 일정 ${skippedOn(data, day).length}개 되살리기</button>` : ""}
     <div class="pl-chips wrap" role="group" aria-label="빠른 버튼">${quickList(data).map((q) => { const on = Boolean(quickOn(data, day, q.id)); return `<button type="button" class="pl-chip${on ? " on" : ""}" style="--c:${q.color}" data-pl="quick" data-id="${q.id}" aria-pressed="${on}">${on ? "✓ " : "+ "}${esc(q.name)}${chipTime(q)}</button>`; }).join("")}</div>
@@ -532,11 +535,12 @@ function itemSheet(id) {
   const e = itemsOn(data, ui.day).find((x) => x.it.id === id);
   app.openSheet(`
     ${head(esc(it.name), esc(`${dayText(ui.day)} · ${whenText(it)}`), "day")}
+    ${it.memo ? `<p class="pl-says">${esc(it.memo)}</p>` : ""}
     ${it.kind === "span" ? "" : `<button class="btn ${e.x ? "" : "danger"}" type="button" data-pl="cancel" data-id="${id}">${e.x ? "취소한 것 되살리기" : "이날만 취소"}</button>
     <button class="btn" type="button" data-pl="makeup" data-id="${id}">보강 날짜 넣기</button>
-    <label class="pl-field"><span>이날 메모</span><input id="pl-note" class="field" maxlength="100" value="${esc(e.note)}" placeholder="예: 준비물, 변경된 시간"></label>
-    <button class="btn" type="button" data-pl="note" data-id="${id}">메모 저장</button>`}
-    <button class="btn ghost" type="button" data-pl="edit" data-id="${id}">일정 자체를 고치기</button>
+    ${it.kind === "once" && !e.note ? "" : `<label class="pl-field"><span>이날 메모</span><input id="pl-note" class="field" maxlength="100" value="${esc(e.note)}" placeholder="예: 준비물, 변경된 시간"></label>
+    <button class="btn" type="button" data-pl="note" data-id="${id}">메모 저장</button>`}`}
+    <button class="btn ghost" type="button" data-pl="edit" data-id="${id}">${it.kind === "week" ? "일정 자체를 고치기" : "일정·메모 고치기"}</button>
     ${it.kind === "span" || quickList(data).some((q) => q.name === it.name) ? "" : `<button class="btn ghost" type="button" data-pl="quick-from" data-id="${id}">빠른 버튼으로 저장</button>`}`);
 }
 
@@ -554,6 +558,7 @@ function formSheet(item, back) {
     ${f.kind === "once" ? dateField("pf-day", "날짜", f.day) : ""}
     ${f.kind === "span" ? `<div class="pl-two">${dateField("pf-from", "첫날", f.from)}${dateField("pf-to", "마지막 날", f.to)}</div>`
       : timePair("pf-time", "pf-end", f.time, f.end)}
+    ${memoField("pf-memo", f.kind === "week" ? "메모 (매주 같이 보여요)" : "메모", f.memo, "예: 준비물, 장소, 연락처")}
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${f.color === c ? "on" : ""}" style="--c:${c}" data-pl="color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${f.color === c}"></button>`).join("")}</div>
     ${f.kind === "week" ? `<label class="pl-check"><input id="pf-count" type="checkbox" ${f.count ? "checked" : ""}><span>한 달 회차 세기 ①②③ <small class="muted">취소한 날은 빼요</small></span></label>` : ""}
     <button class="btn primary" type="button" data-pl="save">저장</button>
@@ -564,7 +569,7 @@ function formSheet(item, back) {
 function readForm() {
   const v = (id) => document.getElementById(id)?.value;
   const f = ui.form;
-  for (const [k, id] of [["name", "pf-name"], ["day", "pf-day"], ["from", "pf-from"], ["to", "pf-to"], ["time", "pf-time"], ["end", "pf-end"]]) if (v(id) !== undefined) f[k] = v(id);
+  for (const [k, id] of [["name", "pf-name"], ["day", "pf-day"], ["from", "pf-from"], ["to", "pf-to"], ["time", "pf-time"], ["end", "pf-end"], ["memo", "pf-memo"]]) if (v(id) !== undefined) f[k] = v(id);
   const c = document.getElementById("pf-count");
   if (c) f.count = c.checked;
   return f;
