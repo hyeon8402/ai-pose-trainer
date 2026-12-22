@@ -4,7 +4,7 @@
  */
 import {
   COLORS, SHIFTS, addDays, autoShift, dateOf, dowOf, holidayOf, isRest, isWeekend, itemsOn, keyOf, mondayOf, monthWeeks,
-  planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn,
+  planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars,
 } from "./plan.js";
 import { newId } from "./store.js";
 import { askConfirm } from "../ask.js";
@@ -46,31 +46,28 @@ const keepZoom = () => {
 };
 
 // ---- the month ---------------------------------------------------------------------
-/** Spans of a week keep one row each, so a band stays level from day to day. */
-function spanRows(data, week) {
-  const all = [...new Map(week.flatMap((d) => spansOn(data, d)).map((s) => [s.id, s])).values()];
-  return (day) => {
-    const on = new Set(spansOn(data, day).map((s) => s.id));
-    const last = all.findLastIndex((s) => on.has(s.id));
-    return all.slice(0, last + 1).map((s) => (on.has(s.id) ? s : null));
-  };
-}
-const bandStart = (s, day) => day === s.from || dowOf(day) === 0 || day.endsWith("-01");
+/** How many bar rows a day has to leave free: up to the lowest bar that crosses it. */
+const barRows = (bars, i) => Math.max(0, ...bars.filter((b) => b.a <= i && i <= b.b).map((b) => b.row + 1));
 
 export function renderCalendar(data) {
   const today = keyOf(new Date());
   const weeks = monthWeeks(ui.month).map((week) => {
-    const bands = spanRows(data, week);
-    return week.map((day) => {
+    const { bars, ids } = weekBars(data, week);
+    return week.map((day, i) => {
       const out = day.slice(0, 7) !== ui.month;
       const { key } = shiftOn(data, day);
-      const list = itemsOn(data, day);
+      const all = itemsOn(data, day);
+      const list = all.filter((e) => !ids[i].has(e.it.id));
       const s = SHIFTS[key];
       const unknown = !key && isWeekend(day) && data.plan.turns.length > 0;
-      const label = [dayText(day), holidayOf(day), s?.name, ...list.map((e) => `${e.it.name}${e.x ? " 취소" : ""}`)].filter(Boolean).join(", ");
+      const label = [dayText(day), holidayOf(day), s?.name, ...spansOn(data, day).map((x) => x.name), ...all.map((e) => `${e.it.name}${e.x ? " 취소" : ""}`)].filter(Boolean).join(", ");
       return `<button type="button" class="pl-day${out ? " out" : ""}${day === today ? " today" : ""}" data-pl-day="${day}" aria-label="${esc(label)}">
-        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${s ? `<i class="pl-mark" style="--c:${s.color}">${s.mark}</i>` : unknown ? `<i class="pl-mark none">?</i>` : ""}${holidayOf(day) ? `<small>${holidayOf(day)}</small>` : ""}</b>
-        ${bands(day).map((b) => (b ? `<span class="pl-band" style="--c:${b.color}">${esc(b.name)}</span>` : `<span class="pl-band blank"></span>`)).join("")}
+        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${s ? `<i class="pl-mark" style="--c:${s.color}">${s.mark}</i>` : unknown ? `<i class="pl-mark none">?</i>` : ""}</b>
+        ${Array.from({ length: barRows(bars, i) }, (_, row) => {
+          const bar = bars.find((x) => x.row === row && x.a === i); // drawn once, from its first day over the others
+          return `<span class="pl-band">${bar ? `<span class="pl-bar${bar.start ? " start" : ""}${bar.end ? " end" : ""}" style="--c:${bar.color};--n:${bar.b - bar.a + 1}"><span>${esc(bar.name)}</span></span>` : ""}</span>`;
+        }).join("")}
+        ${holidayOf(day) ? `<small class="pl-hol">${holidayOf(day)}</small>` : ""}
         ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${[e.it.time ? clock(e.it.time) : "", e.n ? (CIRCLED[e.n - 1] ?? e.n) : ""].filter(Boolean).join(" ")}</em></span>`).join("")}
         ${list.length > MAX_ROWS ? `<span class="pl-more">+${list.length - MAX_ROWS + 1}</span>` : ""}
       </button>`;
@@ -464,43 +461,37 @@ function drawMonth(data, month) {
   g.fillRect(M, 150, W - 2 * M, 50);
   font(28, 700);
   DOW.forEach((d, i) => text(d, M + cw * (i + 0.5), 176, { align: "center", color: i === 0 ? "#c62828" : i === 6 ? "#1e5fae" : "#333" }));
+  const allBars = []; // drawn last, over the lines between the days
   weeks.forEach((week, wi) => {
-    const bands = spanRows(data, week);
+    const { bars, ids } = weekBars(data, week);
+    for (const b of bars) if (week[b.a].slice(0, 7) === month) allBars.push({ ...b, y: top + ch * wi + 62 + b.row * 38 });
     week.forEach((day, di) => {
       const x = M + cw * di;
       const y = top + ch * wi;
       const out = day.slice(0, 7) !== month;
       g.globalAlpha = out ? 0.35 : 1;
       font(36, 800);
-      text(Number(day.slice(8)), x + cw - 14, y + 32, { align: "right", color: red(day) ? "#c62828" : di === 6 ? "#1e5fae" : "#16181d" });
+      const left = x + 26 + text(Number(day.slice(8)), x + 14, y + 32, { color: red(day) ? "#c62828" : di === 6 ? "#1e5fae" : "#16181d" });
       if (out) return (g.globalAlpha = 1);
       const s = SHIFTS[shiftOn(data, day).key];
-      let left = x + 12;
+      let right = x + cw - 12;
       if (s || (isWeekend(day) && data.plan.turns.length)) {
         font(27, 800);
-        box(left, y + 12, 76, 40, s ? mix(s.color, 0.32) : "#d9dce2");
-        text(s?.name ?? "미정", left + 38, y + 33, { align: "center", color: "#20242c" });
-        left += 88;
+        box(right - 76, y + 12, 76, 40, s ? mix(s.color, 0.32) : "#d9dce2");
+        text(s?.name ?? "미정", right - 38, y + 33, { align: "center", color: "#20242c" });
+        right -= 88;
       }
       const hol = holidayOf(day);
       if (hol) {
         font(22, 700);
-        text(hol, x + cw - 66, y + 33, { align: "right", color: "#c62828", max: x + cw - 66 - left });
+        text(hol, left, y + 34, { color: "#c62828", max: right - left });
       }
       let ty = y + 62;
-      const rows = bands(day);
-      const list = itemsOn(data, day);
+      const rows = barRows(bars, di);
+      const list = itemsOn(data, day).filter((e) => !ids[di].has(e.it.id));
       const room = Math.floor((y + ch - ty) / 38);
-      for (const b of rows) {
-        if (b) {
-          g.fillStyle = mix(b.color, 0.45);
-          g.fillRect(x, ty, cw, 34);
-          font(24, 700);
-          if (bandStart(b, day)) text(b.name, x + 14, ty + 18, { max: cw - 20 });
-        }
-        ty += 38;
-      }
-      const fits = Math.max(0, room - rows.length);
+      ty += rows * 38;
+      const fits = Math.max(0, room - rows);
       const shown = list.length > fits ? Math.max(0, fits - 1) : list.length;
       for (const e of list.slice(0, shown)) {
         g.globalAlpha = e.x ? 0.5 : 1;
@@ -526,6 +517,16 @@ function drawMonth(data, month) {
   g.lineWidth = 2;
   for (let i = 0; i <= 7; i++) g.strokeRect(M + cw * i, 150, 0, H - 150 - M);
   for (let i = 0; i <= weeks.length; i++) g.strokeRect(M, top + ch * i, W - 2 * M, 0);
+  for (const b of allBars) {
+    const x = M + cw * b.a + (b.start ? 8 : 0);
+    const w = cw * (b.b - b.a + 1) - (b.start ? 8 : 0) - (b.end ? 8 : 0);
+    g.fillStyle = mix(b.color, 0.45);
+    g.beginPath();
+    g.roundRect(x, b.y, w, 34, [b.start ? 8 : 0, b.end ? 8 : 0, b.end ? 8 : 0, b.start ? 8 : 0]);
+    g.fill();
+    font(24, 700);
+    text(b.name, x + 10, b.y + 18, { max: w - 20 });
+  }
   return c;
 }
 

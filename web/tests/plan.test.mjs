@@ -1,7 +1,7 @@
 // The calendar's rules: shift order, days changed by hand, events, counts, files.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { autoShift, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn } from "../js/log/plan.js";
+import { autoShift, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
 import { backupText, emptyData, normalize, restoreBackup } from "../js/log/store.js";
 
 const at = (d, day) => shiftOn(d, day).key;
@@ -91,4 +91,20 @@ test("month weeks and holidays", () => {
   assert.equal(monthWeeks("2027-02").length, 5);
   assert.equal(monthWeeks("2026-02").length, 4);
   assert.deepEqual([holidayOf("2026-12-25"), holidayOf("2027-05-03"), holidayOf("2027-12-27"), holidayOf("2026-12-24")], ["성탄절", "대체공휴일", "대체공휴일", null]);
+});
+
+test("days that touch become one bar; it is cut at a new week and a new month", () => {
+  const d = base();
+  const weeks = monthWeeks("2026-12");
+  const short = (w) => weekBars(d, w).bars.map((b) => [b.name, b.a, b.b, b.start, b.end, b.row]);
+  saveItem(d, { id: "v", kind: "span", name: "방학", from: "2026-12-24", to: "2027-01-05" });
+  assert.deepEqual(short(weeks[3]), [["방학", 4, 6, true, false, 0]]);
+  assert.deepEqual(short(weeks[4]), [["방학", 0, 4, false, false, 0], ["방학", 5, 6, false, false, 0]]);
+  // one-day events: same name side by side join, a single one or one with a time does not
+  for (const [id, day, time] of [["a", "08"], ["b", "09"], ["c", "11"], ["t", "10", "09:00"]]) saveItem(d, { id, kind: "once", name: "여행", day: `2026-12-${day}`, time });
+  assert.deepEqual(short(weeks[1]), [["여행", 2, 3, true, true, 0]]);
+  assert.deepEqual(weekBars(d, weeks[1]).ids.map((s) => [...s].join()), ["", "", "a", "b", "", "", ""]);
+  // two at once take two rows
+  saveItem(d, { id: "w", kind: "span", name: "손님", from: "2026-12-25", to: "2026-12-26" });
+  assert.deepEqual(short(weeks[3]).map((b) => [b[0], b[5]]), [["방학", 0], ["손님", 1]]);
 });

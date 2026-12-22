@@ -174,6 +174,47 @@ export function itemsOn(data, day) {
 
 export const spansOn = (data, day) => (data.plan?.items || []).filter((it) => it.kind === "span" && happensOn(it, day)).sort((a, b) => (a.from + a.id < b.from + b.id ? -1 : 1));
 
+/**
+ * The bars of one week (7 days, Sunday first): what goes on over days that touch is one bar.
+ * That is every span, and one-day events without a time that have the same name and colour on
+ * days side by side (also side by side with such a span). A bar is cut at the end of a month.
+ *   bars  [{ name, color, a, b (first and last day, 0-6), start, end (really starts/ends here), row }]
+ *   ids   a Set for each day: the events that are in a bar, not to be listed again
+ */
+export function weekBars(data, week) {
+  const plain = (e) => e.it.kind === "once" && !e.it.time && !e.x && !e.note;
+  const on = (day) => {
+    const m = new Map();
+    const add = (it, span) => {
+      const key = `${it.color}|${it.name}`;
+      const e = m.get(key) || { name: it.name, color: it.color, span: false, ids: [] };
+      m.set(key, { ...e, span: e.span || span, ids: [...e.ids, it.id] });
+    };
+    for (const it of spansOn(data, day)) add(it, true);
+    for (const e of itemsOn(data, day)) if (plain(e)) add(e.it, false);
+    return m;
+  };
+  const days = [addDays(week[0], -1), ...week, addDays(week[6], 1)].map(on);
+  const bars = [];
+  const ids = week.map(() => new Set());
+  for (let i = 0; i < 7; i++) {
+    for (const [key, e] of days[i + 1]) {
+      const [before, after] = [days[i].has(key), days[i + 2].has(key)];
+      if (!e.span && !before && !after) continue; // a single day on its own stays an ordinary event
+      for (const id of e.ids) ids[i].add(id);
+      const last = bars.find((b) => b.key === key && b.b === i - 1);
+      if (last && week[i].slice(0, 7) === week[i - 1].slice(0, 7)) Object.assign(last, { b: i, end: !after });
+      else bars.push({ key, name: e.name, color: e.color, a: i, b: i, start: !before, end: !after });
+    }
+  }
+  bars.sort((x, y) => x.a - y.a || y.b - x.b);
+  for (const [i, bar] of bars.entries()) {
+    bar.row = 0;
+    while (bars.slice(0, i).some((o) => o.row === bar.row && o.a <= bar.b && o.b >= bar.a)) bar.row += 1;
+  }
+  return { bars, ids };
+}
+
 export function setException(data, day, id, { x, note }) {
   const old = exOf(data, day, id);
   const next = { ...((x ?? old.x) ? { x: true } : {}), ...((note ?? old.note)?.trim() ? { note: (note ?? old.note).trim().slice(0, 100) } : {}) };
