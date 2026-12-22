@@ -70,7 +70,24 @@ const fine = (r, name) => r.model === name && r.from.includes("_capacitor_file_"
 adb("install", "-r", apk);
 await net(false);
 let run = await open();
+process.on("exit", (code) => code && console.log(adb("logcat", "-d", "-t", "400").split("\n").filter((l) => /Capacitor|chromium|AndroidRuntime|lowmemory|ANR/.test(l)).slice(-60).join("\n")));
 check("인터넷이 꺼져 있음", await run(`return fetch("https://storage.googleapis.com/", { mode: "no-cors", cache: "no-store" }).then(() => false, () => true)`));
+// each step by itself, to see where it stops when it does
+const step = async (name, js, ms = 90000) => {
+  const t = Date.now();
+  const v = await Promise.race([run(js), wait(ms).then(() => "NO ANSWER")]).catch((e) => `ERROR ${e.message}`);
+  console.log(`-- ${name}: ${JSON.stringify(v)} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+  return v;
+};
+await step("webview", "return navigator.userAgent");
+await step("copy out of the APK", `globalThis.R = await Capacitor.Plugins.PoseFiles.prepare(); return R;`);
+await step("read them", `const o = {}; for (const f of ["vision_bundle.mjs", "vision_wasm_internal.js", "vision_wasm_internal.wasm", "pose_landmarker_full.task"]) { const x = await fetch(Capacitor.convertFileSrc(R.dir) + "/" + f); o[f] = [x.status, x.headers.get("content-type"), (await x.arrayBuffer()).byteLength]; } return o;`);
+await step("library", `globalThis.L = await import(Capacitor.convertFileSrc(R.dir) + "/vision_bundle.mjs"); return Object.keys(L).length;`);
+await step("fileset", `globalThis.F = await L.FilesetResolver.forVisionTasks(Capacitor.convertFileSrc(R.dir)); return F;`);
+const made = (d) => step(`model on the ${d}`, `globalThis.M = await L.PoseLandmarker.createFromOptions(F, { baseOptions: { modelAssetPath: Capacitor.convertFileSrc(R.dir) + "/pose_landmarker_full.task", delegate: "${d}" }, runningMode: "VIDEO", numPoses: 1 }); return true;`, 120000);
+const looked = (d) => step(`a picture on the ${d}`, `const img = new Image(); img.src = ${JSON.stringify(IMAGE)}; await img.decode(); const t = performance.now(); const r = M.detectForVideo(img, t); return [img.width, img.height, r.landmarks[0]?.length ?? 0, Math.round(performance.now() - t) + " ms"];`, 120000);
+if ((await made("CPU")) === true) await looked("CPU");
+if ((await made("GPU")) === true) await looked("GPU");
 let r = await run(`${LOOK} return look(await PoseDetector.create("full"));`);
 check("비행기 모드, 첫 실행: Full이 폰 안에서 열리고 사람을 찾음", fine(r, "full"), JSON.stringify(r));
 r = await run(`${LOOK} const d = await PoseDetector.create("full"); const failed = await d.useModel("heavy").then(() => false, () => true); return { failed, ...look(d) };`);
