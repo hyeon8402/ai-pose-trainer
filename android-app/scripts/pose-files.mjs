@@ -16,7 +16,7 @@ const url = (m) => `https://storage.googleapis.com/mediapipe-models/pose_landmar
 // what these files must be: a changed file stops the build
 const SHA256 = {
   full: "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1", // 9.4 MB
-  heavy: "",
+  heavy: "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b", // 30.7 MB
 };
 
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
