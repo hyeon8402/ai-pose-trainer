@@ -59,6 +59,56 @@ const MOVING = {
 };
 export const holidayOf = (day) => MOVING[day] || FIXED[day.slice(5)] || null;
 
+/** The quick buttons a new calendar starts with; once the list is changed it is plan.quick. */
+export const FIRST_QUICK = [
+  { id: "q-hospital", name: "병원", color: COLORS[2], ask: true },
+  { id: "q-dinner", name: "회식", color: COLORS[5], time: "19:00" },
+  { id: "q-family", name: "가족모임", color: COLORS[0] },
+  { id: "q-hair", name: "미용실", color: COLORS[4], ask: true },
+];
+export const quickList = (data) => data.plan?.quick ?? FIRST_QUICK;
+
+/** A quick button: { id, name, color, time?, end?, ask? } (ask: the time is asked each time). */
+export function normalizeQuick(q) {
+  const it = normalizeItem({ ...q, kind: "once", day: "2026-01-01" });
+  if (!it) return null;
+  const { id, name, color, time, end } = it;
+  return { id, name, color, ...(q.ask === true ? { ask: true } : { ...(time ? { time } : {}), ...(end ? { end } : {}) }) };
+}
+
+export function saveQuick(data, q) {
+  const clean = normalizeQuick(q);
+  if (!clean) return null;
+  const list = quickList(data);
+  data.plan = { ...data.plan, quick: list.some((x) => x.id === clean.id) ? list.map((x) => (x.id === clean.id ? clean : x)) : [...list, clean] };
+  return clean;
+}
+export function removeQuick(data, id) {
+  data.plan = { ...data.plan, quick: quickList(data).filter((q) => q.id !== id) };
+}
+/** Move a button to a place in the list (0 = first). */
+export function moveQuick(data, id, to) {
+  const list = [...quickList(data)];
+  const i = list.findIndex((q) => q.id === id);
+  if (i < 0 || to < 0 || to >= list.length) return;
+  list.splice(to, 0, ...list.splice(i, 1));
+  data.plan = { ...data.plan, quick: list };
+}
+
+/** The event a quick button put on a day, if it is there. */
+export const quickOn = (data, day, id) => (data.plan?.items || []).find((i) => i.kind === "once" && i.day === day && i.quick === id) || null;
+
+/** Press a quick button for a day: puts the event there, or takes it away again. Returns true when put. */
+export function toggleQuick(data, day, q, newId) {
+  const there = quickOn(data, day, q.id);
+  if (there) {
+    removeItem(data, there.id);
+    return false;
+  }
+  const { name, color, time, end } = q;
+  return Boolean(saveItem(data, { id: newId(), kind: "once", day, name, color, time, end, quick: q.id }));
+}
+
 export function normalizePlan(raw) {
   const turns = new Map();
   for (const t of Array.isArray(raw?.turns) ? raw.turns : []) {
@@ -72,8 +122,11 @@ export function normalizePlan(raw) {
   return {
     turns: [...turns].map(([week, shift]) => ({ week, shift })).sort((a, b) => (a.week < b.week ? -1 : 1)),
     items: [...items.values()],
+    ...(Array.isArray(raw?.quick) ? { quick: [...new Map(raw.quick.map(normalizeQuickSafe).filter(Boolean).map((q) => [q.id, q])).values()] } : {}),
   };
 }
+
+const normalizeQuickSafe = (q) => (q && typeof q === "object" ? normalizeQuick(q) : null);
 
 /** A clean event, or null when it cannot be shown (no name, no date, wrong order). */
 export function normalizeItem(it) {
@@ -87,6 +140,7 @@ export function normalizeItem(it) {
     ...(TIME_RE.test(it.time) ? { time: it.time } : {}),
     ...(TIME_RE.test(it.time) && TIME_RE.test(it.end) ? { end: it.end } : {}),
     ...(it.count === true && it.kind === "week" ? { count: true } : {}),
+    ...(it.kind === "once" && ID_RE.test(it.quick) ? { quick: it.quick } : {}),
     ...(it.makeup === true && it.kind === "once" ? { makeup: true } : {}),
   };
   const from = isDay(it.from) ? it.from : null;
@@ -100,7 +154,8 @@ export function normalizeItem(it) {
 
 /** Two plans as one; the first wins on the same event or week. */
 export function mergePlan(mine, theirs) {
-  return normalizePlan({ turns: [...(theirs?.turns || []), ...(mine?.turns || [])], items: [...(theirs?.items || []), ...(mine?.items || [])] });
+  const quick = mine?.quick || theirs?.quick ? { quick: [...(mine?.quick || []), ...(theirs?.quick || []).filter((q) => !mine?.quick?.some((m) => m.id === q.id))] } : {};
+  return normalizePlan({ ...quick, turns: [...(theirs?.turns || []), ...(mine?.turns || [])], items: [...(theirs?.items || []), ...(mine?.items || [])] });
 }
 
 /** The shift the weekly order gives (null on weekends, or while no order is set). */

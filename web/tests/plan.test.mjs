@@ -1,7 +1,7 @@
 // The calendar's rules: shift order, days changed by hand, events, counts, files.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { autoShift, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
+import { FIRST_QUICK, autoShift, mergePlan, moveQuick, quickList, quickOn, removeQuick, saveQuick, toggleQuick, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
 import { backupText, emptyData, normalize, restoreBackup } from "../js/log/store.js";
 
 const at = (d, day) => shiftOn(d, day).key;
@@ -107,4 +107,25 @@ test("days that touch become one bar; it is cut at a new week and a new month", 
   // two at once take two rows
   saveItem(d, { id: "w", kind: "span", name: "손님", from: "2026-12-25", to: "2026-12-26" });
   assert.deepEqual(short(weeks[3]).map((b) => [b[0], b[5]]), [["방학", 0], ["손님", 1]]);
+});
+
+test("quick buttons: put and take away, kept in the plan, empty list stays empty", () => {
+  const d = emptyData();
+  let n = 0;
+  const id = () => `n${++n}`;
+  assert.equal(quickList(d), FIRST_QUICK);
+  assert.equal(toggleQuick(d, "2026-12-24", FIRST_QUICK[1], id), true);
+  assert.deepEqual(quickOn(d, "2026-12-24", "q-dinner"), { id: "n1", kind: "once", name: "회식", color: FIRST_QUICK[1].color, time: "19:00", quick: "q-dinner", day: "2026-12-24" });
+  assert.equal(toggleQuick(d, "2026-12-24", FIRST_QUICK[1], id), false);
+  assert.deepEqual(d.plan.items, []);
+  saveQuick(d, { id: "x", name: " 치과 ", ask: true, time: "10:00", color: "#4b8bd0" });
+  moveQuick(d, "x", 3);
+  moveQuick(d, "x", 9);
+  assert.deepEqual(quickList(d).map((q) => q.name), ["병원", "회식", "가족모임", "치과", "미용실"]);
+  assert.deepEqual(quickList(d)[3], { id: "x", name: "치과", color: "#4b8bd0", ask: true });
+  assert.equal(saveQuick(d, { id: "y", name: " " }), null);
+  assert.deepEqual(normalize(JSON.parse(JSON.stringify(d))).plan, d.plan);
+  assert.equal(mergePlan(d.plan, { quick: [{ id: "x", name: "다른" }, { id: "z", name: "새것" }] }).quick.length, 6);
+  for (const q of [...quickList(d)]) removeQuick(d, q.id);
+  assert.deepEqual(quickList(normalize(JSON.parse(JSON.stringify(d)))), []);
 });
