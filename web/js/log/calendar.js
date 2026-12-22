@@ -23,7 +23,16 @@ const monthText = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
 const red = (day) => dowOf(day) === 0 || holidayOf(day);
 
 let app; // { view, sheet, sheetBody, openSheet, closeSheet, data(), changed(), toast, openRecords(day) }
-const ui = { month: keyOf(new Date()).slice(0, 7), day: null, form: null };
+const SIZE_KEY = "ai-pose-trainer.calendarSize";
+const readSize = () => {
+  try {
+    return localStorage.getItem(SIZE_KEY) !== "fit";
+  } catch (_error) {
+    return true;
+  }
+};
+// big: wide cells with full names, moved around with a finger; else the whole month at once
+const ui = { month: keyOf(new Date()).slice(0, 7), day: null, form: null, big: readSize(), at: null };
 
 // ---- the month ---------------------------------------------------------------------
 /** Spans of a week keep one row each, so a band stays level from day to day. */
@@ -45,15 +54,16 @@ export function renderCalendar(data) {
       const out = day.slice(0, 7) !== ui.month;
       const { key, own } = shiftOn(data, day);
       const list = itemsOn(data, day);
+      const max = ui.big ? 8 : MAX_ROWS;
       const s = SHIFTS[key];
       const unknown = !key && isWeekend(day) && data.plan.turns.length > 0;
       const label = [dayText(day), holidayOf(day), s?.name, ...list.map((e) => `${e.it.name}${e.x ? " 취소" : ""}`)].filter(Boolean).join(", ");
       return `<button type="button" class="pl-day${out ? " out" : ""}${day === today ? " today" : ""}" data-pl-day="${day}" aria-label="${esc(label)}">
-        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}</b>
+        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${ui.big && holidayOf(day) ? ` <small>${holidayOf(day)}</small>` : ""}</b>
         ${s ? `<i class="pl-shift${own ? " own" : ""}" style="--c:${s.color}">${s.name}</i>` : `<i class="pl-shift ${unknown ? "none" : "blank"}">${unknown ? "미정" : ""}</i>`}
-        ${bands(day).map((b) => (b ? `<span class="pl-band" style="--c:${b.color}">${bandStart(b, day) ? esc(b.short || b.name) : ""}</span>` : `<span class="pl-band blank"></span>`)).join("")}
-        ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}">${esc(e.it.short || e.it.name)}</span>`).join("")}
-        ${list.length > MAX_ROWS ? `<span class="pl-more">+${list.length - MAX_ROWS + 1}</span>` : ""}
+        ${bands(day).map((b) => (b ? `<span class="pl-band" style="--c:${b.color}">${ui.big ? esc(b.name) : bandStart(b, day) ? esc(b.short || b.name) : ""}</span>` : `<span class="pl-band blank"></span>`)).join("")}
+        ${list.slice(0, list.length > max ? max - 1 : max).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}">${ui.big ? `<span>${esc(e.it.name)}</span><em>${e.it.time ? clock(e.it.time) : ""}${e.n ? ` ${CIRCLED[e.n - 1] ?? e.n}` : ""}</em>` : esc(e.it.short || e.it.name)}</span>`).join("")}
+        ${list.length > max ? `<span class="pl-more">+${list.length - max + 1}</span>` : ""}
       </button>`;
     }).join("");
   });
@@ -64,10 +74,35 @@ export function renderCalendar(data) {
   <section class="pl">
     <div class="pl-head"><button class="btn small" type="button" data-pl-move="-1" aria-label="이전 달">◀</button>
       <button class="pl-title" type="button" data-pl-move="0" aria-label="이번 달로">${monthText(ui.month)}</button>
-      <button class="btn small" type="button" data-pl-move="1" aria-label="다음 달">▶</button></div>
-    <div class="pl-grid">${DOW.map((d, i) => `<span class="pl-dow ${i === 0 ? "red" : i === 6 ? "sat" : ""}">${d}</span>`).join("")}${weeks.join("")}</div>
+      <button class="btn small" type="button" data-pl-move="1" aria-label="다음 달">▶</button>
+      <button class="btn small pl-size" type="button" data-pl="size">${ui.big ? "한눈에" : "크게"}</button></div>
+    <div class="pl-scroll${ui.big ? " big" : ""}"><div class="pl-grid">${DOW.map((d, i) => `<span class="pl-dow ${i === 0 ? "red" : i === 6 ? "sat" : ""}">${d}</span>`).join("")}${weeks.join("")}</div></div>
   </section>
   <div class="pl-two pl-foot"><button class="btn primary" type="button" data-pl="share">한 장으로 보내기</button><button class="btn" type="button" data-pl="list">일정·설정</button></div>`;
+}
+
+/**
+ * After every drawing: the big month gets the room between the title and the buttons, and
+ * stays where it was; a month opened anew shows today (or its first week) at the left.
+ */
+export function placeCalendar() {
+  const box = app.view.querySelector(".pl-scroll.big");
+  if (!box) return;
+  const below = app.view.querySelector(".pl-foot").offsetHeight + 28 + document.getElementById("tabs").offsetHeight;
+  box.style.height = `${Math.max(300, innerHeight - (box.getBoundingClientRect().top + scrollY) - below)}px`;
+  if (ui.at?.month === ui.month) {
+    box.scrollLeft = ui.at.x;
+    box.scrollTop = ui.at.y;
+  } else {
+    const cell = box.querySelector(".pl-day.today:not(.out)");
+    if (cell) {
+      box.scrollLeft = cell.offsetLeft - (box.clientWidth - cell.offsetWidth) / 2;
+      box.scrollTop = cell.offsetTop - (box.clientHeight - cell.offsetHeight) / 2;
+    }
+  }
+  const keep = () => (ui.at = { month: ui.month, x: box.scrollLeft, y: box.scrollTop });
+  keep();
+  box.addEventListener("scroll", keep, { passive: true });
 }
 
 // ---- sheets ------------------------------------------------------------------------
@@ -175,6 +210,16 @@ function done(message, next = daySheet) {
 }
 
 const ACTIONS = {
+  size: () => {
+    ui.big = !ui.big;
+    ui.at = null;
+    try {
+      localStorage.setItem(SIZE_KEY, ui.big ? "big" : "fit");
+    } catch (_error) {
+      /* only for this time */
+    }
+    app.changed(false);
+  },
   close: () => app.closeSheet(),
   day: () => daySheet(),
   list: () => {
@@ -264,7 +309,8 @@ function download(blob, name) {
 async function shareSheet() {
   const url = URL.createObjectURL(await monthPicture(app.data(), ui.month));
   app.openSheet(`${head(monthText(ui.month), "가족에게 보내거나 인쇄할 한 장")}
-    <img class="pl-paper" src="${url}" alt="${monthText(ui.month)} 달력">
+    <div class="pl-paper"><img src="${url}" alt="${monthText(ui.month)} 달력"></div>
+    <p class="legend">손가락으로 밀어서 볼 수 있어요. 보낼 때는 한 장 전체가 가요.</p>
     <button class="btn primary" type="button" data-pl="send">저장·보내기</button>`);
 }
 
@@ -284,6 +330,7 @@ export function initCalendar(options) {
     const d = dateOf(`${ui.month}-01`);
     d.setMonth(d.getMonth() + n);
     ui.month = keyOf(n ? d : new Date()).slice(0, 7);
+    ui.at = null;
     app.changed(false);
   });
   app.sheetBody.addEventListener("click", run);

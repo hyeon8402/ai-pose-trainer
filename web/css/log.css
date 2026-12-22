@@ -2353,4 +2353,21 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(25
 .pl-file { position: relative; display: grid; place-items: center; }
 .pl-file input { position: absolute; inset: 0; opacity: 0; font-size: 0; }
 .pl-order summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); }
-.pl-paper { width: 100%; border-radius: 8px; display: block; }
+.pl-paper { height: 52dvh; overflow: auto; border-radius: 10px; background: #fff; overscroll-behavior: contain; }
+.pl-paper img { height: 135%; width: auto; max-width: none; display: block; }
+.pl-size { margin-left: 8px; }
+.pl-scroll.big { overflow: auto; overscroll-behavior: contain; border-radius: 10px; }
+.pl-scroll.big .pl-grid { grid-template-columns: repeat(7, 154px); width: max-content; gap: 3px; }
+.pl-scroll.big .pl-dow { position: sticky; top: 0; z-index: 1; background: #0b0d12; padding: 7px 0; font-size: .85rem; }
+.pl-scroll.big .pl-day { min-height: 126px; padding: 6px 5px; gap: 3px; }
+.pl-scroll.big .pl-day > b { font-size: 1rem; }
+.pl-scroll.big .pl-day > b small { font-size: .72rem; margin-left: 3px; }
+.pl-scroll.big .pl-shift { font-size: 13px; line-height: 21px; }
+.pl-scroll.big .pl-item, .pl-scroll.big .pl-band { font-size: 12.5px; line-height: 21px; min-height: 21px; padding: 0 5px; }
+.pl-scroll.big .pl-band { margin: 0 -7px; padding-left: 12px; }
+.pl-scroll.big .pl-item { display: flex; justify-content: space-between; gap: 4px; }
+.pl-scroll.big .pl-item span { overflow: hidden; text-overflow: ellipsis; }
+.pl-scroll.big .pl-item em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; }
+.log-main:has(.pl-scroll.big) { padding-bottom: 0; min-height: 0; }
+.log-main:has(.pl-scroll.big) .pl-foot { margin-bottom: 0; }
+body.log-app:has(.pl-scroll.big) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }

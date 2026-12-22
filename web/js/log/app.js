@@ -27,7 +27,7 @@ import {
 import { coachReport, weightRanges, weightRange, COACH_GOALS, COACH_WEEKS } from "./coach.js";
 import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, getMedia, importMedia, loadAll, mediaIds, mediaUrl, putMedia } from "./media.js";
-import { initCalendar, renderCalendar } from "./calendar.js";
+import { initCalendar, placeCalendar, renderCalendar } from "./calendar.js";
 import { addPhotos, openCompare, openPhoto, photoCard } from "./photos.js";
 import { allPhotos, askToKeep, backupMedia, backupText, bodyOn, dayPart, dayPhotos, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, fetchPhoto, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
@@ -176,6 +176,7 @@ function render() {
   const renderers = { workout: renderWorkout, history: renderHistory, calendar: () => renderCalendar(state.data), stats: renderStats, exercise: renderExerciseStats };
   view.innerHTML = renderers[state.tab]();
   if (state.tab === "workout") tickElapsed();
+  if (state.tab === "calendar") placeCalendar();
 }
 
 // ---- workout tab ----------------------------------------------------------------
