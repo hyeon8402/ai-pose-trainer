@@ -96,19 +96,23 @@ check("다시 비행기 모드: Heavy도 폰에서 열림", fine(r, "heavy") && 
 execFileSync("tar", ["cf", "/tmp/www.tar", "-C", www, "."]);
 adb("push", "/tmp/www.tar", "/data/local/tmp/www.tar");
 sh("chmod 644 /data/local/tmp/www.tar");
-sh(`run-as ${APP} sh -c 'mkdir -p files/web/test && tar xf /data/local/tmp/www.tar -C files/web/test'`);
+const unpack = () => sh(`run-as ${APP} sh -c 'mkdir -p files/web/test && tar xf /data/local/tmp/www.tar -C files/web/test'`);
 // how often is the new folder still there after the app was closed? (one after the other / both at once)
 const DIR = `/data/user/0/${APP}/files/web/test`;
 const kept = async (js) => {
   let n = 0;
   for (let i = 0; i < 4; i++) {
-    await run(`const W = Capacitor.Plugins.WebView; await W.setServerAssetPath?.({ path: "public" }); return 1;`).catch(() => {});
+    sh(`am force-stop ${APP}`);
     sh(`run-as ${APP} sh -c 'rm -f shared_prefs/CapWebViewSettings.xml'`);
     run = await open(); // a "new" app: back to the files in the APK
+    await wait(4000); // it clears away screens it does not use: put ours there after that
+    unpack();
     await run(`const W = Capacitor.Plugins.WebView, path = "${DIR}"; setTimeout(async () => { ${js} }, 200); return 1;`);
     await wait(5000);
     run = await open();
-    if ((await run(`return (await Capacitor.Plugins.WebView.getServerBasePath()).path`)) === DIR) n += 1;
+    const now = await run(`return (await Capacitor.Plugins.WebView.getServerBasePath()).path`);
+    console.log("   ", now, sh(`run-as ${APP} sh -c 'cat shared_prefs/CapWebViewSettings.xml'`).replace(/\s+/g, " ").slice(-220));
+    if (now === DIR) n += 1;
   }
   return n;
 };
