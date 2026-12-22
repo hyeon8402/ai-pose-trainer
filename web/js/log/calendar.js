@@ -11,7 +11,7 @@ import { askConfirm } from "../ask.js";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
-const MAX_ROWS = 4;
+const MAX_ROWS = 8;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const timeText = (t) => {
   const h = Number(t.slice(0, 2));
@@ -23,16 +23,27 @@ const monthText = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
 const red = (day) => dowOf(day) === 0 || holidayOf(day);
 
 let app; // { view, sheet, sheetBody, openSheet, closeSheet, data(), changed(), toast, openRecords(day) }
-const SIZE_KEY = "ai-pose-trainer.calendarSize";
-const readSize = () => {
+const ZOOM_KEY = "ai-pose-trainer.calendarZoom";
+const GRID_WIDTH = 1096; // the month at zoom 1 (7 × 154 + gaps, log.css)
+const MAX_ZOOM = 1.6;
+const FONT = 12.5; // event text at zoom 1
+const SMALL = 8; // … and the smallest it is drawn; from there name and time take a line each
+const readZoom = () => {
   try {
-    return localStorage.getItem(SIZE_KEY) !== "fit";
+    return Math.min(MAX_ZOOM, Math.max(0, Number(localStorage.getItem(ZOOM_KEY) ?? 1)));
   } catch (_error) {
-    return true;
+    return 1;
   }
 };
-// big: wide cells with full names, moved around with a finger; else the whole month at once
-const ui = { month: keyOf(new Date()).slice(0, 7), day: null, form: null, big: readSize(), at: null };
+// zoom 0 = the whole month on the screen, whatever its width (placeCalendar)
+const ui = { month: keyOf(new Date()).slice(0, 7), day: null, form: null, zoom: readZoom(), at: null };
+const keepZoom = () => {
+  try {
+    localStorage.setItem(ZOOM_KEY, ui.zoom.toFixed(3));
+  } catch (_error) {
+    /* only for this time */
+  }
+};
 
 // ---- the month ---------------------------------------------------------------------
 /** Spans of a week keep one row each, so a band stays level from day to day. */
@@ -54,16 +65,15 @@ export function renderCalendar(data) {
       const out = day.slice(0, 7) !== ui.month;
       const { key, own } = shiftOn(data, day);
       const list = itemsOn(data, day);
-      const max = ui.big ? 8 : MAX_ROWS;
       const s = SHIFTS[key];
       const unknown = !key && isWeekend(day) && data.plan.turns.length > 0;
       const label = [dayText(day), holidayOf(day), s?.name, ...list.map((e) => `${e.it.name}${e.x ? " 취소" : ""}`)].filter(Boolean).join(", ");
       return `<button type="button" class="pl-day${out ? " out" : ""}${day === today ? " today" : ""}" data-pl-day="${day}" aria-label="${esc(label)}">
-        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${ui.big && holidayOf(day) ? ` <small>${holidayOf(day)}</small>` : ""}</b>
+        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${holidayOf(day) ? ` <small>${holidayOf(day)}</small>` : ""}</b>
         ${s ? `<i class="pl-shift${own ? " own" : ""}" style="--c:${s.color}">${s.name}</i>` : `<i class="pl-shift ${unknown ? "none" : "blank"}">${unknown ? "미정" : ""}</i>`}
-        ${bands(day).map((b) => (b ? `<span class="pl-band" style="--c:${b.color}">${ui.big ? esc(b.name) : bandStart(b, day) ? esc(b.short || b.name) : ""}</span>` : `<span class="pl-band blank"></span>`)).join("")}
-        ${list.slice(0, list.length > max ? max - 1 : max).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}">${ui.big ? `<span>${esc(e.it.name)}</span><em>${e.it.time ? clock(e.it.time) : ""}${e.n ? ` ${CIRCLED[e.n - 1] ?? e.n}` : ""}</em>` : esc(e.it.short || e.it.name)}</span>`).join("")}
-        ${list.length > max ? `<span class="pl-more">+${list.length - max + 1}</span>` : ""}
+        ${bands(day).map((b) => (b ? `<span class="pl-band" style="--c:${b.color}">${esc(b.name)}</span>` : `<span class="pl-band blank"></span>`)).join("")}
+        ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${[e.it.time ? clock(e.it.time) : "", e.n ? (CIRCLED[e.n - 1] ?? e.n) : ""].filter(Boolean).join(" ")}</em></span>`).join("")}
+        ${list.length > MAX_ROWS ? `<span class="pl-more">+${list.length - MAX_ROWS + 1}</span>` : ""}
       </button>`;
     }).join("");
   });
@@ -75,10 +85,45 @@ export function renderCalendar(data) {
     <div class="pl-head"><button class="btn small" type="button" data-pl-move="-1" aria-label="이전 달">◀</button>
       <button class="pl-title" type="button" data-pl-move="0" aria-label="이번 달로">${monthText(ui.month)}</button>
       <button class="btn small" type="button" data-pl-move="1" aria-label="다음 달">▶</button>
-      <button class="btn small pl-size" type="button" data-pl="size">${ui.big ? "한눈에" : "크게"}</button></div>
-    <div class="pl-scroll${ui.big ? " big" : ""}"><div class="pl-grid">${DOW.map((d, i) => `<span class="pl-dow ${i === 0 ? "red" : i === 6 ? "sat" : ""}">${d}</span>`).join("")}${weeks.join("")}</div></div>
+      <button class="btn small pl-size" type="button" data-pl="size">한눈에</button></div>
+    <div class="pl-scroll"><div class="pl-grid">${DOW.map((d, i) => `<span class="pl-dow ${i === 0 ? "red" : i === 6 ? "sat" : ""}">${d}</span>`).join("")}${weeks.join("")}</div></div>
   </section>
   <div class="pl-two pl-foot"><button class="btn primary" type="button" data-pl="share">한 장으로 보내기</button><button class="btn" type="button" data-pl="list">일정·설정</button></div>`;
+}
+
+/**
+ * Two fingers on a box that scrolls: zoom around the point between them (and move with it).
+ * apply(zoom) redraws the content at that size; one finger scrolls as always.
+ */
+function pinch(box, { get, apply, min, max, end = () => {} }) {
+  let from = null;
+  const read = (e) => {
+    const [a, b] = e.touches;
+    const r = box.getBoundingClientRect();
+    return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top };
+  };
+  box.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2) return;
+    const p = read(e);
+    from = { d: Math.max(20, p.d), z: get(), cx: (box.scrollLeft + p.x) / get(), cy: (box.scrollTop + p.y) / get() };
+    e.preventDefault();
+  }, { passive: false });
+  box.addEventListener("touchmove", (e) => {
+    if (!from || e.touches.length !== 2) return;
+    e.preventDefault();
+    const p = read(e);
+    const z = Math.min(max, Math.max(min(), (from.z * p.d) / from.d));
+    apply(z);
+    box.scrollLeft = from.cx * z - p.x;
+    box.scrollTop = from.cy * z - p.y;
+  }, { passive: false });
+  const stop = (e) => {
+    if (!from || e.touches.length > 1) return;
+    from = null;
+    end();
+  };
+  box.addEventListener("touchend", stop);
+  box.addEventListener("touchcancel", stop);
 }
 
 /**
@@ -86,23 +131,49 @@ export function renderCalendar(data) {
  * stays where it was; a month opened anew shows today (or its first week) at the left.
  */
 export function placeCalendar() {
-  const box = app.view.querySelector(".pl-scroll.big");
+  const box = app.view.querySelector(".pl-scroll");
   if (!box) return;
   const below = app.view.querySelector(".pl-foot").offsetHeight + 28 + document.getElementById("tabs").offsetHeight;
   box.style.height = `${Math.max(300, innerHeight - (box.getBoundingClientRect().top + scrollY) - below)}px`;
+  const grid = box.querySelector(".pl-grid");
+  const least = () => Math.min(1, box.clientWidth / GRID_WIDTH); // the whole week in the width
+  const size = app.view.querySelector(".pl-size");
+  const apply = (z) => {
+    ui.zoom = z;
+    grid.style.zoom = z;
+    // the letters shrink with the cells down to SMALL; from there they keep to the cell's
+    // width instead, with the time on its own line, and the weeks share the box's height
+    const small = FONT * z < SMALL;
+    grid.style.setProperty("--f", `${small ? SMALL / z : FONT}px`);
+    grid.classList.toggle("small", small);
+    grid.style.minHeight = `${Math.floor(box.clientHeight / z)}px`;
+    size.textContent = z <= least() * 1.02 ? "크게" : "한눈에";
+  };
+  apply(Math.max(least(), ui.zoom));
   if (ui.at?.month === ui.month) {
     box.scrollLeft = ui.at.x;
     box.scrollTop = ui.at.y;
   } else {
     const cell = box.querySelector(".pl-day.today:not(.out)");
     if (cell) {
-      box.scrollLeft = cell.offsetLeft - (box.clientWidth - cell.offsetWidth) / 2;
-      box.scrollTop = cell.offsetTop - (box.clientHeight - cell.offsetHeight) / 2;
+      const [c, b] = [cell.getBoundingClientRect(), box.getBoundingClientRect()];
+      box.scrollLeft += c.left - b.left - (b.width - c.width) / 2;
+      box.scrollTop += c.top - b.top - (b.height - c.height) / 2;
     }
   }
   const keep = () => (ui.at = { month: ui.month, x: box.scrollLeft, y: box.scrollTop });
   keep();
   box.addEventListener("scroll", keep, { passive: true });
+  pinch(box, {
+    get: () => ui.zoom,
+    apply,
+    min: least,
+    max: MAX_ZOOM,
+    end: () => {
+      keep();
+      keepZoom();
+    },
+  });
 }
 
 // ---- sheets ------------------------------------------------------------------------
@@ -164,7 +235,6 @@ function formSheet(item, back) {
     ${head(old ? "일정 고치기" : f.makeup ? "보강 넣기" : "일정 추가", old && f.kind === "week" ? "고치면 지난 날도 같이 바뀌어요" : "", back)}
     ${f.makeup ? "" : `<div class="pl-seg">${kinds.map(([k, n]) => `<button type="button" class="${f.kind === k ? "on" : ""}" data-pl="kind" data-kind="${k}" aria-pressed="${f.kind === k}">${n}</button>`).join("")}</div>`}
     ${field("이름", `<input id="pf-name" class="field" maxlength="40" value="${esc(f.name || "")}" placeholder="예: 피아노">`)}
-    ${field("달력 칸에 보일 짧은 이름 (비워도 돼요)", `<input id="pf-short" class="field" maxlength="8" value="${esc(f.short || "")}" placeholder="4글자까지 잘 보여요">`)}
     ${f.kind === "week" ? `<div class="pl-seg pl-days">${DOW.map((d, i) => `<button type="button" class="${f.dow === i ? "on" : ""}" data-pl="dow" data-dow="${i}" aria-pressed="${f.dow === i}">${d}</button>`).join("")}</div>` : ""}
     ${f.kind === "once" ? field("날짜", `<input id="pf-day" class="field" type="date" value="${f.day}">`) : ""}
     ${f.kind === "span" ? `<div class="pl-two">${field("첫날", `<input id="pf-from" class="field" type="date" value="${f.from}">`)}${field("마지막 날", `<input id="pf-to" class="field" type="date" value="${f.to}">`)}</div>`
@@ -179,7 +249,7 @@ function formSheet(item, back) {
 function readForm() {
   const v = (id) => document.getElementById(id)?.value;
   const f = ui.form;
-  for (const [k, id] of [["name", "pf-name"], ["short", "pf-short"], ["day", "pf-day"], ["from", "pf-from"], ["to", "pf-to"], ["time", "pf-time"], ["end", "pf-end"]]) if (v(id) !== undefined) f[k] = v(id);
+  for (const [k, id] of [["name", "pf-name"], ["day", "pf-day"], ["from", "pf-from"], ["to", "pf-to"], ["time", "pf-time"], ["end", "pf-end"]]) if (v(id) !== undefined) f[k] = v(id);
   const c = document.getElementById("pf-count");
   if (c) f.count = c.checked;
   return f;
@@ -211,13 +281,9 @@ function done(message, next = daySheet) {
 
 const ACTIONS = {
   size: () => {
-    ui.big = !ui.big;
+    ui.zoom = document.querySelector(".pl-size").textContent === "크게" ? 1 : 0;
     ui.at = null;
-    try {
-      localStorage.setItem(SIZE_KEY, ui.big ? "big" : "fit");
-    } catch (_error) {
-      /* only for this time */
-    }
+    keepZoom();
     app.changed(false);
   },
   close: () => app.closeSheet(),
@@ -252,8 +318,8 @@ const ACTIONS = {
     done("메모를 저장했어요");
   },
   makeup: (b) => {
-    const { name, short, color, time, end } = app.data().plan.items.find((i) => i.id === b.dataset.id);
-    formSheet({ id: newId(), kind: "once", makeup: true, name: name.endsWith("보강") ? name : `${name} 보강`, short, color, time, end, day: ui.day }, "day");
+    const { name, color, time, end } = app.data().plan.items.find((i) => i.id === b.dataset.id);
+    formSheet({ id: newId(), kind: "once", makeup: true, name: name.endsWith("보강") ? name : `${name} 보강`, color, time, end, day: ui.day }, "day");
   },
   kind: (b) => {
     const f = readForm();
@@ -293,6 +359,7 @@ const ACTIONS = {
   export: () => download(new Blob([planText(app.data())], { type: "application/json" }), `AI-PT-달력-${keyOf(new Date())}.json`),
   share: () => shareSheet(),
   send: async () => download(await monthPicture(app.data(), ui.month), `${ui.month}-달력.png`),
+  pdf: async () => download(await monthPdf(app.data(), ui.month), `${ui.month}-달력-인쇄용.pdf`),
 };
 
 /** In the app native.js turns this into the "저장하거나 보낼 곳" sheet; in Chrome it is a download. */
@@ -310,8 +377,20 @@ async function shareSheet() {
   const url = URL.createObjectURL(await monthPicture(app.data(), ui.month));
   app.openSheet(`${head(monthText(ui.month), "가족에게 보내거나 인쇄할 한 장")}
     <div class="pl-paper"><img src="${url}" alt="${monthText(ui.month)} 달력"></div>
-    <p class="legend">손가락으로 밀어서 볼 수 있어요. 보낼 때는 한 장 전체가 가요.</p>
-    <button class="btn primary" type="button" data-pl="send">저장·보내기</button>`);
+    <p class="legend">한 손가락으로 밀고, 두 손가락으로 확대·축소해요. 보낼 때는 한 장 전체가 가요.</p>
+    <button class="btn primary" type="button" data-pl="send">그림으로 보내기</button>
+    <button class="btn" type="button" data-pl="pdf">인쇄용 PDF (A4 가로)</button>`);
+  const box = app.sheetBody.querySelector(".pl-paper");
+  const pic = box.querySelector("img");
+  await pic.decode().catch(() => {});
+  const ratio = pic.naturalWidth / pic.naturalHeight;
+  let zoom = 1.35; // picture height ÷ box height
+  const apply = (z) => {
+    zoom = z;
+    pic.style.height = `${box.clientHeight * z}px`;
+  };
+  apply(zoom);
+  pinch(box, { get: () => zoom, apply, min: () => box.clientWidth / (box.clientHeight * ratio), max: 4 });
 }
 
 export function initCalendar(options) {
@@ -348,15 +427,16 @@ export function initCalendar(options) {
 // ---- one page ----------------------------------------------------------------------
 const mix = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(hex.slice(i, i + 2), 16)) * k)).join(",")})`;
 
-/** The month on a white A4 page, sideways (PNG). */
-export function monthPicture(data, month) {
-  const W = 2340;
+/** The month on a white A4 page, sideways, at 250 dpi. */
+function drawMonth(data, month) {
+  const W = 2340; // drawn on this size, kept 1.25 times as fine
   const H = 1654;
   const M = 60;
   const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
+  c.width = W * 1.25;
+  c.height = Math.round(H * 1.25);
   const g = c.getContext("2d");
+  g.scale(1.25, 1.25);
   const font = (px, w = 600) => (g.font = `${w} ${px}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`);
   const text = (s, x, y, { max = 1e4, color = "#16181d", align = "left" } = {}) => {
     let t = String(s);
@@ -447,5 +527,42 @@ export function monthPicture(data, month) {
   g.lineWidth = 2;
   for (let i = 0; i <= 7; i++) g.strokeRect(M + cw * i, 150, 0, H - 150 - M);
   for (let i = 0; i <= weeks.length; i++) g.strokeRect(M, top + ch * i, W - 2 * M, 0);
-  return new Promise((r) => c.toBlob(r, "image/png"));
+  return c;
+}
+
+const blobOf = (canvas, type, quality) => new Promise((r) => canvas.toBlob(r, type, quality));
+export const monthPicture = (data, month) => blobOf(drawMonth(data, month), "image/png");
+
+/** The same page as a PDF of one A4 sheet lying sideways, so a printer app cannot turn or shrink it. */
+export async function monthPdf(data, month) {
+  const c = drawMonth(data, month);
+  const jpeg = new Uint8Array(await (await blobOf(c, "image/jpeg", 0.95)).arrayBuffer());
+  const [w, h] = [841.89, 595.28];
+  const draw = `q ${w} 0 0 ${h} 0 0 cm /I Do Q`;
+  const objects = [
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>`],
+    [`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, "\nendstream"],
+    [`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`],
+  ];
+  const parts = [];
+  let at = 0;
+  const put = (x) => {
+    const b = typeof x === "string" ? new TextEncoder().encode(x) : x;
+    parts.push(b);
+    at += b.length;
+  };
+  put("%PDF-1.4\n");
+  const starts = objects.map((o, i) => {
+    const start = at;
+    put(`${i + 1} 0 obj\n`);
+    o.forEach(put);
+    put("\nendobj\n");
+    return start;
+  });
+  const xref = at;
+  put(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}`);
+  put(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: "application/pdf" });
 }
