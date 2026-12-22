@@ -1,0 +1,100 @@
+// Calendar changes go to the (pretend) GitHub backup by themselves: once, a minute after the last
+// one or when the app is left, and the next time when that was cut off.
+//   node e2e/calendar-backup.mjs
+import { chromium } from "/opt/npm-tools/node_modules/playwright/index.mjs";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+const root = new URL("../web", import.meta.url).pathname;
+const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" };
+const srv = http.createServer((q, r) => {
+  const f = path.join(root, decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html"));
+  fs.readFile(f, (e, d) => (e ? (r.writeHead(404), r.end()) : (r.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }), r.end(d))));
+}).listen(8797);
+const ok = [];
+const check = (name, pass, info = "") => (ok.push(Boolean(pass)), console.log(`${pass ? "OK" : "XX"} ${name}${info !== "" ? ` · ${info}` : ""}`));
+const b = await chromium.launch();
+const c = await b.newContext({ viewport: { width: 412, height: 915 }, timezoneId: "Asia/Seoul", locale: "ko-KR" });
+await c.route("https://**", (rt) => rt.fulfill({ status: 404, body: "" }));
+const puts = [];
+let down = false;
+let hold = null; // a promise: the upload waits for it
+await c.route("https://api.github.com/**", async (rt) => {
+  const q = rt.request();
+  const send = (status, body) => rt.fulfill({ status, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" }, contentType: "application/json", body: JSON.stringify(body) });
+  if (q.method() === "OPTIONS") return send(200, {});
+  if (down) return send(500, {});
+  if (q.method() !== "PUT") return send(404, {});
+  const { message, content } = q.postDataJSON();
+  if (hold) await hold;
+  puts.push({ message, data: JSON.parse(Buffer.from(content, "base64").toString()).data });
+  return send(201, {});
+});
+const p = await c.newPage();
+const errors = [];
+p.on("pageerror", (e) => errors.push(e.message));
+await p.clock.install({ time: new Date("2026-12-22T10:00:00+09:00") });
+const start = async () => { await p.goto("http://localhost:8797/index.html"); await p.click('[data-tab="calendar"]'); };
+const pass = async (ms) => { await p.clock.runFor(ms); await new Promise((r) => setTimeout(r, 400)); await p.clock.runFor(50); };
+const shift = async (day, s) => { await p.click(`[data-pl-day="${day}"]`); await p.click(`#sheet [data-shift="${s}"][data-pl="shift"]`); await p.click('#sheet [data-pl="close"]'); };
+const leave = (state) => p.evaluate((v) => { Object.defineProperty(document, "visibilityState", { value: v, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, state);
+const cfg = () => p.evaluate(() => JSON.parse(localStorage.getItem("gh-backup-v1") || "{}"));
+const last = (day) => puts.at(-1)?.data.days[day]?.shift;
+
+await start();
+await shift("2026-12-07", "late");
+await pass(70000);
+check("연결 안 했으면 아무것도 안 함", !puts.length && !(await cfg()).dirty);
+await p.evaluate(() => localStorage.setItem("gh-backup-v1", JSON.stringify({ token: "t", repo: "me/box" })));
+await start();
+await pass(6000);
+check("고친 게 없으면 안 올림", !puts.length);
+await shift("2026-12-08", "late");
+await pass(40000);
+await shift("2026-12-09", "off");
+await pass(40000);
+check("고치는 동안은 기다림", !puts.length);
+await pass(25000);
+check("마지막으로 고치고 1분 뒤 한 번에", puts.length === 1 && last("2026-12-08") === "late" && last("2026-12-09") === "off" && /달력/.test(puts[0].message), puts[0]?.message);
+await pass(120000);
+check("또 올리지 않음", puts.length === 1 && !(await cfg()).dirty);
+await shift("2026-12-10", "off");
+await leave("hidden");
+await pass(500);
+check("앱을 나가면 바로", puts.length === 2 && last("2026-12-10") === "off");
+await leave("visible");
+await pass(70000);
+check("돌아와도 다시 올리지 않음", puts.length === 2);
+// changed again while the upload is on its way
+let go;
+hold = new Promise((r) => (go = r));
+await shift("2026-12-11", "off");
+await leave("hidden");
+await leave("visible");
+await pass(500);
+await shift("2026-12-14", "annual");
+go();
+hold = null;
+await pass(500);
+check("올리는 사이 고친 것은 남겨 둠", puts.length === 3 && Boolean((await cfg()).dirty));
+await pass(61000);
+check("그것도 1분 뒤 올라감", puts.length === 4 && last("2026-12-14") === "annual" && !(await cfg()).dirty, puts.length);
+// closed before the minute was over
+await shift("2026-12-15", "off");
+await p.evaluate(() => document.addEventListener("visibilitychange", (e) => e.stopImmediatePropagation(), true));
+await start();
+await pass(6000);
+check("꺼져도 다음에 열 때 올라감", puts.length === 5 && last("2026-12-15") === "off", puts.length);
+down = true;
+await shift("2026-12-16", "off");
+await pass(62000);
+check("실패하면 다시 시도 대기", puts.length === 5 && (await cfg()).pending && Boolean((await cfg()).dirty));
+down = false;
+await leave("visible");
+await pass(500);
+check("돌아오면 다시 올림", puts.length === 6 && last("2026-12-16") === "off" && !(await cfg()).pending && !(await cfg()).dirty);
+check("오류 없음", !errors.length, errors.join(" / "));
+console.log(ok.every(Boolean) ? "모두 통과" : "실패 있음");
+await b.close();
+srv.close();
+process.exit(ok.every(Boolean) ? 0 : 1);
