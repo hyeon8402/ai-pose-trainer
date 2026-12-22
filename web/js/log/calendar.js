@@ -221,6 +221,28 @@ function timePair(startId, endId, start = "", end = "") {
   return `<div class="pl-tpair">${one("start", startId, "시작 시간", start || "")}${one("end", endId, "끝나는 시간", end || "")}<div class="pl-drop" hidden></div></div>`;
 }
 
+/**
+ * A date as our own text (the browser's field is wider than half the screen with large letters);
+ * the real field lies over it unseen, so a tap opens the phone's date picker.
+ */
+const dateText = (day) => (day ? `${Number(day.slice(5, 7))}/${Number(day.slice(8))} (${DOW[dowOf(day)]})` : "고르기");
+const dateField = (id, name, day) => `<label class="pl-tbtn pl-date"><small>${name}</small><b>${dateText(day)}</b><input id="${id}" type="date" value="${day}" data-was="${day}" aria-label="${name}"></label>`;
+
+function onDate(input) {
+  const show = (x) => (x.previousElementSibling.textContent = dateText(x.value));
+  const other = document.getElementById({ "pf-from": "pf-to", "pf-to": "pf-from" }[input.id]);
+  if (other && input.value && other.value) {
+    const days = Math.round((dateOf(other.value) - dateOf(input.dataset.was || input.value)) / 864e5);
+    // the first day moved: the last one goes along; the last day before the first: they meet
+    if (input.id === "pf-from" && input.dataset.was) other.value = addDays(input.value, Math.max(0, days));
+    else if (input.id === "pf-to" && input.value < other.value) other.value = input.value;
+    other.dataset.was = other.value;
+    show(other);
+  }
+  input.dataset.was = input.value;
+  show(input);
+}
+
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 const toTime = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
@@ -527,8 +549,8 @@ function formSheet(item, back) {
     ${f.makeup ? "" : `<div class="pl-seg">${kinds.map(([k, n]) => `<button type="button" class="${f.kind === k ? "on" : ""}" data-pl="kind" data-kind="${k}" aria-pressed="${f.kind === k}">${n}</button>`).join("")}</div>`}
     ${field("이름", `<input id="pf-name" class="field" maxlength="40" value="${esc(f.name || "")}" placeholder="예: 피아노">`)}
     ${f.kind === "week" ? `<div class="pl-seg pl-days">${DOW.map((d, i) => `<button type="button" class="${f.dow === i ? "on" : ""}" data-pl="dow" data-dow="${i}" aria-pressed="${f.dow === i}">${d}</button>`).join("")}</div>` : ""}
-    ${f.kind === "once" ? field("날짜", `<input id="pf-day" class="field" type="date" value="${f.day}">`) : ""}
-    ${f.kind === "span" ? `<div class="pl-two">${field("첫날", `<input id="pf-from" class="field" type="date" value="${f.from}">`)}${field("마지막 날", `<input id="pf-to" class="field" type="date" value="${f.to}">`)}</div>`
+    ${f.kind === "once" ? dateField("pf-day", "날짜", f.day) : ""}
+    ${f.kind === "span" ? `<div class="pl-two">${dateField("pf-from", "첫날", f.from)}${dateField("pf-to", "마지막 날", f.to)}</div>`
       : timePair("pf-time", "pf-end", f.time, f.end)}
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${f.color === c ? "on" : ""}" style="--c:${c}" data-pl="color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${f.color === c}"></button>`).join("")}</div>
     ${f.kind === "week" ? `<label class="pl-check"><input id="pf-count" type="checkbox" ${f.count ? "checked" : ""}><span>한 달 회차 세기 ①②③ <small class="muted">취소한 날은 빼요</small></span></label>` : ""}
@@ -781,6 +803,14 @@ export function initCalendar(options) {
   });
   app.sheetBody.addEventListener("click", run);
   app.sheetBody.addEventListener("click", onTimePair);
+  app.sheetBody.addEventListener("click", (event) => {
+    if (!event.target.matches(".pl-date input")) return;
+    try {
+      event.target.showPicker(); // on a computer only the small icon would open it
+    } catch (_error) {
+      /* already open, or an older browser */
+    }
+  });
   app.sheetBody.addEventListener("pointerdown", grabRow);
   app.sheetBody.addEventListener("pointerdown", swipeRow);
   app.sheetBody.addEventListener("keydown", (event) => {
@@ -795,6 +825,7 @@ export function initCalendar(options) {
     app.sheetBody.querySelector(`[data-grab="${id}"]`).focus();
   });
   app.sheetBody.addEventListener("change", async (event) => {
+    if (event.target.closest(".pl-date")) return onDate(event.target);
     if (event.target.id === "pq-ask") document.getElementById("pq-times").hidden = event.target.checked;
     if (event.target.id !== "pl-import" || !event.target.files[0]) return;
     try {

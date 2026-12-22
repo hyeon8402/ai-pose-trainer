@@ -81,10 +81,22 @@ await day("2026-12-28");
 await pl("add");
 await p.fill("#pf-name", "방학");
 await pl("kind", '[data-kind="span"]');
+await p.fill("#pf-to", "2026-12-30");
+await p.fill("#pf-from", "2026-12-29");
+const span = () => p.evaluate(() => [document.querySelector("#pf-from").value, document.querySelector("#pf-to").value, ...[...document.querySelectorAll(".pl-date b")].map((x) => x.textContent)].join());
+check("첫날을 옮기면 마지막 날도 같이", (await span()) === "2026-12-29,2026-12-31,12/29 (화),12/31 (목)", await span());
 await p.fill("#pf-to", "2026-12-27");
-await pl("save");
-check("거꾸로 된 기간은 저장 안 됨", await p.isVisible("#pf-to"));
+check("거꾸로 고르면 첫날을 맞춤", (await span()).startsWith("2026-12-27,2026-12-27"));
+await p.fill("#pf-from", "2026-12-28");
 await p.fill("#pf-to", "2027-01-05");
+await p.evaluate(() => (document.querySelector("#sheet").style.width = "360px")); // a narrow phone
+for (const px of [16, 20, 24]) {
+  const bad = await p.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; const box = document.querySelector("#sheet-body").getBoundingClientRect(); const r = [...document.querySelectorAll(".pl-date")].map((x) => x.getBoundingClientRect()); const t = [...document.querySelectorAll(".pl-date b")].some((x) => { const g = document.createRange(); g.selectNodeContents(x); const q = g.getBoundingClientRect(); return g.getClientRects().length > 1 || q.right > x.parentElement.getBoundingClientRect().right - 4; }); return r[0].right > r[1].left || r[1].right > box.right || t; }, px);
+  check(`글자 크기 ${Math.round((px / 16) * 100)}%에서도 안 겹침`, !bad);
+  if (px === 20) await p.screenshot({ path: `${out}/19_dates.png` });
+}
+await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+await p.evaluate(() => (document.querySelector("#sheet").style.width = ""));
 await pl("save");
 await close();
 const bars = await p.evaluate(() => [...document.querySelectorAll(".pl-bar")].map((x) => { const r = x.getBoundingClientRect(); const c = (d) => document.querySelector(`[data-pl-day="${d}"]`).getBoundingClientRect(); return [x.textContent, r.left >= c("2026-12-28").left, Math.round(r.right - c("2026-12-31").right)]; }));
