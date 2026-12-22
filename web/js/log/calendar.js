@@ -551,10 +551,11 @@ function formSheet(item, back) {
   const field = (label, html) => `<label class="pl-field"><span>${label}</span>${html}</label>`;
   const old = app.data().plan.items.some((i) => i.id === f.id);
   app.openSheet(`
-    ${head(old ? "일정 고치기" : f.makeup ? "보강 넣기" : "일정 추가", old && f.kind === "week" ? "고치면 지난 날도 같이 바뀌어요" : "", back)}
+    ${head(old ? "일정 고치기" : f.makeup ? "보강 넣기" : "일정 추가", old && f.kind === "week" ? "고치면 시작 날짜부터 모두 바뀌어요" : "", back)}
     ${f.makeup ? "" : `<div class="pl-seg">${kinds.map(([k, n]) => `<button type="button" class="${f.kind === k ? "on" : ""}" data-pl="kind" data-kind="${k}" aria-pressed="${f.kind === k}">${n}</button>`).join("")}</div>`}
     ${field("이름", `<input id="pf-name" class="field" maxlength="40" value="${esc(f.name || "")}" placeholder="예: 피아노">`)}
     ${f.kind === "week" ? `<div class="pl-seg pl-days">${DOW.map((d, i) => `<button type="button" class="${f.dow === i ? "on" : ""}" data-pl="dow" data-dow="${i}" aria-pressed="${f.dow === i}">${d}</button>`).join("")}</div>` : ""}
+    ${f.kind === "week" ? dateField("pf-from", "시작 날짜 (이날부터 매주)", f.from || "") : ""}
     ${f.kind === "once" ? dateField("pf-day", "날짜", f.day) : ""}
     ${f.kind === "span" ? `<div class="pl-two">${dateField("pf-from", "첫날", f.from)}${dateField("pf-to", "마지막 날", f.to)}</div>`
       : timePair("pf-time", "pf-end", f.time, f.end)}
@@ -587,7 +588,7 @@ function readForm() {
 
 const newItem = (day) => {
   const used = new Set(app.data().plan.items.map((i) => i.color));
-  return { id: newId(), kind: "week", name: "", dow: dowOf(day), day, color: COLORS.find((c) => !used.has(c)) || COLORS[0] };
+  return { id: newId(), kind: "week", name: "", dow: dowOf(day), day, from: day, color: COLORS.find((c) => !used.has(c)) || COLORS[0] };
 };
 
 function listSheet() {
@@ -729,11 +730,13 @@ const ACTIONS = {
   },
   kind: (b) => {
     const f = readForm();
+    if (f.kind === "once" && b.dataset.kind === "week" && f.day) Object.assign(f, { from: f.day, dow: dowOf(f.day) });
     f.kind = b.dataset.kind;
     f.dow ??= dowOf(ui.day);
     f.day ||= ui.day;
     f.from ||= ui.day;
     f.to ||= ui.day;
+    if (f.kind === "span" && f.to < f.from) f.to = f.from;
     formSheet(f, f.back);
   },
   dow: (b) => formSheet({ ...readForm(), dow: Number(b.dataset.dow) }, ui.form.back),
@@ -741,10 +744,8 @@ const ACTIONS = {
   save: () => {
     const f = { ...readForm() };
     if (!f.name.trim()) return app.toast("일정 이름을 넣어 주세요");
-    if (f.kind === "week" && !app.data().plan.items.some((i) => i.id === f.id && i.kind === "week")) {
-      f.from = `${ui.day.slice(0, 7)}-01`; // a new weekly event does not fill the months before
-      delete f.to;
-    }
+    // a new weekly event starts on the day it was made for, and has no last day (the form had the span's)
+    if (f.kind === "week" && !app.data().plan.items.some((i) => i.id === f.id && i.kind === "week")) delete f.to;
     if (!saveItem(app.data(), f)) return app.toast(f.kind === "span" ? "첫날과 마지막 날을 확인해 주세요" : "날짜를 확인해 주세요");
     done("일정을 저장했어요", f.back === "list" ? listSheet : daySheet);
   },
