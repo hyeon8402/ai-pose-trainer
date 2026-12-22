@@ -14,7 +14,10 @@ const lib = path.resolve(here, "../node_modules/@mediapipe/tasks-vision");
 const out = path.resolve(process.argv[2] || path.join(here, "../android/app/src/main/assets/pose"));
 const url = (m) => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`;
 // what these files must be: a changed file stops the build
-const SHA256 = { full: "", heavy: "" };
+const SHA256 = {
+  full: "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1", // 9.4 MB
+  heavy: "",
+};
 
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
 async function model(name) {
