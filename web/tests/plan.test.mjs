@@ -1,7 +1,7 @@
 // The calendar's rules: shift order, days changed by hand, events, counts, files.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FIRST_QUICK, autoShift, mergePlan, moveQuick, quickList, quickOn, removeQuick, saveQuick, toggleQuick, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
+import { FIRST_QUICK, autoShift, mergePlan, moveQuick, quickList, quickOn, removeQuick, setOrder, skippedOn, saveQuick, toggleQuick, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
 import { backupText, emptyData, normalize, restoreBackup } from "../js/log/store.js";
 
 const at = (d, day) => shiftOn(d, day).key;
@@ -128,4 +128,28 @@ test("quick buttons: put and take away, kept in the plan, empty list stays empty
   assert.equal(mergePlan(d.plan, { quick: [{ id: "x", name: "다른" }, { id: "z", name: "새것" }] }).quick.length, 6);
   for (const q of [...quickList(d)]) removeQuick(d, q.id);
   assert.deepEqual(quickList(normalize(JSON.parse(JSON.stringify(d)))), []);
+});
+
+test("a day's own order and a weekly event left out for one day", () => {
+  const d = base();
+  saveItem(d, { id: "a", kind: "week", name: "수업", dow: 4, time: "09:00", count: true });
+  saveItem(d, { id: "b", kind: "once", name: "병원", day: "2026-12-24", time: "10:00" });
+  saveItem(d, { id: "c", kind: "once", name: "회식", day: "2026-12-24", time: "19:00" });
+  const ids = () => itemsOn(d, "2026-12-24").map((e) => e.it.id).join("");
+  setOrder(d, "2026-12-24", ["c", "a", "b"]);
+  assert.equal(ids(), "cab");
+  saveItem(d, { id: "n", kind: "once", name: "새것", day: "2026-12-24", time: "08:00" });
+  assert.equal(ids(), "cabn");
+  const e = emptyData();
+  readPlan(planText(d), e);
+  assert.deepEqual(e.days, d.days);
+  removeItem(d, "c");
+  assert.deepEqual(d.days["2026-12-24"].order, ["a", "b"]);
+  removeItem(d, "n");
+  setOrder(d, "2026-12-24", ["a", "b"]); // by time anyway: nothing kept
+  assert.deepEqual(d.days, {});
+  setException(d, "2026-12-17", "a", { skip: true });
+  assert.equal(itemsOn(d, "2026-12-17").length, 0);
+  assert.equal(itemsOn(d, "2026-12-24")[0].n, 3); // 3rd, 10th, 24th
+  assert.deepEqual(skippedOn(d, "2026-12-17").map((i) => i.id), ["a"]);
 });

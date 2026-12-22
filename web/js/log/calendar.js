@@ -4,12 +4,20 @@
  */
 import {
   COLORS, SHIFTS, addDays, autoShift, dateOf, dowOf, holidayOf, isRest, isWeekend, itemsOn, keyOf, mondayOf, monthWeeks,
-  planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars,
+  planText, readPlan, removeItem, saveItem, setException, setOrder, setShift, setTurn, setWeekShift, shiftOn, skippedOn, spansOn, weekBars,
 } from "./plan.js";
 import { moveQuick, normalizeQuick, quickList, quickOn, removeQuick, saveQuick, toggleQuick } from "./plan.js";
 import { newId } from "./store.js";
 import { askConfirm } from "../ask.js";
 
+/** The right particle after a Korean word: josa("회식", "을를") = "회식을". */
+const josa = (word, pair) => {
+  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  const last = c >= 0 && c < 11172 ? c % 28 : -1; // -1: not Hangul
+  if (last < 0) return `${word}${pair === "으로" ? "(으)로" : `${pair[0]}(${pair[1]})`}`;
+  if (pair === "으로") return `${word}${last && last !== 8 ? "으로" : "로"}`;
+  return `${word}${last ? pair[0] : pair[1]}`;
+};
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
 const MAX_ROWS = 8;
@@ -193,7 +201,7 @@ function stampDay(day) {
   const data = app.data();
   const s = ui.stamp;
   if (!s.kind) return app.toast("아래에서 넣을 것을 먼저 고르세요");
-  const before = JSON.stringify([data.days, data.plan]);
+  const before = snapshot();
   if (s.kind === "shift") {
     const now = shiftOn(data, day);
     if (now.key === s.id && !now.own) return app.toast(`이미 ${SHIFTS[s.id].name}이에요`);
@@ -214,21 +222,50 @@ function timeSheet(q, then) {
     <button class="btn ghost" type="button" data-pl="time" data-time="">시간 없이 넣기</button>`);
 }
 
+const snapshot = () => JSON.stringify([app.data().days, app.data().plan]);
+const restore = (text) => ([app.data().days, app.data().plan] = JSON.parse(text));
+
+/** What a swipe just deleted from this list: { at, html } to show in its place, once. */
+function takeGone(list) {
+  const g = ui.gone?.list === list ? ui.gone : null;
+  ui.gone = null;
+  ui.back = g;
+  return g && { at: g.at, html: `<div class="pl-gone"><span class="grow">${esc(g.text)}</span><button class="btn small" type="button" data-pl="gone-back">되돌리기</button></div>` };
+}
+const grip = (id, name, i) => `<button type="button" class="pl-grab" data-grab="${id}" aria-label="${esc(name)} 순서 바꾸기, ${i + 1}번째. 위아래 화살표 키로도 옮겨요"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
+/** Rows with the undo line among them. */
+const withGone = (rows, gone) => (gone ? [...rows.slice(0, gone.at), gone.html, ...rows.slice(gone.at)] : rows).join("");
+
 function quickSheet() {
   const list = quickList(app.data());
-  const gone = ui.gone; // just deleted by a swipe: its place offers to bring it back
-  ui.gone = null;
-  const undo = gone ? `<div class="pl-gone"><span class="grow">'${esc(gone.q.name)}' 버튼을 지웠어요</span><button class="btn small" type="button" data-pl="quick-back">되돌리기</button></div>` : "";
-  ui.back = gone;
+  const gone = takeGone("quick");
   app.openSheet(`${head("빠른 버튼", "≡ 를 끌면 순서 바꾸기 · 왼쪽으로 밀면 삭제", "list")}
-    ${list.map((q, i) => `${gone?.at === i ? undo : ""}<div class="pl-qrow"><span class="pl-del" aria-hidden="true">삭제</span><button type="button" class="pl-row grow" style="--c:${q.color}" data-pl="quick-edit" data-id="${q.id}"><span class="grow"><b>${esc(q.name)}</b><small>${q.ask ? "누를 때 시간 물어보기" : q.time ? `${timeText(q.time)}${q.end ? ` ~ ${clock(q.end)}` : ""}` : "시간 없음"}</small></span></button>
-      <button type="button" class="pl-grab" data-grab="${q.id}" aria-label="${esc(q.name)} 순서 바꾸기, ${i + 1}번째. 위아래 화살표 키로도 옮겨요"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>`).join("") + (gone && gone.at >= list.length ? undo : "") || `<p class="muted">버튼이 없어요. 아래에서 만들어 보세요.</p>`}
+    ${withGone(list.map((q, i) => `<div class="pl-qrow mv" data-list="quick" data-id="${q.id}"><span class="pl-del" aria-hidden="true">삭제</span><button type="button" class="pl-row grow" style="--c:${q.color}" data-pl="quick-edit" data-id="${q.id}"><span class="grow"><b>${esc(q.name)}</b><small>${q.ask ? "누를 때 시간 물어보기" : q.time ? `${timeText(q.time)}${q.end ? ` ~ ${clock(q.end)}` : ""}` : "시간 없음"}</small></span></button>
+      ${grip(q.id, q.name, i)}</div>`), gone) || `<p class="muted">버튼이 없어요. 아래에서 만들어 보세요.</p>`}
     <button class="btn primary" type="button" data-pl="quick-new">+ 버튼 만들기</button>`);
+}
+
+/** Delete what a row stands for; returns what to say about it. */
+function deleteRow(list, id) {
+  const data = app.data();
+  if (list === "quick") {
+    const { name } = quickList(data).find((q) => q.id === id);
+    removeQuick(data, id);
+    if (same("quick", id)) ui.stamp = { kind: null };
+    return `'${name}' 버튼을 지웠어요`;
+  }
+  const it = data.plan.items.find((i) => i.id === id);
+  if (it.kind === "week") {
+    setException(data, ui.day, id, { skip: true });
+    return `${josa(it.name, "을를")} 이날만 지웠어요`;
+  }
+  removeItem(data, id);
+  return `${josa(it.name, "을를")} ${it.kind === "span" ? "모든 날에서 " : ""}지웠어요`;
 }
 
 const SWIPE = 110; // px to the left that delete when let go
 /** Slide a button's row to the left to delete it; up and down still scrolls. */
-function swipeQuick(e) {
+function swipeRow(e) {
   const face = e.target.closest(".pl-qrow .pl-row");
   if (!face || e.button > 0) return;
   const row = face.parentElement;
@@ -253,14 +290,13 @@ function swipeQuick(e) {
     face.addEventListener("click", (c) => (c.stopPropagation(), c.preventDefault()), { once: true, capture: true });
     if (ev.type === "pointerup" && dx <= -SWIPE) {
       navigator.vibrate?.(15);
-      const data = app.data();
-      const id = row.querySelector("[data-grab]").dataset.grab;
-      const at = quickList(data).findIndex((q) => q.id === id);
-      ui.gone = { q: quickList(data)[at], at };
-      removeQuick(data, id);
-      if (same("quick", id)) ui.stamp = { kind: null };
+      const { list, id } = row.dataset;
+      const before = snapshot();
+      const at = [...app.sheetBody.querySelectorAll(".pl-qrow")].indexOf(row);
+      const text = deleteRow(list, id);
+      ui.gone = { list, at, text, before };
       app.changed();
-      setTimeout(quickSheet); // after the click above
+      setTimeout(list === "quick" ? quickSheet : daySheet); // after the click above
       return;
     }
     face.style.transform = "";
@@ -273,13 +309,28 @@ function swipeQuick(e) {
 }
 
 /** Drag a button's ≡ up or down. The others step aside; the order is kept when let go. */
-function grabQuick(e) {
+function moveRow(row, to, still = false) {
+  const { list, id } = row.dataset;
+  if (!still) {
+    if (list === "quick") moveQuick(app.data(), id, to);
+    else {
+      const ids = itemsOn(app.data(), ui.day).map((e) => e.it.id).filter((x) => x !== id);
+      ids.splice(to, 0, id);
+      setOrder(app.data(), ui.day, ids);
+    }
+    app.changed();
+  }
+  if (list === "quick") quickSheet();
+  else daySheet();
+}
+
+function grabRow(e) {
   const grip = e.target.closest("[data-grab]");
   if (!grip || e.button > 0) return;
   e.preventDefault();
   const row = grip.parentElement;
   const box = app.sheetBody;
-  const rows = () => [...box.querySelectorAll(".pl-qrow")];
+  const rows = () => [...box.querySelectorAll(".pl-qrow.mv")];
   const scroller = [box, box.parentElement].find((x) => x.scrollHeight > x.clientHeight + 1);
   const first = rows().indexOf(row);
   let y = e.clientY;
@@ -296,8 +347,8 @@ function grabQuick(e) {
       const mid = y - grabbedAt + r.height / 2;
       const [up, down] = [row.previousElementSibling, row.nextElementSibling];
       const half = (x) => x.getBoundingClientRect().top + x.offsetHeight / 2;
-      if (up?.matches(".pl-qrow") && mid < half(up)) row.after(up);
-      else if (down?.matches(".pl-qrow") && mid > half(down)) row.before(down);
+      if (up?.matches(".pl-qrow.mv") && mid < half(up)) row.after(up);
+      else if (down?.matches(".pl-qrow.mv") && mid > half(down)) row.before(down);
       else break;
     }
     row.style.transform = `translateY(${y - grabbedAt - row.getBoundingClientRect().top}px)`;
@@ -324,10 +375,8 @@ function grabQuick(e) {
     grip.removeEventListener("pointerup", stop);
     grip.removeEventListener("pointercancel", stop);
     const to = ev.type === "pointerup" ? rows().indexOf(row) : first;
-    if (to !== first) moveQuick(app.data(), grip.dataset.grab, to);
-    if (to !== first) app.changed();
     const at = scroller?.scrollTop;
-    quickSheet();
+    moveRow(row, to, to === first);
     if (scroller) scroller.scrollTop = at;
   };
   grip.addEventListener("pointermove", move);
@@ -360,7 +409,7 @@ const head = (title, small = "", back = "") => `
 
 const whenText = (it) => {
   const time = it.time ? `${timeText(it.time)}${it.end ? ` ~ ${clock(it.end)}` : ""}` : "";
-  const when = it.kind === "week" ? `매주 ${DOW[it.dow]}${it.to ? ` (${Number(it.to.slice(5, 7))}/${Number(it.to.slice(8))}까지)` : ""}` : it.kind === "span" ? `${dayText(it.from)} ~ ${dayText(it.to)}` : it.makeup ? "보강" : dayText(it.day);
+  const when = it.kind === "week" ? `매주 ${DOW[it.dow]}${it.to ? ` (${Number(it.to.slice(5, 7))}/${Number(it.to.slice(8))}까지)` : ""}` : it.kind === "span" ? `${dayText(it.from)} ~ ${dayText(it.to)}` : it.makeup ? "보강" : "";
   return [time, when].filter(Boolean).join(" · ");
 };
 
@@ -377,10 +426,12 @@ function daySheet(day = ui.day) {
   app.openSheet(`
     ${head(dayText(day), [holidayOf(day), own ? "직접 바꿈" : auto ? "자동" : ""].filter(Boolean).join(" · "))}
     <div class="pl-seg pl-shifts" role="group" aria-label="근무">${Object.entries(SHIFTS).map(([k, s]) => `<button type="button" class="${k === key ? "on" : ""}" style="--c:${s.color}" data-pl="shift" data-shift="${k}" aria-pressed="${k === key}"><i class="pl-mark" style="--c:${s.color}">${s.mark}</i>${s.name}</button>`).join("")}</div>
-    ${!isWeekend(day) && key && !weekSame ? `<button class="btn" type="button" data-pl="week">이번 주 월~금 모두 ${SHIFTS[key].name}(으)로</button>` : ""}
+    ${!isWeekend(day) && key && !weekSame ? `<button class="btn" type="button" data-pl="week">이번 주 월~금 모두 ${josa(SHIFTS[key].name, "으로")}</button>` : ""}
     ${own ? `<button class="btn ghost" type="button" data-pl="shift" data-shift="">${auto ? `자동(${SHIFTS[auto].name})으로 되돌리기` : "미정으로 되돌리기"}</button>` : ""}
-    ${[...spansOn(data, day).map((it) => ({ it })), ...list].map(({ it, x, note, n }) => `
-      <button type="button" class="pl-row${x ? " x" : ""}" style="--c:${it.color}" data-pl="item" data-id="${it.id}"><span class="grow"><b>${esc(it.name)}${n ? ` ${CIRCLED[n - 1] ?? n}` : ""}</b><small>${esc([x ? "취소" : "", whenText(it), note].filter(Boolean).join(" · "))}</small></span><span aria-hidden="true">›</span></button>`).join("")}
+    ${withGone([...spansOn(data, day).map((it) => ({ it })), ...list].map(({ it, x, note, n }) => { const fixed = it.kind === "span"; return `<div class="pl-qrow${fixed ? "" : " mv"}" data-list="day" data-id="${it.id}"><span class="pl-del" aria-hidden="true">${it.kind === "week" ? "이날만 삭제" : fixed ? "모든 날 삭제" : "삭제"}</span>
+      <button type="button" class="pl-row grow${x ? " x" : ""}" style="--c:${it.color}" data-pl="item" data-id="${it.id}"><span class="grow"><b>${esc(it.name)}${n ? ` ${CIRCLED[n - 1] ?? n}` : ""}</b><small>${esc([x ? "취소" : "", whenText(it), note].filter(Boolean).join(" · "))}</small></span></button>
+      ${fixed ? `<span class="pl-nograb"></span>` : grip(it.id, it.name, list.findIndex((e) => e.it.id === it.id))}</div>`; }), takeGone("day"))}
+    ${skippedOn(data, day).length && !ui.back ? `<button class="btn ghost" type="button" data-pl="unskip">이날 지운 매주 일정 ${skippedOn(data, day).length}개 되살리기</button>` : ""}
     <div class="pl-chips wrap" role="group" aria-label="빠른 버튼">${quickList(data).map((q) => { const on = Boolean(quickOn(data, day, q.id)); return `<button type="button" class="pl-chip${on ? " on" : ""}" style="--c:${q.color}" data-pl="quick" data-id="${q.id}" aria-pressed="${on}">${on ? "✓ " : "+ "}${esc(q.name)}${chipTime(q)}</button>`; }).join("")}</div>
     <button class="btn" type="button" data-pl="add">+ 직접 입력</button>
     ${day <= keyOf(new Date()) ? `<button class="btn ghost" type="button" data-pl="records">이날의 운동·눈바디 보기</button>` : ""}
@@ -445,7 +496,7 @@ function listSheet() {
   const live = items.filter((i) => (i.kind === "once" ? i.day : i.to || "9") >= today);
   app.openSheet(`
     ${head("일정·설정")}
-    ${live.length ? live.map((it) => `<button type="button" class="pl-row" style="--c:${it.color}" data-pl="edit" data-id="${it.id}" data-back="list"><span class="grow"><b>${esc(it.name)}</b><small>${esc(whenText(it))}${it.makeup ? ` · ${dayText(it.day)}` : ""}</small></span><span aria-hidden="true">›</span></button>`).join("") : `<p class="muted">아직 넣은 일정이 없어요. 달력에서 날짜를 눌러 넣을 수 있어요.</p>`}
+    ${live.length ? live.map((it) => `<button type="button" class="pl-row" style="--c:${it.color}" data-pl="edit" data-id="${it.id}" data-back="list"><span class="grow"><b>${esc(it.name)}</b><small>${esc([whenText(it), it.kind === "once" ? dayText(it.day) : ""].filter(Boolean).join(" · "))}</small></span><span aria-hidden="true">›</span></button>`).join("") : `<p class="muted">아직 넣은 일정이 없어요. 달력에서 날짜를 눌러 넣을 수 있어요.</p>`}
     <button class="btn" type="button" data-pl="add" data-back="list">+ 일정 추가</button>
     <button class="btn" type="button" data-pl="quick-list">빠른 버튼 만들기·고치기</button>
     <label class="btn pl-file">달력 파일 불러오기<input type="file" id="pl-import"></label>
@@ -484,7 +535,7 @@ const ACTIONS = {
   },
   undo: () => {
     const last = ui.undo.pop();
-    if (last) [app.data().days, app.data().plan] = JSON.parse(last);
+    if (last) restore(last);
     app.changed();
   },
   time: (b) => {
@@ -496,7 +547,7 @@ const ACTIONS = {
     const q = quickList(app.data()).find((x) => x.id === b.dataset.id);
     const put = (time) => {
       const on = toggleQuick(app.data(), ui.day, q.ask ? { ...q, time } : q, newId);
-      done(`${q.name}${on ? "을(를) 넣었어요" : "을(를) 뺐어요"}`);
+      done(`${josa(q.name, "을를")} ${on ? "넣었어요" : "뺐어요"}`);
     };
     if (q.ask && !quickOn(app.data(), ui.day, q.id)) timeSheet(q, put);
     else put();
@@ -518,11 +569,14 @@ const ACTIONS = {
     saveQuick(app.data(), q);
     done("버튼을 저장했어요", () => afterQuick(q.back));
   },
-  "quick-back": () => {
-    const { q, at } = ui.back;
-    saveQuick(app.data(), q);
-    moveQuick(app.data(), q.id, at);
-    done("", quickSheet);
+  "gone-back": () => {
+    const { list, before } = ui.back;
+    restore(before);
+    done("", list === "quick" ? quickSheet : daySheet);
+  },
+  unskip: () => {
+    for (const it of skippedOn(app.data(), ui.day)) setException(app.data(), ui.day, it.id, { skip: false });
+    done("되살렸어요");
   },
   "quick-remove": async () => {
     const { id, name } = ui.quickForm;
@@ -550,7 +604,7 @@ const ACTIONS = {
   week: () => {
     const key = shiftOn(app.data(), ui.day).key;
     setWeekShift(app.data(), ui.day, key);
-    done(`이번 주 평일을 ${SHIFTS[key].name}(으)로 바꿨어요`);
+    done(`이번 주 평일을 ${josa(SHIFTS[key].name, "으로")} 바꿨어요`);
   },
   turn: (b) => {
     setTurn(app.data(), b.dataset.day, b.dataset.shift);
@@ -664,16 +718,17 @@ export function initCalendar(options) {
     app.changed(false);
   });
   app.sheetBody.addEventListener("click", run);
-  app.sheetBody.addEventListener("pointerdown", grabQuick);
-  app.sheetBody.addEventListener("pointerdown", swipeQuick);
+  app.sheetBody.addEventListener("pointerdown", grabRow);
+  app.sheetBody.addEventListener("pointerdown", swipeRow);
   app.sheetBody.addEventListener("keydown", (event) => {
     const id = event.target.closest("[data-grab]")?.dataset.grab;
     const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
     if (!id || !by) return;
     event.preventDefault();
-    moveQuick(app.data(), id, quickList(app.data()).findIndex((q) => q.id === id) + by);
-    app.changed();
-    quickSheet();
+    const row = event.target.closest(".pl-qrow");
+    const all = [...app.sheetBody.querySelectorAll(".pl-qrow.mv")];
+    const to = all.indexOf(row) + by;
+    moveRow(row, to, !all[to]);
     app.sheetBody.querySelector(`[data-grab="${id}"]`).focus();
   });
   app.sheetBody.addEventListener("change", async (event) => {

@@ -7,7 +7,8 @@
  *   data.plan.items  events: every week (kind "week", dow, from?, to?), one day ("once", day)
  *                    or several days in a row ("span", from, to)
  *   data.days[day]   what is different on one day: shift (chosen by hand; also off, annual or monthly leave), ex: { [item id]:
- *                    { x: true (cancelled), note } }
+ *                    { x: true (cancelled: struck through), skip: true (left out that day),
+ *                    note } }, order: [item ids] when the day's list was put in order by hand
  */
 export const SHIFTS = {
   day: { name: "주간", mark: "주", color: "#3b82f6" },
@@ -211,20 +212,32 @@ export function happensOn(it, day) {
 
 const exOf = (data, day, id) => data.days?.[day]?.ex?.[id] || {};
 
+/** Put a day's events in this order (ids); the order they have by time anyway is not kept. */
+export function setOrder(data, day, ids) {
+  patchDay(data, day, { order: undefined });
+  const plain = itemsOn(data, day).map((e) => e.it.id);
+  if (plain.join() !== ids.join()) patchDay(data, day, { order: ids });
+}
+
+/** The weekly events left out on a day. */
+export const skippedOn = (data, day) => (data.plan?.items || []).filter((it) => it.kind !== "span" && happensOn(it, day) && exOf(data, day, it.id).skip);
+
 /**
- * A day's events by time: [{ it, x, note, n }]. n = which one of the month it is, for events
+ * A day's events by time (or in the order given by hand; new ones then come last): [{ it, x, note, n }]. n = which one of the month it is, for events
  * that are counted; cancelled ones are skipped. Spans are left out (spansOn).
  */
 export function itemsOn(data, day) {
+  const order = data.days?.[day]?.order;
+  const place = (e) => (Array.isArray(order) && order.includes(e.it.id) ? order.indexOf(e.it.id) : 1e4);
   return (data.plan?.items || [])
-    .filter((it) => it.kind !== "span" && happensOn(it, day))
+    .filter((it) => it.kind !== "span" && happensOn(it, day) && !exOf(data, day, it.id).skip)
     .map((it) => {
       const { x = false, note = "" } = exOf(data, day, it.id);
       let n = 0;
-      if (it.count && !x) for (let d = `${day.slice(0, 7)}-01`; d <= day; d = addDays(d, 1)) if (happensOn(it, d) && !exOf(data, d, it.id).x) n += 1;
+      if (it.count && !x) for (let d = `${day.slice(0, 7)}-01`; d <= day; d = addDays(d, 1)) if (happensOn(it, d) && !exOf(data, d, it.id).x && !exOf(data, d, it.id).skip) n += 1;
       return { it, x, note, n };
     })
-    .sort((a, b) => ((a.it.time || "24") + a.it.name < (b.it.time || "24") + b.it.name ? -1 : 1));
+    .sort((a, b) => place(a) - place(b) || ((a.it.time || "24") + a.it.name < (b.it.time || "24") + b.it.name ? -1 : 1));
 }
 
 export const spansOn = (data, day) => (data.plan?.items || []).filter((it) => it.kind === "span" && happensOn(it, day)).sort((a, b) => (a.from + a.id < b.from + b.id ? -1 : 1));
@@ -270,9 +283,9 @@ export function weekBars(data, week) {
   return { bars, ids };
 }
 
-export function setException(data, day, id, { x, note }) {
+export function setException(data, day, id, { x, note, skip }) {
   const old = exOf(data, day, id);
-  const next = { ...((x ?? old.x) ? { x: true } : {}), ...((note ?? old.note)?.trim() ? { note: (note ?? old.note).trim().slice(0, 100) } : {}) };
+  const next = { ...((x ?? old.x) ? { x: true } : {}), ...((skip ?? old.skip) ? { skip: true } : {}), ...((note ?? old.note)?.trim() ? { note: (note ?? old.note).trim().slice(0, 100) } : {}) };
   const ex = { ...data.days?.[day]?.ex, [id]: next };
   if (!Object.keys(next).length) delete ex[id];
   patchDay(data, day, { ex: Object.keys(ex).length ? ex : undefined });
@@ -297,14 +310,18 @@ export function removeItem(data, id, from = null) {
     data.plan = { ...data.plan, items: data.plan.items.filter((i) => i.id !== id) };
     from = null;
   }
-  for (const day of Object.keys(data.days || {})) if (data.days[day].ex?.[id] && (!from || day >= from)) setException(data, day, id, { x: false, note: "" });
+  for (const day of Object.keys(data.days || {})) if (data.days[day].ex?.[id] && (!from || day >= from)) setException(data, day, id, { x: false, note: "", skip: false });
+  for (const day of Object.keys(data.days || {})) {
+    const order = data.days[day].order;
+    if (order?.includes(id) && (!from || day >= from)) patchDay(data, day, { order: order.length > 1 ? order.filter((i) => i !== id) : undefined });
+  }
 }
 
 // ---- a calendar as a file ----------------------------------------------------------
 const KIND = "ai-pt-calendar";
 export function planText(data) {
   const days = {};
-  for (const [day, d] of Object.entries(data.days || {})) if (d.shift || d.ex) days[day] = { ...(d.shift ? { shift: d.shift } : {}), ...(d.ex ? { ex: d.ex } : {}) };
+  for (const [day, d] of Object.entries(data.days || {})) if (d.shift || d.ex || d.order) days[day] = { ...(d.order ? { order: d.order } : {}), ...(d.shift ? { shift: d.shift } : {}), ...(d.ex ? { ex: d.ex } : {}) };
   return JSON.stringify({ kind: KIND, plan: data.plan, days }, null, 1);
 }
 
@@ -323,7 +340,8 @@ export function readPlan(text, data) {
   for (const [day, d] of Object.entries(f.days || {})) {
     if (!isDay(day) || !d) continue;
     if (SHIFTS[d.shift]) setShift(data, day, d.shift);
-    for (const [id, e] of Object.entries(d.ex || {})) if (ID_RE.test(id) && e) setException(data, day, id, { x: e.x === true, note: typeof e.note === "string" ? e.note : "" });
+    for (const [id, e] of Object.entries(d.ex || {})) if (ID_RE.test(id) && e) setException(data, day, id, { x: e.x === true, skip: e.skip === true, note: typeof e.note === "string" ? e.note : "" });
+    if (Array.isArray(d.order)) patchDay(data, day, { order: d.order.filter((i) => ID_RE.test(i)) });
     days += 1;
   }
   return { items: plan.items.length, days };
