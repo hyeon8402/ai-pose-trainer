@@ -212,14 +212,75 @@ function stampDay(day) {
   app.changed();
 }
 
-/** Ask only for a time; then(time or null). */
+/**
+ * 시작 | 끝: each opens its list of hours and minutes right below. The values are in two hidden
+ * inputs with the given ids ("" = none), read like any other field.
+ */
+function timePair(startId, endId, start = "", end = "") {
+  const one = (which, id, name, v) => `<button type="button" class="pl-tbtn" data-tp="${which}" aria-expanded="false"><small>${name}</small><b>${v ? timeText(v) : "없음"}</b></button><input type="hidden" id="${id}" data-tv="${which}" value="${v}">`;
+  return `<div class="pl-tpair">${one("start", startId, "시작 시간", start || "")}${one("end", endId, "끝나는 시간", end || "")}<div class="pl-drop" hidden></div></div>`;
+}
+
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const toTime = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+function onTimePair(e) {
+  const pair = e.target.closest(".pl-tpair");
+  if (!pair) return;
+  const drop = pair.querySelector(".pl-drop");
+  const val = (which) => pair.querySelector(`[data-tv="${which}"]`);
+  const show = () => {
+    for (const which of ["start", "end"]) pair.querySelector(`[data-tp="${which}"] b`).textContent = val(which).value ? timeText(val(which).value) : "없음";
+  };
+  const open = (which) => {
+    drop.hidden = !which;
+    drop.dataset.for = which || "";
+    for (const b of pair.querySelectorAll("[data-tp]")) b.setAttribute("aria-expanded", String(b.dataset.tp === which));
+    if (!which) return;
+    const v = val(which).value;
+    const cell = (kind, n, text) => `<button type="button" data-th="${kind}" data-n="${n}">${text}</button>`;
+    drop.innerHTML = `<button type="button" class="pl-tnone" data-th="none">시간 없음</button>
+      <div class="pl-tcols"><div class="pl-tcol">${Array.from({ length: 24 }, (_, h) => cell("h", h, `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시`)).join("")}</div>
+      <div class="pl-tcol">${Array.from({ length: 12 }, (_, k) => cell("m", k * 5, `${String(k * 5).padStart(2, "0")}분`)).join("")}</div></div>`;
+    mark(v);
+    // the list starts at what is chosen; else at the start time (for the end), else at 9
+    const from = v || (which === "end" && val("start").value) || "09:00";
+    const [hours, mins] = drop.querySelectorAll(".pl-tcol");
+    hours.scrollTop = hours.children[Number(from.slice(0, 2))].offsetTop;
+    mins.scrollTop = v ? mins.children[Math.floor(Number(v.slice(3)) / 5)].offsetTop : 0;
+    drop.scrollIntoView({ block: "nearest" });
+  };
+  const mark = (v) => {
+    for (const b of drop.querySelectorAll("[data-th]")) b.classList.toggle("on", v ? (b.dataset.th === "h" ? Number(v.slice(0, 2)) : Number(v.slice(3))) === Number(b.dataset.n) : b.dataset.th === "none");
+  };
+  const tab = e.target.closest("[data-tp]");
+  if (tab) return open(drop.dataset.for === tab.dataset.tp ? null : tab.dataset.tp);
+  const pick = e.target.closest("[data-th]");
+  if (!pick) return;
+  const which = drop.dataset.for;
+  const old = val(which).value;
+  const { th, n } = pick.dataset;
+  const next = th === "none" ? "" : th === "h" ? `${String(n).padStart(2, "0")}:${old ? old.slice(3) : "00"}` : `${old ? old.slice(0, 2) : (which === "end" && val("start").value.slice(0, 2)) || "09"}:${String(n).padStart(2, "0")}`;
+  val(which).value = next;
+  if (which === "start") {
+    // the end moves along, so the event stays as long as it was; no end without a start
+    const end = val("end");
+    if (!next) end.value = "";
+    else if (old && end.value) end.value = toTime((toMin(end.value) - toMin(old) + toMin(next) + 1440) % 1440);
+  }
+  show();
+  mark(next);
+  if (th !== "h") open(null); // the minute is the last thing picked
+}
+
+/** Ask only for a time; then({ time, end }). */
 function timeSheet(q, then) {
   ui.then = then;
-  const at = ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
   app.openSheet(`${head(`${esc(q.name)}, 몇 시예요?`)}
-    <div class="pl-times">${at.map((t) => `<button class="btn" type="button" data-pl="time" data-time="${t}">${timeText(t)}</button>`).join("")}</div>
-    <div class="pl-two"><label class="pl-field"><span>다른 시간</span><input id="pq-time" class="field" type="time"></label><button class="btn primary pl-end" type="button" data-pl="time" data-time="own">이 시간으로</button></div>
-    <button class="btn ghost" type="button" data-pl="time" data-time="">시간 없이 넣기</button>`);
+    ${timePair("pq-time", "pq-until")}
+    <button class="btn primary" type="button" data-pl="time">넣기</button>
+    <button class="btn ghost" type="button" data-pl="time" data-none="1">시간 없이 넣기</button>`);
+  app.sheetBody.querySelector('[data-tp="start"]').click();
 }
 
 const snapshot = () => JSON.stringify([app.data().days, app.data().plan]);
@@ -391,7 +452,7 @@ function quickForm(q, back = "quick-list") {
   app.openSheet(`${head(old ? "버튼 고치기" : "버튼 만들기", old ? "이미 넣은 일정은 바뀌지 않아요" : "", back)}
     <label class="pl-field"><span>이름</span><input id="pq-name" class="field" maxlength="40" value="${esc(q.name || "")}" placeholder="예: 치과"></label>
     <label class="pl-check"><input id="pq-ask" type="checkbox" ${q.ask ? "checked" : ""}><span>누를 때마다 시간 물어보기</span></label>
-    <div class="pl-two" id="pq-times" ${q.ask ? "hidden" : ""}><label class="pl-field"><span>시작 (비워도 돼요)</span><input id="pq-start" class="field" type="time" value="${q.time || ""}"></label><label class="pl-field"><span>끝 (비워도 돼요)</span><input id="pq-end" class="field" type="time" value="${q.end || ""}"></label></div>
+    <div id="pq-times" ${q.ask ? "hidden" : ""}>${timePair("pq-start", "pq-end", q.time, q.end)}</div>
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${q.color === c ? "on" : ""}" style="--c:${c}" data-pl="quick-color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${q.color === c}"></button>`).join("")}</div>
     <button class="btn primary" type="button" data-pl="quick-save">저장</button>
     ${old ? `<button class="btn danger" type="button" data-pl="quick-remove">버튼 지우기</button>` : ""}`);
@@ -468,7 +529,7 @@ function formSheet(item, back) {
     ${f.kind === "week" ? `<div class="pl-seg pl-days">${DOW.map((d, i) => `<button type="button" class="${f.dow === i ? "on" : ""}" data-pl="dow" data-dow="${i}" aria-pressed="${f.dow === i}">${d}</button>`).join("")}</div>` : ""}
     ${f.kind === "once" ? field("날짜", `<input id="pf-day" class="field" type="date" value="${f.day}">`) : ""}
     ${f.kind === "span" ? `<div class="pl-two">${field("첫날", `<input id="pf-from" class="field" type="date" value="${f.from}">`)}${field("마지막 날", `<input id="pf-to" class="field" type="date" value="${f.to}">`)}</div>`
-      : `<div class="pl-two">${field("시작", `<input id="pf-time" class="field" type="time" value="${f.time || ""}">`)}${field("끝 (비워도 돼요)", `<input id="pf-end" class="field" type="time" value="${f.end || ""}">`)}</div>`}
+      : timePair("pf-time", "pf-end", f.time, f.end)}
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${f.color === c ? "on" : ""}" style="--c:${c}" data-pl="color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${f.color === c}"></button>`).join("")}</div>
     ${f.kind === "week" ? `<label class="pl-check"><input id="pf-count" type="checkbox" ${f.count ? "checked" : ""}><span>한 달 회차 세기 ①②③ <small class="muted">취소한 날은 빼요</small></span></label>` : ""}
     <button class="btn primary" type="button" data-pl="save">저장</button>
@@ -525,8 +586,8 @@ const ACTIONS = {
   },
   "pick-quick": (b) => {
     const q = quickList(app.data()).find((x) => x.id === b.dataset.id);
-    const pick = (time) => {
-      ui.stamp = { kind: "quick", id: q.id, q: q.ask ? { ...q, ask: false, time } : q };
+    const pick = (at) => {
+      ui.stamp = { kind: "quick", id: q.id, q: q.ask ? { ...q, ask: false, ...at } : q };
       app.closeSheet();
       app.changed(false);
     };
@@ -539,14 +600,15 @@ const ACTIONS = {
     app.changed();
   },
   time: (b) => {
-    const t = b.dataset.time === "own" ? document.getElementById("pq-time").value : b.dataset.time;
-    if (b.dataset.time === "own" && !t) return app.toast("시간을 골라 주세요");
-    ui.then(t || undefined);
+    const v = (id) => document.getElementById(id).value || undefined;
+    if (b.dataset.none) return ui.then({});
+    if (!v("pq-time")) return app.toast("시작 시간을 골라 주세요");
+    ui.then({ time: v("pq-time"), end: v("pq-until") });
   },
   quick: (b) => {
     const q = quickList(app.data()).find((x) => x.id === b.dataset.id);
-    const put = (time) => {
-      const on = toggleQuick(app.data(), ui.day, q.ask ? { ...q, time } : q, newId);
+    const put = (at) => {
+      const on = toggleQuick(app.data(), ui.day, q.ask ? { ...q, ...at } : q, newId);
       done(`${josa(q.name, "을를")} ${on ? "넣었어요" : "뺐어요"}`);
     };
     if (q.ask && !quickOn(app.data(), ui.day, q.id)) timeSheet(q, put);
@@ -718,6 +780,7 @@ export function initCalendar(options) {
     app.changed(false);
   });
   app.sheetBody.addEventListener("click", run);
+  app.sheetBody.addEventListener("click", onTimePair);
   app.sheetBody.addEventListener("pointerdown", grabRow);
   app.sheetBody.addEventListener("pointerdown", swipeRow);
   app.sheetBody.addEventListener("keydown", (event) => {

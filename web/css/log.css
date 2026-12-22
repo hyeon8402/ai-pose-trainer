@@ -2394,8 +2394,6 @@ body.log-app:has(.pl .pl-scroll) { padding-bottom: calc(64px + env(safe-area-ins
 .pl-chip { flex: none; min-height: 44px; padding: 0 14px; border: 2px solid color-mix(in srgb, var(--c, #7a8496) 60%, transparent); border-radius: 22px; background: color-mix(in srgb, var(--c, #7a8496) 18%, #11141c); color: var(--text); font: inherit; font-size: .92rem; font-weight: 700; white-space: nowrap; }
 .pl-chip.on { background: var(--c); border-color: #fff; color: #fff; }
 .pl-chip.new { border-style: dashed; color: var(--muted); }
-.pl-times { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.pl-end { align-self: end; min-height: 48px; }
 .pl-two[hidden] { display: none; }
 .pl-qrow { display: flex; gap: 4px; align-items: stretch; user-select: none; }
 .pl-grab { flex: none; width: 52px; display: grid; place-items: center; border: 0; border-radius: 13px; background: none; color: #98a2b3; touch-action: none; cursor: grab; }
@@ -2411,3 +2409,19 @@ body.log-app:has(.pl .pl-scroll) { padding-bottom: calc(64px + env(safe-area-ins
 .pl-qrow.ready .pl-del { background: #e5484d; color: #fff; }
 .pl-gone { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 12px; border: 1px dashed #3a4356; border-radius: 13px; color: var(--muted); }
 .pl-nograb { flex: none; width: 52px; }
+/* 시작 | 끝 time lists */
+.pl-tpair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.pl-tbtn { display: grid; gap: 1px; min-height: 60px; padding: 8px 14px; border: 1.5px solid #2d3342; border-radius: 14px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; }
+.pl-tbtn small { color: var(--muted); }
+.pl-tbtn b { font-size: 1.1rem; }
+.pl-tbtn[aria-expanded="true"] { border-color: #ff5a3c; }
+.pl-drop { grid-row: 2; padding: 6px; border: 1px solid #2d3342; border-radius: 14px; background: #1b202c; }
+.pl-drop[data-for="start"] { grid-column: 1; }
+.pl-drop[data-for="end"] { grid-column: 2; }
+.pl-drop[hidden] { display: none; }
+.pl-tcols { display: grid; grid-template-columns: 1.5fr 1fr; gap: 4px; }
+.pl-tcol { position: relative; height: 222px; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 2px; align-content: start; scrollbar-width: none; }
+.pl-drop button { min-height: 44px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-drop button.on { background: #ff5a3c; color: #fff; }
+.pl-drop .pl-tnone { width: 100%; min-height: 40px; margin-bottom: 4px; color: var(--muted); background: #232938; }
+.pl-drop .pl-tnone.on { background: #232938; color: var(--text); box-shadow: inset 0 0 0 1.5px #5b6576; }
