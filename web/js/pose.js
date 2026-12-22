@@ -4,9 +4,14 @@
  *
  * The library is loaded on demand (not at page load), so the page still opens and can show
  * a helpful message when the download fails, e.g. offline on the very first visit.
- * The library version is pinned: change VERSION below to upgrade.
+ * In the app the library and models come from the phone itself (pose-files.js), so the camera
+ * works without internet; the addresses below are for the web, and when that copy fails.
+ * The library version is pinned: change VERSION below to upgrade (and @mediapipe/tasks-vision
+ * in android-app/package.json: a test compares them).
  */
-const VERSION = "0.10.21";
+import { phoneCopy, phoneHeavy } from "./pose-files.js";
+
+export const VERSION = "0.10.21";
 const LIBRARY_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
 // "full" is more accurate than "lite" and still runs in real time on recent phones.
 // "heavy" is the most accurate but much slower: it is an option, not the default.
@@ -25,15 +30,31 @@ export class PoseDetector {
     this.landmarker = null;
     this.delegate = null; // "GPU" or "CPU"
     this.modelName = null; // "heavy", "full" or "lite"
+    this.phone = null; // the phone's own copy (pose-files.js), when the library came from there
+    this.onDownload = null; // (0..1): the "heavy" model on its way to the phone, the first time
     this._lastTimestamp = -1;
     this._switching = false;
   }
 
   /** Download and start the pose model (needs the internet the first time). */
-  static async create(preferred = "full") {
-    const library = await import(`${LIBRARY_URL}/vision_bundle.mjs`);
-    const fileset = await library.FilesetResolver.forVisionTasks(`${LIBRARY_URL}/wasm`);
+  static async create(preferred = "full", onDownload = null) {
+    const phone = await phoneCopy(VERSION);
+    let lastError = null;
+    for (const from of phone ? [phone, null] : [null]) {
+      try {
+        return await PoseDetector._load(preferred, from, onDownload);
+      } catch (error) {
+        lastError = error; // the phone's copy does not work: try the internet
+      }
+    }
+    throw lastError;
+  }
+
+  static async _load(preferred, phone, onDownload) {
+    const library = await import(`${phone ? phone.base : LIBRARY_URL}/vision_bundle.mjs`);
+    const fileset = await library.FilesetResolver.forVisionTasks(phone ? phone.base : `${LIBRARY_URL}/wasm`);
     const detector = new PoseDetector(library, fileset);
+    Object.assign(detector, { phone, onDownload });
     const order = preferred === "heavy" ? ["heavy", "full", "lite"] : ["full", "lite"];
     let lastError = null;
     for (const name of order) {
@@ -47,15 +68,21 @@ export class PoseDetector {
     throw lastError;
   }
 
+  /** The addresses to try for a model: the phone's copy first, then the internet. */
+  async _addresses(name) {
+    if (this.phone && name === "heavy" && !this.phone.heavy) this.phone.heavy = await phoneHeavy(this.onDownload ?? undefined);
+    return [this.phone?.[name], MODELS[name]].filter(Boolean);
+  }
+
   /**
    * Switch to another model. On failure the current model keeps running and the error
    * is thrown, so the caller can tell the user.
    */
   async useModel(name) {
-    const url = MODELS[name];
-    if (!url) throw new Error(`unknown model ${name}`);
+    if (!MODELS[name]) throw new Error(`unknown model ${name}`);
     let lastError = null;
-    for (const delegate of ["GPU", "CPU"]) {
+    const tries = (await this._addresses(name)).flatMap((url) => [[url, "GPU"], [url, "CPU"]]);
+    for (const [url, delegate] of tries) {
       try {
         const landmarker = await this._make(delegate, url);
         const old = this.landmarker;

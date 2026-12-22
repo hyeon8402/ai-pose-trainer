@@ -41,6 +41,9 @@ jobs:
       - name: Put the web files in and sync the plugins
         working-directory: android-app
         run: npm run sync
+      - name: Put the body tracking in (works without internet)
+        working-directory: android-app
+        run: node scripts/pose-files.mjs
       - name: Signing key
         if: env.HAS_KEY == 'true'
         run: |

@@ -23,6 +23,20 @@
  * (Added for the Korean fork: not part of the original project.)
  */
 
+/**
+ * The One Euro filter's numbers (nothing else sets them; `smooth: false` turns it off).
+ *   minCutoff  Hz: lower = steadier while still, but later
+ *   beta       higher = less delay while moving fast. It works on speed, so it depends on the
+ *              unit: pixels per second in the picture, metres per second in 3D
+ *   dCutoff    Hz: smoothing of the speed itself
+ * After this the counters smooth the joint angle once more (SMOOTHING in exercises.js).
+ * Changing any of them changes the counting: run the recorded sets again (e2e/replay-all.mjs).
+ */
+export const ONE_EURO = {
+  picture: { minCutoff: 1.5, beta: 0.01, dCutoff: 1.0 }, // x, y
+  world: { minCutoff: 1.5, beta: 10, dCutoff: 1.0 }, // wx, wy, wz
+};
+
 export const BONES = [
   [11, 13], [13, 15], [12, 14], [14, 16], // arms
   [11, 23], [12, 24], [11, 12], [23, 24], // torso
@@ -51,8 +65,8 @@ const alphaFor = (cutoff, dt) => {
 };
 
 export class OneEuro {
-  constructor({ minCutoff = 1.5, beta = 0.01, dCutoff = 1.0 } = {}) {
-    Object.assign(this, { minCutoff, beta, dCutoff });
+  constructor(numbers = {}) {
+    Object.assign(this, ONE_EURO.picture, numbers);
     this.x = new LowPass();
     this.dx = new LowPass();
     this.t = null;
@@ -309,13 +323,8 @@ export class LandmarkFilter {
       }
       let f = this.filters.get(i);
       if (!f) {
-        f = [
-          new OneEuro({ beta: 0.01 }), // x, pixels
-          new OneEuro({ beta: 0.01 }), // y, pixels
-          new OneEuro({ beta: 10 }), // world x, metres
-          new OneEuro({ beta: 10 }),
-          new OneEuro({ beta: 10 }),
-        ];
+        const { picture, world } = ONE_EURO;
+        f = [new OneEuro(picture), new OneEuro(picture), new OneEuro(world), new OneEuro(world), new OneEuro(world)];
         this.filters.set(i, f);
       }
       const out = [f[0].filter(p[0], t), f[1].filter(p[1], t), p[2]];

@@ -11,8 +11,8 @@ import com.getcapacitor.BridgeActivity;
 /**
  * The app screens come from the app itself (bundled, or the newer copy web/js/app-update.js
  * downloaded from GitHub Pages), so they open without internet. Things fetched from the web
- * (the camera's pose models, Gemini pictures) use the WebView cache: with no network it is
- * allowed to serve old copies, so a model used once also works offline.
+ * (Gemini pictures) use the WebView cache: with no network it is allowed to serve old copies.
+ * The camera's pose models are on the phone: PoseFilesPlugin.
  */
 public class MainActivity extends BridgeActivity {
 
@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppInstallerPlugin.class);
         registerPlugin(MediaSaverPlugin.class);
+        registerPlugin(PoseFilesPlugin.class);
         super.onCreate(savedInstanceState);
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         updateCacheMode(cm);
