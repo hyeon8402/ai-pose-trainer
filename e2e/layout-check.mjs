@@ -31,7 +31,7 @@ for (const [w, fz] of [[360, 100], [360, 130], [412, 130]]) {
   await p.addInitScript((fz) => { const now = Date.now(); localStorage.setItem("workout-log-v1", JSON.stringify({ workouts: [{ id: "a", start: now - 9e7, end: now - 8.6e7, exercises: [{ exId: "bench", sets: [{ kg: 60, reps: 10, done: true }, { kg: 65, reps: 8, done: true }] }, { exId: "squat", sets: [{ kg: 80, reps: 8, done: true }] }] }], settings: { restSeconds: 90 } })); document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = `html{font-size:${fz}%}`; document.head.append(s); }); }, fz);
   const run = async (label, fn) => { await fn(); await p.waitForTimeout(250); const r = await p.evaluate(check); total++; const ok = r.sw <= r.vw && !r.clipped.length && !r.overlap.length; if (!ok) bad++; console.log(`${ok ? "OK" : "XX"} ${w}/${fz}% ${label}${ok ? "" : " " + JSON.stringify(r)}`); };
   await p.goto("http://localhost:8782/index.html"); await p.waitForTimeout(800);
-  for (const t of ["workout", "history", "stats", "exercise"]) await run(`tab ${t}`, () => p.click(`[data-tab=${t}]`));
+  for (const t of ["workout", "history", "calendar", "stats", "exercise"]) await run(`tab ${t}`, () => p.click(`[data-tab=${t}]`));
   await p.click("[data-tab=workout]");
   await run("settings", () => p.click("#btn-settings"));
   for (const k of ["set-rest", "set-me", "set-data", "set-app"]) { await run(k, () => p.click(`[data-sheet=${k}]`)); await p.click("[data-sheet=settings]"); }

@@ -1,0 +1,91 @@
+// The calendar's rules: shift order, days changed by hand, events, counts, files.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { autoShift, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn } from "../js/log/plan.js";
+import { backupText, emptyData, normalize, restoreBackup } from "../js/log/store.js";
+
+const at = (d, day) => shiftOn(d, day).key;
+const base = () => {
+  const d = emptyData();
+  setTurn(d, "2026-12-22", "night"); // a Tuesday: the turn is that week's Monday
+  return d;
+};
+
+test("weekdays go week by week both ways, over the new year; weekends stay open", () => {
+  const d = base();
+  assert.deepEqual(d.plan.turns, [{ week: "2026-12-21", shift: "night" }]);
+  for (const [day, s] of [["2026-12-21", "night"], ["2026-12-25", "night"], ["2026-12-28", "day"], ["2027-01-01", "day"], ["2027-01-04", "night"], ["2026-12-18", "day"], ["2026-12-07", "night"], ["2026-12-26", null], ["2026-12-27", null]]) assert.equal(at(d, day), s, day);
+  assert.equal(at(emptyData(), "2026-12-22"), null);
+});
+
+test("a late week by hand: only that week, days off stay, the order goes on", () => {
+  const d = base();
+  setShift(d, "2027-01-06", "off");
+  setWeekShift(d, "2027-01-05", "late");
+  assert.deepEqual(["04", "05", "06", "07", "08", "09", "11"].map((x) => at(d, `2027-01-${x}`)), ["late", "late", "off", "late", "late", null, "day"]);
+  setWeekShift(d, "2027-01-05", null);
+  assert.deepEqual(d.days, {});
+  setShift(d, "2027-01-04", "night"); // what the order gives: nothing to keep
+  assert.deepEqual(d.days, {});
+});
+
+test("starting the order again leaves the weeks before alone", () => {
+  const d = base();
+  setTurn(d, "2027-01-06", "day");
+  assert.deepEqual(["2026-12-28", "2027-01-04", "2027-01-11"].map((x) => autoShift(d, x)), ["day", "day", "night"]);
+  setTurn(d, "2026-12-29", "night");
+  assert.equal(d.plan.turns.length, 2);
+});
+
+test("events: count skips cancelled days and starts over each month", () => {
+  const d = base();
+  saveItem(d, { id: "a", kind: "week", name: "수업", dow: 4, time: "09:00", count: true, color: "#2f9e8f" });
+  saveItem(d, { id: "b", kind: "once", name: "병원", day: "2026-12-17", time: "08:30" });
+  setException(d, "2026-12-10", "a", { x: true });
+  const n = (day) => itemsOn(d, day).find((e) => e.it.id === "a").n;
+  assert.deepEqual(["2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2027-01-07"].map(n), [1, 0, 2, 3, 1]);
+  assert.deepEqual(itemsOn(d, "2026-12-17").map((e) => e.it.id), ["b", "a"]);
+  setException(d, "2026-12-10", "a", { x: false });
+  assert.deepEqual(d.days, {});
+});
+
+test("stopping a weekly event keeps its past; removing it clears its marks", () => {
+  const d = base();
+  saveItem(d, { id: "a", kind: "week", name: "수업", dow: 4 });
+  setException(d, "2026-12-03", "a", { note: "메모" });
+  setException(d, "2026-12-24", "a", { x: true });
+  removeItem(d, "a", "2026-12-17");
+  assert.deepEqual([itemsOn(d, "2026-12-10").length, itemsOn(d, "2026-12-17").length], [1, 0]);
+  assert.deepEqual(Object.keys(d.days), ["2026-12-03"]);
+  removeItem(d, "a");
+  assert.deepEqual([d.plan.items, d.days], [[], {}]);
+});
+
+test("bad plans are cleaned; spans need the right order", () => {
+  assert.deepEqual(normalizePlan(null), { turns: [], items: [] });
+  const p = normalizePlan({ turns: [{ week: "2026-13-40", shift: "day" }, { week: "2026-12-21", shift: "late" }], items: [{ id: "x", kind: "week", name: "a", dow: 9 }, { id: "y", kind: "span", name: "a", from: "2026-12-05", to: "2026-12-01" }, { id: "z", kind: "span", name: "방학", from: "2026-12-28", to: "2027-01-05", color: "red;" }, { id: "<b>", kind: "once", name: "a", day: "2026-12-01" }] });
+  assert.deepEqual(p, { turns: [], items: [{ id: "z", kind: "span", name: "방학", color: "#2f9e8f", from: "2026-12-28", to: "2027-01-05" }] });
+  assert.equal(spansOn({ plan: p }, "2027-01-01").length, 1);
+});
+
+test("the plan is in the backup, merges, and moves as its own file", () => {
+  const d = base();
+  saveItem(d, { id: "a", kind: "week", name: "수업", dow: 4 });
+  setShift(d, "2026-12-26", "off");
+  setException(d, "2026-12-24", "a", { x: true });
+  assert.deepEqual(normalize(JSON.parse(JSON.stringify(d))).plan, d.plan);
+  const m = restoreBackup(backupText(d), emptyData());
+  assert.deepEqual([m.plan, m.days], [d.plan, d.days]);
+  const e = emptyData();
+  assert.deepEqual(readPlan(planText(d), e), { items: 1, days: 2 });
+  assert.deepEqual([e.plan, e.days], [d.plan, d.days]);
+  assert.throws(() => readPlan("{}", e), /달력 파일이 아니에요/);
+});
+
+test("month weeks and holidays", () => {
+  const w = monthWeeks("2026-12");
+  assert.deepEqual([w.length, w[0][0], w.at(-1)[6]], [5, "2026-11-29", "2027-01-02"]);
+  assert.equal(monthWeeks("2027-02").length, 5);
+  assert.equal(monthWeeks("2026-02").length, 4);
+  assert.deepEqual([holidayOf("2026-12-25"), holidayOf("2027-05-03"), holidayOf("2027-12-27"), holidayOf("2026-12-24")], ["성탄절", "대체공휴일", "대체공휴일", null]);
+});

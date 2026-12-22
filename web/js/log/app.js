@@ -27,6 +27,7 @@ import {
 import { coachReport, weightRanges, weightRange, COACH_GOALS, COACH_WEEKS } from "./coach.js";
 import { EQUIPMENT, GEAR_GROUPS, GEAR_NEEDS, MUSCLES, MUSCLE_GROUPS, builtInExercise, exercisesForGear, exerciseList, findExercise, inMuscleGroup, partFor } from "./catalog.js";
 import { deleteMedia, exportMedia, getMedia, importMedia, loadAll, mediaIds, mediaUrl, putMedia } from "./media.js";
+import { initCalendar, renderCalendar } from "./calendar.js";
 import { addPhotos, openCompare, openPhoto, photoCard } from "./photos.js";
 import { allPhotos, askToKeep, backupMedia, backupText, bodyOn, dayPart, dayPhotos, load, newId, normalizeSet, restoreBackup, save, setBody } from "./store.js";
 import { DATA_PATH, DEFAULT_REPO, MEDIA_PATH, checkRepo, fetchFile, fetchPhoto, forgetGh, ghConfig, ghReady, listBackups, pushBackup, saveGhConfig } from "./ghbackup.js";
@@ -36,7 +37,7 @@ const view = $("view");
 const sheet = $("sheet");
 const sheetBody = $("sheet-body");
 
-const TITLES = { workout: "홈", history: "기록", stats: "통계", exercise: "종목별 기록" };
+const TITLES = { workout: "홈", history: "기록", calendar: "달력", stats: "통계", exercise: "종목별 기록" };
 // set types: [type, name, what it is, label on the set number (none = the number)]
 const SET_TYPE_LIST = [
   ["normal", "일반", "일반 세트", null],
@@ -145,6 +146,14 @@ function toast(message, ms = 2500) {
   state.undoFn = null;
   el.textContent = message;
   el.hidden = false;
+  try {
+    // a popover, shown again each time: that puts it over an open sheet
+    el.popover = "manual";
+    if (el.matches(":popover-open")) el.hidePopover();
+    el.showPopover();
+  } catch (_error) {
+    /* old browser: under the sheet, as before */
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.hidden = true), ms);
 }
@@ -164,7 +173,7 @@ function setTab(tab) {
 }
 
 function render() {
-  const renderers = { workout: renderWorkout, history: renderHistory, stats: renderStats, exercise: renderExerciseStats };
+  const renderers = { workout: renderWorkout, history: renderHistory, calendar: () => renderCalendar(state.data), stats: renderStats, exercise: renderExerciseStats };
   view.innerHTML = renderers[state.tab]();
   if (state.tab === "workout") tickElapsed();
 }
@@ -4041,6 +4050,23 @@ async function wipeAll() {
 }
 
 // ---- wiring -------------------------------------------------------------------
+initCalendar({
+  view,
+  sheetBody,
+  openSheet,
+  closeSheet,
+  toast,
+  data: () => state.data,
+  changed(saved = true) {
+    if (saved) persist(true);
+    render();
+  },
+  openRecords(day) {
+    state.calDay = day;
+    state.calMonth = new Date(`${day.slice(0, 7)}-01T00:00`).getTime();
+    setTab("history");
+  },
+});
 $("tabs").addEventListener("click", (event) => {
   const b = event.target.closest("[data-tab]");
   if (b) setTab(b.dataset.tab);

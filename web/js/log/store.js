@@ -6,6 +6,8 @@
  * (Written for the Korean fork; not part of the original project.)
  */
 
+import { mergePlan, normalizePlan } from "./plan.js";
+
 export const STORAGE_KEY = "workout-log-v1";
 export const BACKUP_KIND = "ai-pose-trainer-workout-log";
 
@@ -20,7 +22,8 @@ export function emptyData() {
     favorites: [], // exercise ids marked ♥ in the picker
     routines: [], // [{ id, name, exIds, lastUsed }] saved lists of exercises to start from
     body: [], // [{ day: "YYYY-MM-DD", kg, smm }] body weight and skeletal muscle mass (kg), one per day
-    days: {}, // "YYYY-MM-DD" -> { photos: [{ id, at }] } what the calendar keeps for a day (plans and work shifts can join later)
+    days: {}, // "YYYY-MM-DD" -> { photos: [{ id, at }] } what the calendar keeps for a day (plan.js adds shift and ex)
+    plan: { turns: [], items: [] }, // work shifts and events, see plan.js
     settings: { restSeconds: 90, sound: true, alarmVolume: "high", bgAlarm: true },
   };
 }
@@ -67,6 +70,7 @@ export function normalize(raw) {
     }));
   data.body = normalizeBody(raw.body);
   data.days = normalizeDays(raw.days);
+  data.plan = normalizePlan(raw.plan);
   data.folders = (Array.isArray(raw.folders) ? raw.folders : [])
     .filter((f) => f && f.id && typeof f.name === "string")
     .map((f) => ({ id: String(f.id), name: f.name, ...(typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}), ...(Array.isArray(f.gear) ? { gear: [...new Set(f.gear.filter((g) => typeof g === "string"))] } : {}), ...machinesOf(f), ...dumbbellsOf(f), exIds: Array.isArray(f.exIds) ? [...new Set(f.exIds.map(String))] : [] }));
@@ -324,6 +328,7 @@ export function restoreBackup(text, current, { merge = true } = {}) {
     // body records: this phone's entry wins on the same day
     body: normalizeBody([...incoming.body, ...(current.body || [])]),
     days: mergeDays(current.days, incoming.days),
+    plan: mergePlan(current.plan, incoming.plan),
     folders: [
       ...current.folders,
       ...incoming.folders.filter((f) => !current.folders.some((c) => c.id === f.id)),
