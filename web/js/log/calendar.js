@@ -3,7 +3,7 @@
  * The rules are in plan.js. (Written for the Korean fork.)
  */
 import {
-  COLORS, SHIFTS, addDays, autoShift, dateOf, dowOf, holidayOf, isWeekend, itemsOn, keyOf, mondayOf, monthWeeks,
+  COLORS, SHIFTS, addDays, autoShift, dateOf, dowOf, holidayOf, isRest, isWeekend, itemsOn, keyOf, mondayOf, monthWeeks,
   planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn,
 } from "./plan.js";
 import { newId } from "./store.js";
@@ -63,14 +63,13 @@ export function renderCalendar(data) {
     const bands = spanRows(data, week);
     return week.map((day) => {
       const out = day.slice(0, 7) !== ui.month;
-      const { key, own } = shiftOn(data, day);
+      const { key } = shiftOn(data, day);
       const list = itemsOn(data, day);
       const s = SHIFTS[key];
       const unknown = !key && isWeekend(day) && data.plan.turns.length > 0;
       const label = [dayText(day), holidayOf(day), s?.name, ...list.map((e) => `${e.it.name}${e.x ? " 취소" : ""}`)].filter(Boolean).join(", ");
       return `<button type="button" class="pl-day${out ? " out" : ""}${day === today ? " today" : ""}" data-pl-day="${day}" aria-label="${esc(label)}">
-        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${holidayOf(day) ? ` <small>${holidayOf(day)}</small>` : ""}</b>
-        ${s ? `<i class="pl-shift${own ? " own" : ""}" style="--c:${s.color}">${s.name}</i>` : `<i class="pl-shift ${unknown ? "none" : "blank"}">${unknown ? "미정" : ""}</i>`}
+        <b class="${red(day) ? "red" : dowOf(day) === 6 ? "sat" : ""}">${Number(day.slice(8))}${s ? `<i class="pl-mark" style="--c:${s.color}">${s.mark}</i>` : unknown ? `<i class="pl-mark none">?</i>` : ""}${holidayOf(day) ? `<small>${holidayOf(day)}</small>` : ""}</b>
         ${bands(day).map((b) => (b ? `<span class="pl-band" style="--c:${b.color}">${esc(b.name)}</span>` : `<span class="pl-band blank"></span>`)).join("")}
         ${list.slice(0, list.length > MAX_ROWS ? MAX_ROWS - 1 : MAX_ROWS).map((e) => `<span class="pl-item${e.x ? " x" : ""}" style="--c:${e.it.color}"><span>${esc(e.it.name)}</span><em>${[e.it.time ? clock(e.it.time) : "", e.n ? (CIRCLED[e.n - 1] ?? e.n) : ""].filter(Boolean).join(" ")}</em></span>`).join("")}
         ${list.length > MAX_ROWS ? `<span class="pl-more">+${list.length - MAX_ROWS + 1}</span>` : ""}
@@ -195,11 +194,11 @@ function daySheet(day = ui.day) {
   const list = itemsOn(data, day);
   const weekSame = [0, 1, 2, 3, 4].every((i) => {
     const k = shiftOn(data, addDays(mondayOf(day), i)).key;
-    return k === key || k === "off";
+    return k === key || isRest(k);
   });
   app.openSheet(`
     ${head(dayText(day), [holidayOf(day), own ? "직접 바꿈" : auto ? "자동" : ""].filter(Boolean).join(" · "))}
-    <div class="pl-seg" role="group" aria-label="근무">${Object.entries(SHIFTS).map(([k, s]) => `<button type="button" class="${k === key ? "on" : ""}" style="--c:${s.color}" data-pl="shift" data-shift="${k}" aria-pressed="${k === key}">${s.name}</button>`).join("")}</div>
+    <div class="pl-seg pl-shifts" role="group" aria-label="근무">${Object.entries(SHIFTS).map(([k, s]) => `<button type="button" class="${k === key ? "on" : ""}" style="--c:${s.color}" data-pl="shift" data-shift="${k}" aria-pressed="${k === key}"><i class="pl-mark" style="--c:${s.color}">${s.mark}</i>${s.name}</button>`).join("")}</div>
     ${!isWeekend(day) && key && !weekSame ? `<button class="btn" type="button" data-pl="week">이번 주 월~금 모두 ${SHIFTS[key].name}(으)로</button>` : ""}
     ${own ? `<button class="btn ghost" type="button" data-pl="shift" data-shift="">${auto ? `자동(${SHIFTS[auto].name})으로 되돌리기` : "미정으로 되돌리기"}</button>` : ""}
     ${[...spansOn(data, day).map((it) => ({ it })), ...list].map(({ it, x, note, n }) => `

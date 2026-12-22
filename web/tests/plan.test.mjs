@@ -23,6 +23,9 @@ test("a late week by hand: only that week, days off stay, the order goes on", ()
   setShift(d, "2027-01-06", "off");
   setWeekShift(d, "2027-01-05", "late");
   assert.deepEqual(["04", "05", "06", "07", "08", "09", "11"].map((x) => at(d, `2027-01-${x}`)), ["late", "late", "off", "late", "late", null, "day"]);
+  setShift(d, "2027-01-07", "annual");
+  setWeekShift(d, "2027-01-05", "day");
+  assert.deepEqual(["04", "06", "07"].map((x) => at(d, `2027-01-${x}`)), ["day", "off", "annual"]);
   setWeekShift(d, "2027-01-05", null);
   assert.deepEqual(d.days, {});
   setShift(d, "2027-01-04", "night"); // what the order gives: nothing to keep

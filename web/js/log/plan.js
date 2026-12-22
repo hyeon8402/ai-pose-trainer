@@ -6,15 +6,18 @@
  *                    week by week from the last turn; a later turn starts the order again
  *   data.plan.items  events: every week (kind "week", dow, from?, to?), one day ("once", day)
  *                    or several days in a row ("span", from, to)
- *   data.days[day]   what is different on one day: shift (chosen by hand), ex: { [item id]:
+ *   data.days[day]   what is different on one day: shift (chosen by hand; also off, annual or monthly leave), ex: { [item id]:
  *                    { x: true (cancelled), note } }
  */
 export const SHIFTS = {
-  day: { name: "주간", color: "#60a5fa" },
-  night: { name: "야간", color: "#a78bfa" },
-  late: { name: "심야", color: "#fb923c" },
-  off: { name: "휴무", color: "#34d399" },
+  day: { name: "주간", mark: "주", color: "#3b82f6" },
+  night: { name: "야간", mark: "야", color: "#e5484d" },
+  late: { name: "심야", mark: "심", color: "#8b5cf6" },
+  off: { name: "휴무", mark: "휴", color: "#22a06b", rest: true },
+  annual: { name: "연차", mark: "연", color: "#d97706", rest: true },
+  monthly: { name: "월차", mark: "월", color: "#0e94a8", rest: true },
 };
+export const isRest = (key) => Boolean(SHIFTS[key]?.rest);
 export const COLORS = ["#2f9e8f", "#4b8bd0", "#d0605e", "#8a80d0", "#b266bd", "#c0962f", "#5f9e4a", "#7a8496"];
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -128,12 +131,12 @@ export function setShift(data, day, shift) {
   patchDay(data, day, { shift: SHIFTS[shift] && shift !== autoShift(data, day) ? shift : undefined });
 }
 
-/** Monday to Friday of a day's week; days off chosen by hand stay (a holiday in that week). */
+/** Monday to Friday of a day's week; days off and leave chosen by hand stay. */
 export function setWeekShift(data, day, shift) {
   const mon = mondayOf(day);
   for (let i = 0; i < 5; i++) {
     const d = addDays(mon, i);
-    if (shift && shift !== "off" && data.days?.[d]?.shift === "off") continue;
+    if (shift && !isRest(shift) && isRest(data.days?.[d]?.shift)) continue;
     setShift(data, d, shift);
   }
 }
