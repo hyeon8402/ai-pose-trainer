@@ -341,7 +341,7 @@ async function enableCamera() {
       setStatus("AI 모델 불러오는 중...");
       try {
         if (app.heavy) setStatus("정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)");
-        app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full");
+        app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full", heavyProgress);
       } catch (error) {
         throw Object.assign(new Error("model"), { cause: error, isModelError: true });
       }
@@ -415,7 +415,7 @@ async function analyseFile(file) {
   try {
     if (!app.detector) {
       setStatus("AI 모델 불러오는 중...");
-      app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full");
+      app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full", heavyProgress);
     }
   } catch (_error) {
     el.splashError.textContent = "AI 모델을 불러오지 못했어요. 인터넷 연결을 확인해 주세요 (처음 한 번은 필요해요).";
@@ -461,6 +461,11 @@ async function analyseFile(file) {
 // (every frame, none dropped), and the video's own clock is used for all timings.
 const FILE_MODEL = "heavy";
 const FILE_FPS = 30;
+
+/** The app downloads the "heavy" model once, the first time it is used. */
+function heavyProgress(part) {
+  setStatus(`정확도 우선 모델을 폰에 받는 중... ${Math.round(part * 100)}% (처음 한 번만)`);
+}
 
 /** Switch the pose model if needed; returns the model actually in use. */
 async function ensureModel(name) {

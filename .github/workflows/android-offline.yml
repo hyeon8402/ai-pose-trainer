@@ -1,0 +1,54 @@
+name: Android app offline check
+
+# Runs the real app in an Android emulator with the network off: the body tracking must load
+# from the phone itself. For branches named app-* that change it, or by hand. No secrets.
+on:
+  push:
+    branches: ["app-*"]
+    paths:
+      - "android-app/**"
+      - "web/js/pose*.js"
+      - ".github/workflows/android-offline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build a debug app
+        working-directory: android-app
+        run: |
+          npm ci
+          npm run sync
+          node scripts/pose-files.mjs
+          cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+          ls -l app/build/outputs/apk/debug/
+      - name: A picture with a person (MediaPipe's own test picture)
+        run: curl -fsSL -o person.jpg https://storage.googleapis.com/mediapipe-assets/pose.jpg && ls -l person.jpg
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it without internet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6000M
+          disable-animations: true
+          script: node android-app/scripts/offline-check.mjs android-app/android/app/build/outputs/apk/debug/app-debug.apk person.jpg
