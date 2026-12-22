@@ -96,31 +96,15 @@ check("다시 비행기 모드: Heavy도 폰에서 열림", fine(r, "heavy") && 
 execFileSync("tar", ["cf", "/tmp/www.tar", "-C", www, "."]);
 adb("push", "/tmp/www.tar", "/data/local/tmp/www.tar");
 sh("chmod 644 /data/local/tmp/www.tar");
-const unpack = () => sh(`run-as ${APP} sh -c 'mkdir -p files/web/test && tar xf /data/local/tmp/www.tar -C files/web/test'`);
-// how often is the new folder still there after the app was closed? (one after the other / both at once)
-const DIR = `/data/user/0/${APP}/files/web/test`;
-const kept = async (js) => {
-  let n = 0;
-  for (let i = 0; i < 4; i++) {
-    sh(`am force-stop ${APP}`);
-    sh(`run-as ${APP} sh -c 'rm -f shared_prefs/CapWebViewSettings.xml'`);
-    run = await open(); // a "new" app: back to the files in the APK
-    await wait(4000); // it clears away screens it does not use: put ours there after that
-    unpack();
-    await run(`const W = Capacitor.Plugins.WebView, path = "${DIR}"; setTimeout(async () => { ${js} }, 200); return 1;`);
-    await wait(5000);
-    run = await open();
-    const now = await run(`return (await Capacitor.Plugins.WebView.getServerBasePath()).path`);
-    console.log("   ", now, sh(`run-as ${APP} sh -c 'cat shared_prefs/CapWebViewSettings.xml'`).replace(/\s+/g, " ").slice(-220));
-    if (now === DIR) n += 1;
-  }
-  return n;
-};
-console.log(`-- one after the other: ${await kept("await W.setServerBasePath({ path }); await W.persistServerBasePath();")} of 4`);
-const both = await kept("W.setServerBasePath({ path }); W.persistServerBasePath();");
-check("화면 업데이트가 앱을 껐다 켜도 남음", both === 4, `${both} / 4`);
+// (its name is the version of the screens: the app clears away the others)
+const { version } = JSON.parse(fs.readFileSync(path.join(www, "app-files.json"), "utf8"));
+const DIR = `/data/user/0/${APP}/files/web/${version}`;
+sh(`run-as ${APP} sh -c 'mkdir -p files/web/${version} && tar xf /data/local/tmp/www.tar -C files/web/${version}'`);
+await run(`const W = Capacitor.Plugins.WebView; setTimeout(async () => { await W.setServerBasePath({ path: "${DIR}" }); await W.persistServerBasePath(); }, 200); return 1;`);
+await wait(6000);
+run = await open();
 r = await run(`const { path } = await Capacitor.Plugins.WebView.getServerBasePath(); ${LOOK} return { path, ...look(await PoseDetector.create("full")) };`);
-check("화면을 업데이트한 뒤에도 (다른 폴더) 비행기 모드에서 열림", r.path.includes("web/test") && fine(r, "full"), JSON.stringify(r));
+check("화면을 업데이트한 뒤에도 (다른 폴더) 비행기 모드에서 열림", r.path === DIR && fine(r, "full"), JSON.stringify(r));
 
 console.log(sh(`run-as ${APP} sh -c 'ls -lR files/pose'`));
 console.log(ok.every(Boolean) ? "모두 통과" : "실패 있음");
