@@ -14,7 +14,7 @@
     .back-link { color: inherit; text-decoration: none; margin-right: 4px; }
     .result { border: 0; padding: 0; width: min(560px, 100%); max-height: 92vh; margin: auto auto 0; border-radius: 20px 20px 0 0; background: #12161f; color: #f3f5f9; border-top: 1px solid rgba(255,255,255,.07); }
     .result::backdrop { background: rgba(0,0,0,.65); }
-    .result-inner { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+    .result-inner { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
     .result h2 { margin: 0; font-size: 1.15rem; }
     .result h3 { margin: 4px 0 0; font-size: .9rem; color: #9aa3b2; }
     .score-big { font-size: 3rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -29,8 +29,28 @@
     .rep-table th { color: #9aa3b2; font-weight: 600; font-size: .72rem; padding: 4px 2px; text-align: center; }
     .rep-table td { text-align: center; padding: 6px 2px; border-top: 1px solid #262b36; }
     .rep-table td.r-good, .rep-table td.r-borderline, .rep-table td.r-error { font-weight: 700; }
-    .save-row { display: flex; gap: 8px; align-items: center; }
+    .save-row { display: flex; gap: 8px; align-items: center; } .save-row .btn { min-width: 0; padding-left: 6px; padding-right: 6px; }
     .save-row input { width: 90px; background: #1b202c; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
+    .focus-fix { background: rgba(255,90,60,.12); border: 1px solid rgba(255,90,60,.4); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
+    .focus-fix b { font-size: 1.45rem; line-height: 1.25; } .focus-fix p { margin: 0; font-size: .9rem; color: #d5dae4; }
+    .focus-tag { font-size: .78rem; font-weight: 700; color: #ff7b63; }
+    .focus-fix.good { background: rgba(52,211,153,.1); border-color: rgba(52,211,153,.35); } .focus-fix.good .focus-tag { color: #34d399; }
+    .fixed-note { background: rgba(52,211,153,.1); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; } .fixed-note b { color: #34d399; } .fixed-note span { font-size: .82rem; color: #c3c9d5; }
+    .result .res-more summary { padding: 0 2px; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-size: .88rem; color: #c3c9d5; list-style: none; }
+    .res-more summary::-webkit-details-marker { display: none; }
+    .res-more summary::after { content: "▾"; color: #9aa3b2; } .res-more[open] summary::after { content: "▴"; }
+    .res-more > .fix, .res-more > .r-grid { margin-bottom: 8px; }
+    .vs { background: #181d28; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
+    .vs h3 { margin: 0; } .vs h3 small { font-weight: 500; margin-left: 4px; }
+    .vs table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    .vs th { text-align: left; font-weight: 500; color: #c3c9d5; } .vs thead th { font-size: .72rem; color: #9aa3b2; text-align: center; }
+    .vs td { text-align: center; padding: 6px 2px; white-space: nowrap; } .vs td:last-child { text-align: right; font-weight: 700; white-space: normal; word-break: keep-all; } .vs td.same { font-weight: 500; color: #9aa3b2; }
+    .bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; } .bar-head b { font-size: .88rem; } .bar-head span { font-size: .72rem; color: #9aa3b2; }
+    .bars { width: 100%; height: auto; display: block; }
+    .bars text { text-anchor: middle; font-size: 10.5px; fill: #9aa3b2; font-variant-numeric: tabular-nums; } .bars .val { fill: #f3f5f9; font-weight: 700; paint-order: stroke; stroke: #12161f; stroke-width: 3px; } .bars .val.in { fill: #0d1118; stroke: none; }
+    .bars .hit { fill: transparent; } .bars .jump { cursor: pointer; }
+    .bars .target { stroke: #9aa3b2; stroke-width: 1; stroke-dasharray: 4 4; }
+    .b-good { fill: #34d399; } .b-borderline { fill: #fbbf24; } .b-error { fill: #f87171; } .b-plain, .b-none { fill: #7f8aa0; }
     .legend-line { font-size: .75rem; color: #9aa3b2; margin: 0; }
     .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
     .guide-box { width: min(420px, 100%); text-align: left; background: rgba(255,255,255,.04); border: 1px solid #2d3342; border-radius: 14px; padding: 10px 12px; }

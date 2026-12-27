@@ -2965,6 +2965,18 @@ function renderExerciseStats() {
       : kind === "reps"
         ? { maxReps: "최고 횟수", volume: "볼륨" }
         : { best1RM: "추정 1RM", maxKg: "최고 무게", volume: "볼륨" };
+  // measured with the camera or the sensor: only offered when there is something to draw
+  const depthKey = hist.some((r) => r.deep !== null) ? "deep" : "bent";
+  const vias = hist.filter((r) => r[depthKey] !== null).map((r) => r.via);
+  const via = vias.sort((a, b) => vias.filter((v) => v === b).length - vias.filter((v) => v === a).length)[0];
+  if (vias.length) Object.assign(metrics, { [depthKey]: "깊이", lower: "내려가는 시간" });
+  if (hist.some((r) => r.loss !== null)) metrics.loss = "속도 저하";
+  const FORM_NOTE = {
+    deep: "카메라로 잰 앉은 깊이의 평균. 0°가 패럴렐, 선이 올라갈수록 더 깊어요. 같은 방식으로 잰 날만 이어요.",
+    bent: "카메라로 잰 굽힌 각도의 평균. 선이 올라갈수록 더 깊어요. 같은 방식으로 잰 날만 이어요.",
+    lower: "카메라로 잰 내려가는 시간의 평균 (초).",
+    loss: "세트 처음보다 마지막 반복이 느려진 정도의 평균 (%). 클수록 한계에 가까운 세트예요.",
+  };
   if (!(state.statsMetric in metrics)) state.statsMetric = Object.keys(metrics)[0];
   const best = (key) => (hist.length ? Math.max(...hist.map((r) => r[key] ?? 0)) : null);
   const statBoxes =
@@ -2985,13 +2997,16 @@ function renderExerciseStats() {
     <div class="chips-line">${Object.entries(metrics)
       .map(([k, label]) => `<button type="button" class="chip ${k === state.statsMetric ? "on" : ""}" data-metric="${k}">${label}</button>`)
       .join("")}</div>
-    ${lineChart(hist, state.statsMetric)}
-    ${kind === "weight" ? `<p class="legend">추정 1RM은 한 번에 들 수 있는 최대 무게를 세트 기록으로 계산한 값이에요 (Epley·Brzycki 평균, RIR 반영). 실제로 1RM을 시도할 땐 보조자와 함께 하세요.</p>` : ""}
+    ${FORM_NOTE[state.statsMetric]
+      ? `${lineChart(state.statsMetric === "loss" ? hist : hist.filter((r) => r.via === via), state.statsMetric, true)}<p class="legend">${FORM_NOTE[state.statsMetric]}</p>`
+      : lineChart(hist, state.statsMetric)}
+    ${kind === "weight" && !FORM_NOTE[state.statsMetric] ? `<p class="legend">추정 1RM은 한 번에 들 수 있는 최대 무게를 세트 기록으로 계산한 값이에요 (Epley·Brzycki 평균, RIR 반영). 실제로 1RM을 시도할 땐 보조자와 함께 하세요.</p>` : ""}
   </section>`;
 }
 
-function lineChart(rows, key) {
-  const pts = rows.filter((r) => r[key] !== null && r[key] > 0);
+/** `form`: camera/sensor numbers, where 0 and below are real values and no day is "the best". */
+function lineChart(rows, key, form = false) {
+  const pts = rows.filter((r) => r[key] !== null && (form || r[key] > 0));
   if (pts.length < 2) return `<p class="muted small-text">두 번 이상 기록하면 그래프가 그려져요.</p>`;
   const W = 340;
   const H = 180;
@@ -3009,11 +3024,13 @@ function lineChart(rows, key) {
   const x = (i) => pad.l + (i / (pts.length - 1)) * (W - pad.l - pad.r);
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const path = pts.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(r[key]).toFixed(1)}`).join("");
-  const top = Math.max(...values);
+  const top = form ? null : Math.max(...values);
+  // depth is drawn turned round (up = deeper) but named with the same degrees as the set result
+  const axis = (v) => (key === "deep" ? `${Math.round(-v)}\u00b0` : key === "bent" ? `${Math.round(180 - v)}\u00b0` : fmt(v, key === "lower" ? 1 : 0));
   const grid = [0, 0.5, 1]
     .map((f) => {
       const v = lo + f * (hi - lo);
-      return `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 4}" y="${y(v) + 3}" text-anchor="end">${fmt(v, 0)}</text>`;
+      return `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 4}" y="${y(v) + 3}" text-anchor="end">${axis(v)}</text>`;
     })
     .join("");
   const labelEvery = Math.ceil(pts.length / 5);
@@ -3021,7 +3038,7 @@ function lineChart(rows, key) {
     .map((r, i) => (i % labelEvery === 0 || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${new Date(r.date).getMonth() + 1}/${new Date(r.date).getDate()}</text>` : ""))
     .join("");
   const dots = pts
-    .map((r, i) => `<circle class="dot ${r[key] === top ? "best" : ""}" cx="${x(i)}" cy="${y(r[key])}" r="${r[key] === top ? 5 : 3.5}"><title>${fmt(r[key])}</title></circle>`)
+    .map((r, i) => `<circle class="dot ${r[key] === top ? "best" : ""}" cx="${x(i)}" cy="${y(r[key])}" r="${r[key] === top ? 5 : 3.5}"><title>${form ? axis(r[key]) : fmt(r[key])}</title></circle>`)
     .join("");
   const yb = (H - pad.b).toFixed(1);
   const area = `${path}L${x(pts.length - 1).toFixed(1)},${yb}L${x(0).toFixed(1)},${yb}Z`;

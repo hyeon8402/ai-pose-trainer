@@ -13,6 +13,7 @@ import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from ".
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
 import { isApp, saveVideo } from "./native.js";
+import { barsSvg, compareRows, fixedSince, lastMeasured, repBars, setNumbers } from "./set-result.js";
 import { betterHip, rail, timingStatus } from "./machine-motion.js";
 
 const COUNTDOWN_SECONDS = 3;
@@ -451,6 +452,7 @@ async function analyseFile(file) {
   for (const button of [el.btnFlip, el.btnRec, el.btnCameraOff]) button.disabled = true;
   el.btnReset.disabled = false;
   el.btnStart.disabled = false;
+  app.measuredFrom = Date.now();
   app.sessionStartedAt = file.lastModified && Date.now() - file.lastModified < 6 * 3600e3 ? file.lastModified : Date.now();
   app.compare = []; // results of this video per model, to compare them
   if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
@@ -903,7 +905,7 @@ const autoRecOn = () => loadSetting("rec-on-start") === "on";
 
 function startSession() {
   app.counter.reset();
-  app.sessionStartedAt = Date.now();
+  app.sessionStartedAt = app.measuredFrom = Date.now();
   app.seenCount = 0;
   app.lastElapsed = 0;
   app.runStart = nowSeconds() + (app.file ? COUNTDOWN_SECONDS : prepSeconds());
@@ -1420,19 +1422,22 @@ function showResult() {
           <td class="${statusClass(a.parts?.balance.status)}">${a.asym != null ? `${Math.round(a.asym)}\u00b0` : "-"}</td></tr>`
       : `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td colspan="5" class="r-error">덜 내려감 (안 셈)</td></tr>`)
     .join("");
-  const fixes = s.fixes.length
-    ? s.fixes.map((f) => {
-        const [title, detail] = fixText(f.key, f.value);
-        return `<div class="fix"><b>${title}</b><span>${detail}</span></div>`;
-      }).join("")
-    : `<div class="fix"><b>모든 항목이 목표 안이에요 👍</b><span>이 자세 그대로 무게나 횟수를 늘려 봐도 좋아요.</span></div>`;
+  const numbers = setNumbers(s, measuredVia());
+  const was = logEx ? lastMeasured(loadLog().workouts, logEx.id, numbers.via, app.measuredFrom) : null;
   $("result-body").innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
       <div><h2 id="result-title" tabindex="-1" autofocus>${EXERCISE_KO[app.exerciseName] ?? app.exerciseName} 세트 결과</h2>
         <span style="color:#9aa3b2;font-size:.85rem">${s.reps}회${s.halfReps ? ` · 덜 내려간 ${s.halfReps}회` : ""}${s.checkReps ? ` · 확인 필요 ${s.checkReps}회` : ""} · ${fmtTime(app.lastElapsed)}</span></div>
       <div style="text-align:right"><div class="score-big ${scoreClass(s.avgScore)}">${s.avgScore != null ? Math.round(s.avgScore) : "-"}</div>
-        <span style="color:#9aa3b2;font-size:.75rem">평균 점수</span></div>
+        <span style="color:#9aa3b2;font-size:.75rem">자세 점수 (참고)</span></div>
     </div>
+    ${focusHtml(s, was, full.length)}
+    ${full.length ? compareCard(was, numbers) : ""}
+    ${logEx && s.reps ? `<div class="save-row">
+      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${weighted ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
+      <button class="btn primary" style="flex:1" type="button" id="save-log">운동 기록에 ${s.reps}회 저장</button></div>` : ""}
+    ${barsHtml(c.attempts)}
+    <details class="res-more"><summary>숫자로 자세히 보기</summary>
     <div class="r-grid">
       <div><b>${s.velocityLoss != null ? `${Math.round(s.velocityLoss)}%` : "-"}</b><span>속도 저하 (피로)</span></div>
       <div><b>${vAvg.length ? `${n1(avg(vAvg), 2)} m/s` : "-"}</b><span>평균 올라오는 속도</span></div>
@@ -1441,11 +1446,9 @@ function showResult() {
       <div><b>${asym.length ? `${Math.round(avg(asym))}\u00b0` : "-"}</b><span>좌우 차이</span></div>
       <div><b>${s.bestDepth != null ? `${Math.round(s.bestDepth)}\u00b0` : "-"}</b><span>가장 깊은 관절 각도</span></div>
     </div>
-    <h3>다음 세트에 고칠 점</h3>
-    ${fixes}
-    <h3>반복별</h3>
     <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
-    ${app.file ? '<p class="legend-line">회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
+    </details>
+    ${app.file ? '<p class="legend-line">막대나 회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
     ${app.file && app.frameLog?.length && !app.running ? '<button class="btn" type="button" id="result-export">🎬 뼈대 영상 저장 <small>(뼈대·횟수가 그려진 MP4)</small></button>' : ""}
     ${s.backView ? '<p class="legend-line">좌우 차이는 정면에서 찍은 영상에서만 재요. 옆·대각선·뒤에서는 카메라 하나로 양쪽 다리를 정확히 비교할 수 없어서 뺐어요. 깊이·몸통·템포는 옆이나 앞쪽 대각선 45°가 가장 정확해요.</p>' : ""}
     ${measuredNote(full)}
@@ -1454,9 +1457,6 @@ function showResult() {
     ${app.file ? compareHtml() : ""}
     ${s.checkReps ? '<p class="legend-line">확인 필요 회차는 횟수·점수에서 뺐어요. 편집된 영상(장면 전환)이거나, 바닥에서 오래 멈췄거나 실패한 반복일 수 있어요.</p>' : ""}
     <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
-    ${logEx && s.reps ? `<div class="save-row">
-      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${weighted ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
-      <button class="btn primary" style="flex:1" type="button" id="save-log">운동 기록에 ${s.reps}회 저장</button></div>` : ""}
     <h3>AI에게 더 물어보기</h3>
     <textarea id="ask-situation" rows="2" maxlength="300" placeholder="내 상황·목표 (예: 무릎이 가끔 시큰해요, 3달 안에 100kg 목표)"></textarea>
     <div class="save-row">
@@ -1470,6 +1470,39 @@ function showResult() {
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0; // start at the score, not at the save button
+}
+
+/** How this set was measured; only sets measured the same way are compared (set-result.js). */
+const measuredVia = () => (app.file ? `file-${app.fileModel}` : `live-${app.detector?.modelName ?? "full"}`);
+
+/** What went right since the last set, the ONE thing to fix next, and the rest folded away. */
+function focusHtml(s, was, counted) {
+  if (!counted) return '<div class="focus-fix"><span class="focus-tag">다음 세트</span><b>센 반복이 없어요</b><p>목표 깊이까지 내려갔다가 끝까지 올라오면 한 회로 세요.</p></div>';
+  const card = (f) => fixText(f.key, f.value);
+  const fixed = fixedSince(was?.cam, s);
+  const done = fixed ? `<div class="fixed-note"><b>✓ 고쳐졌어요: ${fixText(fixed, 0)[0]}</b><span>지난번에 먼저 고칠 점이었는데, 이번엔 목표 안이에요.</span></div>` : "";
+  if (!s.fixes.length) return `${done}<div class="focus-fix good"><span class="focus-tag">다음 세트</span><b>이대로 유지해요</b><p>잴 수 있었던 항목은 모두 목표 안이에요.</p></div>`;
+  const [first, ...rest] = s.fixes;
+  const [title, detail] = card(first);
+  return `${done}<div class="focus-fix"><span class="focus-tag">다음 세트엔 이것 하나만</span><b>${title}</b><p>${detail}</p></div>
+    ${rest.length ? `<details class="res-more"><summary>그다음 고칠 점 ${rest.length}개</summary>${rest.map((f) => `<div class="fix"><b>${card(f)[0]}</b><span>${card(f)[1]}</span></div>`).join("")}</details>` : ""}`;
+}
+
+function compareCard(was, numbers) {
+  const rows = was ? compareRows(was.cam, numbers) : [];
+  if (!rows.length) return '<p class="legend-line">이 세트를 운동 기록에 저장하면, 다음 세트부터 지난번과 비교해 드려요.</p>';
+  const d = new Date(was.at);
+  const today = d.toDateString() === new Date().toDateString();
+  const when = `${today ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}`} ${was.kg > 0 ? `${was.kg}kg × ` : ""}${was.reps}회`;
+  return `<div class="vs"><h3>지난번과 비교 <small>${when}</small></h3>
+    <table><thead><tr><th></th><th>지난번</th><th>이번</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${r.name}</th><td>${r.was}</td><td><b>${r.now}</b></td><td class="${r.word === "비슷해요" ? "same" : ""}">${r.word}</td></tr>`).join("")}</tbody></table>
+    ${was.cam.depth != null && numbers.depth != null ? '<p class="legend-line">앉은 깊이는 0°가 패럴렐, 작을수록 깊어요.</p>' : ""}</div>`;
+}
+
+function barsHtml(attempts) {
+  const rows = repBars(attempts);
+  if (!rows.length) return "";
+  return `<h3>반복별</h3>${rows.map((r) => `<div class="bar-row"><div class="bar-head"><b>${r.title}</b><span>${r.note}</span></div>${barsSvg(r, { jump: Boolean(app.file) })}</div>`).join("")}`;
 }
 
 /** When part of the 100 points could not be judged, say what the score covers. */
@@ -1692,14 +1725,7 @@ $("result-body").addEventListener("click", async (event) => {
       kg: kgValue === "" ? null : Number(kgValue),
       reps: s.reps,
       startedAt: app.sessionStartedAt,
-      cam: {
-        score: s.avgScore != null ? Math.round(s.avgScore) : undefined,
-        velocityLoss: s.velocityLoss != null ? Math.round(s.velocityLoss) : undefined,
-        meanVelocity: (() => {
-          const v = app.counter.attempts.filter((a) => a.full && !a.check && a.meanVelocity).map((a) => a.meanVelocity);
-          return v.length ? Math.round((v.reduce((x, y) => x + y, 0) / v.length) * 100) / 100 : undefined;
-        })(),
-      },
+      cam: setNumbers(s, measuredVia()),
     });
     if (saveLog(data)) {
       event.target.textContent = "저장했어요 ✓ (기록 앱의 오늘 운동)";
