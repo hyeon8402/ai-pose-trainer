@@ -209,10 +209,9 @@ export function normalizeSet(s = {}) {
 /** Camera-counter results kept with a set: { score, velocityLoss, … }, see set-result.js. */
 function normalizeCam(cam) {
   const out = {};
-  for (const key of ["score", "velocityLoss", "meanVelocity", "depth", "bend", "lower", "reps"]) {
+  for (const key of ["score", "velocityLoss", "meanVelocity", "depth", "lower", "reps"]) {
     if (typeof cam[key] === "number" && Number.isFinite(cam[key])) out[key] = cam[key];
   }
-  if (["depth", "form", "tempo", "balance", "none"].includes(cam.fix)) out.fix = cam.fix;
   if (/^(live|file)-(lite|full|heavy)$/.test(cam.via)) out.via = cam.via;
   return out;
 }

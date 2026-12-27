@@ -100,6 +100,7 @@ export const partStatus = (s) => (s === null ? null : s >= 0.8 ? "good" : s >= 0
 const HIP_TOP_S = 0.25; // hips still this long at the top: the rep is finished (SquatCounter._hipBack)
 export const SCORE_WEIGHTS = { depth: 40, form: 25, tempo: 20, balance: 15 };
 const CUT_JUMP = 0.3; // metres the tracked point may not jump between two close frames (scene cut)
+const TOP_WINDOW = 0.6; // seconds looked back for "still standing at the top"
 const MAX_STUCK = 6; // seconds from the bottom back to the top; longer = stuck / failed (a 2-3 s pause squat still counts)
 const TORSO_SHARE = 0.29;
 const CALIB_FRAMES = 8;
@@ -222,6 +223,7 @@ export class Exercise {
     this._scale = null;
     this._calib = [];
     this._topT = this._ecStart = this._bottomAngle = null;
+    this._topRecent = []; // { t, angle } of the last moments at the top
     this.stage = "up";
     this._angle = null;
     this._angleT = null;
@@ -634,8 +636,12 @@ export class Exercise {
       this._repHipMax = this._repHipMax === null ? this._hipY : Math.max(this._repHipMax, this._hipY);
     if (this.stage === "up" && !this._descending) {
       this._peak = this._peak === null ? angle : Math.max(this._peak, angle);
-      // the last moment still at the top: the lowering is timed from here
-      if (angle >= this._peak - 3) this._topT = this._t;
+      // The last moment still at the top: the lowering is timed from here. Compared with the
+      // last TOP_WINDOW seconds, not the highest angle since the last rep: knees that lock out
+      // once and then rest a few degrees lower made the whole rest count as lowering.
+      this._topRecent = this._topRecent.filter((r) => r.t <= this._t && this._t - r.t <= TOP_WINDOW);
+      this._topRecent.push({ t: this._t, angle });
+      if (angle >= Math.max(...this._topRecent.map((r) => r.angle)) - 3) this._topT = this._t;
     }
     const { up, start } = this.thresholds();
     if (this.stage === "up") {
@@ -650,6 +656,7 @@ export class Exercise {
           this._hipTop = this._hipTopT = this._hipTopP = this._hipTopV = null;
           this._repStart = this._t;
           this._ecStart = this._topT ?? this._t;
+          this._topRecent = [];
           this._minAngle = angle;
           this._issue = false;
           this._repTop = this._peak;

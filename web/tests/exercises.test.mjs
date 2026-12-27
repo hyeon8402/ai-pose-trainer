@@ -654,3 +654,17 @@ test("side or 45-degree view: left-right difference is not measured", () => {
   timedRep(clock, 175, 70, { downStep: 3 });
   assert.equal(c.lastRep.asym, null);
 });
+
+test("resting at the top with the knees a little softer is not counted as lowering", async () => {
+  // real set (my42071): locked out at 153 degrees, then stood about 5 s at 148 before rep 7
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const { LandmarkFilter } = await import("../js/filter.js");
+  const frames = JSON.parse(gunzipSync(readFileSync(new URL("../../e2e/my42071_heavy_landmarks.json.gz", import.meta.url))));
+  const [c, f] = [new SquatCounter(), new LandmarkFilter()];
+  c.setUp(null);
+  for (const r of frames) c.update(f.apply(r.l ? r.l.map(([x, y, , v], k) => [x * 540, y * 960, v, ...r.w[k]]) : null, 100 + r.t), 100 + r.t);
+  const lower = c.attempts.filter((a) => a.full).map((a) => a.eccentric);
+  assert.equal(lower.length, 7);
+  assert.ok(lower.every((v) => v > 1.5 && v < 3), lower.map((v) => v.toFixed(1)).join());
+});

@@ -31,15 +31,10 @@
     .rep-table td.r-good, .rep-table td.r-borderline, .rep-table td.r-error { font-weight: 700; }
     .save-row { display: flex; gap: 8px; align-items: center; } .save-row .btn { min-width: 0; padding-left: 6px; padding-right: 6px; }
     .save-row input { width: 90px; background: #1b202c; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
-    .focus-fix { background: rgba(255,90,60,.12); border: 1px solid rgba(255,90,60,.4); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
-    .focus-fix b { font-size: 1.45rem; line-height: 1.25; } .focus-fix p { margin: 0; font-size: .9rem; color: #d5dae4; }
-    .focus-tag { font-size: .78rem; font-weight: 700; color: #ff7b63; }
-    .focus-fix.good { background: rgba(52,211,153,.1); border-color: rgba(52,211,153,.35); } .focus-fix.good .focus-tag { color: #34d399; }
-    .fixed-note { background: rgba(52,211,153,.1); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; } .fixed-note b { color: #34d399; } .fixed-note span { font-size: .82rem; color: #c3c9d5; }
-    .result .res-more summary { padding: 0 2px; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-size: .88rem; color: #c3c9d5; list-style: none; }
-    .res-more summary::-webkit-details-marker { display: none; }
-    .res-more summary::after { content: "▾"; color: #9aa3b2; } .res-more[open] summary::after { content: "▴"; }
-    .res-more > .fix, .res-more > .r-grid { margin-bottom: 8px; }
+    .res-head { display: flex; justify-content: space-between; align-items: baseline; } .res-head span { color: #9aa3b2; font-variant-numeric: tabular-nums; }
+    .res-main { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .res-main > div { background: #181d28; border: 1px solid rgba(255,255,255,.07); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
+    .res-main b { font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; } .res-main small { font-size: 1.2rem; margin-left: 2px; } .res-main span { font-size: .82rem; color: #9aa3b2; }
     .vs { background: #181d28; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
     .vs h3 { margin: 0; } .vs h3 small { font-weight: 500; margin-left: 4px; }
     .vs table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
@@ -50,7 +45,7 @@
     .bars text { text-anchor: middle; font-size: 10.5px; fill: #9aa3b2; font-variant-numeric: tabular-nums; } .bars .val { fill: #f3f5f9; font-weight: 700; paint-order: stroke; stroke: #12161f; stroke-width: 3px; } .bars .val.in { fill: #0d1118; stroke: none; }
     .bars .hit { fill: transparent; } .bars .jump { cursor: pointer; }
     .bars .target { stroke: #9aa3b2; stroke-width: 1; stroke-dasharray: 4 4; }
-    .b-good { fill: #34d399; } .b-borderline { fill: #fbbf24; } .b-error { fill: #f87171; } .b-plain, .b-none { fill: #7f8aa0; }
+    .bars .bar { fill: #ff7b63; }
     .legend-line { font-size: .75rem; color: #9aa3b2; margin: 0; }
     .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
     .guide-box { width: min(420px, 100%); text-align: left; background: rgba(255,255,255,.04); border: 1px solid #2d3342; border-radius: 14px; padding: 10px 12px; }
@@ -224,40 +219,29 @@
       </section>
       <div class="detail" id="detail" hidden>
         <dl class="chips">
-          <div><dt>관절 각도</dt><dd id="angle">-</dd></div>
-          <div><dt id="torso-label">몸통(수직 기준)</dt><dd id="torso">-</dd></div>
+          <div><dt>내려가는 시간</dt><dd id="lower-time">-</dd></div>
+          <div><dt>올라오는 빠르기</dt><dd id="lift-speed">-</dd></div>
           <div><dt>덜 내려간 횟수</dt><dd id="half-reps">0</dd></div>
-          <div><dt>자세 경고</dt><dd id="form-warnings">0</dd></div>
-        </dl>
-        <h2 class="chips-title">마지막 반복</h2>
-        <dl class="chips">
-          <div><dt>가동 범위</dt><dd id="range">-</dd></div>
-          <div><dt>가장 접힌 각도</dt><dd id="bottom">-</dd></div>
-          <div><dt>몸통 흔들림</dt><dd id="sway">-</dd></div>
-          <div><dt>앉은 깊이</dt><dd id="depth">-</dd></div>
         </dl>
         <h2 class="chips-title">촬영 점검</h2>
         <dl class="chips one">
-          <div><dt>폰 기울기 (각도 보정에 써요) · FPS</dt><dd id="tilt">-</dd></div>
+          <div><dt>폰 기울기 · FPS</dt><dd id="tilt">-</dd></div>
         </dl>
       </div>
       <button class="cam-row-quiet" id="btn-camera-off" type="button" disabled>카메라 끄기</button>
       </div>
 
       <details class="tips">
-        <summary>도움말 · 놓는 법·녹화·점수</summary>
+        <summary>도움말 · 놓는 법·녹화·결과</summary>
         <ul>
           <li><strong>스쿼트:</strong> 옆이나 45&deg; 정도 비스듬히 서서 엉덩이·무릎·발목이 보이게 해요. 정면도 인식되지만 옆이 더 정확해요.</li>
           <li><strong>팔굽혀펴기:</strong> 폰을 바닥에 세워 2~3m 떨어진 곳에 두고, 몸 옆면이 보이게 엎드려요.</li>
           <li><strong>벤치프레스:</strong> 폰을 벤치 옆 1.5~2m에 벤치 높이로 세워서 어깨·팔꿈치·손목·엉덩이가 옆에서 보이게 해요. 인클라인 벤치도 세어요. 무거운 무게는 보조자와 함께 하세요.</li>
           <li><strong>체스트 프레스:</strong> 머신 옆에서 어깨·팔꿈치·손목·엉덩이가 보이게 찍어요. 팔이 몸통과 거의 직각으로 앞으로 나갈 때만 세서, 팔을 내리고 쉬는 동안에는 세지 않아요.</li>
-          <li><strong>찍어 둔 영상 분석:</strong> 갤러리의 운동 영상을 고르면 한 번 끝까지 재생하면서 세고(속도를 제대로 재려고 실제 속도로 재생해요), 끝나면 세트 결과가 나와요. 결과에서 회차를 누르면 영상이 그 장면으로 가요. 저장된 영상은 찍을 때 폰 기울기를 몰라서 몸통 각도는 폰을 똑바로 세웠다고 보고 재요.</li>
-          <li><strong>AI에게 묻기:</strong> 결과 화면 아래에 상황·목표를 적고 Claude·ChatGPT·Gemini 중 하나를 누르면, 측정값이 담긴 질문을 복사하고 대화를 열어요.</li>
+          <li><strong>찍어 둔 영상 분석:</strong> 갤러리의 운동 영상을 고르면 한 번 끝까지 재생하면서 세고(속도를 제대로 재려고 실제 속도로 재생해요), 끝나면 세트 결과가 나와요. 결과에서 막대를 누르면 영상이 그 장면으로 가요.</li>
           <li><strong>녹화:</strong> 뼈대와 횟수가 그려진 화면이 영상으로 저장돼요. 중지하면 다운로드 폴더에 저장되고, 어디에도 올라가지 않아요.</li>
           <li><strong>정확도 우선:</strong> 더 큰 AI 모델(heavy)을 써요. 관절을 조금 더 정확히 잡지만 처리 속도(FPS)가 크게 떨어질 수 있어요. FPS가 10 아래로 내려가면 빠른 동작을 놓칠 수 있으니 꺼 두는 게 나아요. 처음 켤 때는 모델을 내려받느라 시간이 걸려요.</li>
-          <li><strong>점수와 결과:</strong> 반복마다 깊이(가동 범위) 40 · 자세 25 · 템포(천천히 내려가기) 20 · 좌우 균형 15로 100점 만점 점수를 매겨요. 정지를 누르면 세트 결과와 고칠 점이 나오고, 무게를 적어 운동 기록에 바로 저장할 수 있어요. 속도·거리는 설정한 키로 환산한 추정치예요.</li>
-          <li><strong>앉은 깊이 (스쿼트):</strong> 엉덩이가 무릎보다 얼마나 높거나 낮은지예요. 0°면 허벅지가 바닥과 평행(패럴렐), 음수면 패럴렐 아래까지 앉은 거예요. 쿼터 · 하프 · 패럴렐 · 패럴렐 아래로 알려 줘요.</li>
-          <li><strong>각도 정보:</strong> 가동 범위는 팔(무릎)이 가장 펴졌을 때와 가장 접혔을 때의 차이예요. 몸통 각도는 폰 기울기 센서로 보정해서 재요. 센서가 없으면 이름 옆에 *가 붙고, 폰을 똑바로 세웠다고 보고 재요. 옆에서 찍을수록 정확해요.</li>
+          <li><strong>결과 보는 법:</strong> 속도 저하는 처음 두 번 중 빠른 쪽보다 마지막 반복이 얼마나 느려졌는지예요. 클수록 한계에 가까운 세트예요. 빠르기 %는 같은 세트 안에서 비교한 값이라, 폰을 움직이지 않아야 맞아요.</li>
           <li>머리부터 발끝까지 화면에 들어오게 하고, 뒤에 밝은 창문이 없는 곳이 좋아요.</li>
           <li><strong>카메라 끄기:</strong> 버튼으로 끌 수 있고, 다른 앱으로 가거나 화면이 꺼지면 자동으로 꺼져요. 운동이나 녹화 중이 아닐 때 3분 동안 아무도 안 보여도 꺼져요. 녹화 중이었다면 그때까지 저장돼요.</li>
           <li>운동 중에 폰이 움직이지 않게 단단히 세워 두세요.</li>
@@ -281,8 +265,6 @@
       </div>
       <div class="set-group">
         <button class="set-line" id="btn-model" type="button" aria-pressed="false" disabled><span><b>정확도 우선</b><small>더 큰 AI 모델. 정확하지만 느려질 수 있어요 (FPS 확인)</small></span><span class="switch-look" aria-hidden="true"></span></button>
-        <button class="set-line" id="btn-profile" type="button" aria-pressed="false"><span><b>체형 보정</b><small id="profile-note">가려진 관절을 내 뼈 길이로 가려내요</small></span><span class="switch-look" aria-hidden="true"></span></button>
-        <button class="set-line" id="btn-register" type="button"><span><b id="register-label">내 체형 등록</b><small>카메라 앞에서 10초쯤 천천히 움직여요</small></span><span class="chev" aria-hidden="true">›</span></button>
       </div>
       <div class="set-group">
         <button class="set-line" id="btn-file" type="button"><span><b>저장 영상 분석</b><small>갤러리에 있는 운동 영상으로 세요</small></span><span class="chev" aria-hidden="true">›</span></button>
@@ -291,7 +273,7 @@
   </dialog>
 
   <footer class="app-footer">
-    교육용 데모예요. 자세 피드백은 관절 각도로 판단하는 단순한 규칙이라 의학적 평가나 부상 진단이 아니에요.<br>원작: <a href="https://github.com/AmirmasoudCS/ai-pose-trainer">AmirmasoudCS/ai-pose-trainer</a> (MIT)
+    횟수와 빠르기는 폰 카메라로 잰 참고값이에요. 자세가 안전한지는 판단하지 않아요.<br>원작: <a href="https://github.com/AmirmasoudCS/ai-pose-trainer">AmirmasoudCS/ai-pose-trainer</a> (MIT)
   </footer>
 
   <script type="module" src="js/native.js"></script>

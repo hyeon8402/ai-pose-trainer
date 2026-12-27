@@ -41,24 +41,13 @@ export const setVolume = (set) => (set.kg > 0 && set.reps > 0 ? set.kg * set.rep
 export const GYM_SCOPED_EQ = ["머신", "케이블", "스미스머신"];
 const atGym = (w, gymId) => gymId === null || gymId === undefined || (w.gymId ?? "") === gymId;
 
-/**
- * Camera / sensor numbers of one day's sets. Depth is turned round so that up = deeper:
- * `deep` degrees below parallel (squats), `bent` degrees bent from straight. Ways of measuring
- * read differently, so a day's depth comes from the way used most, named in `via`.
- */
+/** Camera / sensor numbers of one day's sets: seconds going down, % slower at the end. */
 function measured(sets) {
-  const cams = sets.map((s) => s.cam).filter(Boolean);
-  const avg = (list) => {
-    const v = list.filter((x) => typeof x === "number");
+  const avg = (key) => {
+    const v = sets.map((s) => s.cam?.[key]).filter((x) => typeof x === "number");
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   };
-  const count = {};
-  for (const c of cams) if (c.via) count[c.via] = (count[c.via] || 0) + 1;
-  const via = Object.keys(count).sort((a, b) => count[b] - count[a])[0] ?? null;
-  const same = cams.filter((c) => c.via && c.via === via);
-  const depth = avg(same.map((c) => c.depth));
-  const bend = avg(same.map((c) => c.bend));
-  return { via, deep: depth === null ? null : -depth, bent: bend === null ? null : 180 - bend, lower: avg(same.map((c) => c.lower)), loss: avg(cams.map((c) => c.velocityLoss)) };
+  return { lower: avg("lower"), loss: avg("velocityLoss") };
 }
 
 export function exerciseHistory(workouts, exId, gymId = null) {

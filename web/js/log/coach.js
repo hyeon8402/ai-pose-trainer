@@ -61,13 +61,11 @@ function setText(s) {
   return t;
 }
 
-/** "80×8 영상: 깊이 -5°, 내려감 1.4초, 속도 저하 18%"; "" when the set was not measured. */
+/** "80×8 영상: 내려감 1.4초, 속도 저하 18%"; "" when the set was not measured. */
 function formText(s) {
   const c = s.cam;
   if (!c) return "";
   const t = [];
-  if (c.depth != null) t.push(`앉은 깊이 ${Math.round(c.depth)}°`);
-  else if (c.bend != null) t.push(`가장 굽힌 각도 ${Math.round(c.bend)}°`);
   if (c.lower != null) t.push(`내려감 ${round1(c.lower)}초`);
   if (c.velocityLoss != null) t.push(`속도 저하 ${Math.round(c.velocityLoss)}%`);
   return t.length ? `${setText(s)}${c.via ? (c.via.startsWith("file") ? " 영상" : " 실시간") : ""}: ${t.join(", ")}` : "";
@@ -106,7 +104,7 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
   L.push("- 세트 표기: 무게×횟수 @RIR (RIR = 더 할 수 있었던 횟수, 0이면 한계까지). @가 없으면 RIR을 안 적은 세트야.");
   L.push("- 추정 1RM은 앱이 세트 기록으로 계산한 값이라 참고만 해줘.");
   if (recent.some((w) => (w.exercises || []).some((e) => (e.sets || []).some((s) => isWorkSet(s) && formText(s))))) {
-    L.push("- 자세 측정은 폰 카메라·센서로 잰 참고값이야. 앉은 깊이는 0°가 패럴렐이고 음수가 더 깊은 거야. 10° 안쪽 차이는 같은 걸로 보고, 영상과 실시간은 서로 비교하지 마. 속도 저하는 세트 처음보다 마지막 반복이 느려진 정도야.");
+    L.push("- 속도 측정은 폰 카메라·센서로 잰 참고값이야. 속도 저하는 세트 처음보다 마지막 반복이 느려진 정도야.");
   }
   L.push("- 정보가 모자라면 추측하지 말고 무엇이 더 필요한지 물어봐줘.");
   L.push("- 답은 종목별 표 하나와 짧은 설명으로 정리해줘.");
@@ -213,7 +211,7 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
     const form = rows.slice(-6).map((r) => [mmdd(r.w.start), r.sets.map(formText).filter(Boolean)]).filter(([, t]) => t.length);
     if (form.length) {
       L.push("");
-      L.push("자세 측정 (카메라·센서, 세트마다):");
+      L.push("속도 측정 (카메라·센서, 세트마다):");
       for (const [day, t] of form) L.push(`- ${day}: ${t.join(" / ")}`);
     }
     L.push("");

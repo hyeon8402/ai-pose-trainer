@@ -1,5 +1,5 @@
-// 세트 결과 화면: recorded landmarks of a real 8-rep set replace the pose model; checks the one-thing
-// card, comparison, bars, saving, the stats chart and the coach text, and takes screenshots.
+// 세트 결과 화면: recorded landmarks of a real 8-rep set replace the pose model; checks the
+// comparison, bars, saving, the stats chart and the coach text, and takes screenshots.
 //   node e2e/result-screen.mjs [web folder] [out folder] [clip]     (Playwright from /opt/npm-tools, ffmpeg)
 import { chromium } from "/opt/npm-tools/node_modules/playwright/index.mjs";
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib";
@@ -24,6 +24,7 @@ await ctx.route("https://**", (r) => r.fulfill({ status: 404, body: "" }));
 await ctx.addInitScript((d) => { localStorage.setItem("ai-pose-trainer.appWelcome", "1"); if (!localStorage.getItem("workout-log-v1")) localStorage.setItem("workout-log-v1", JSON.stringify(d)); }, data);
 const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));  p.on("console", (m) => { if (m.text().startsWith("넘침")) console.log(m.text()); });
 await p.goto("http://localhost:8798/camera.html"); await p.waitForTimeout(600);
+await p.click("#btn-cam-settings"); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/0_settings.png` }); await p.click("#cam-settings-close");
 await p.setInputFiles("#file-input", video);
 await p.waitForSelector("body.cam-review", { timeout: 240_000 });
 if (!(await p.evaluate(() => document.querySelector("#result").open))) await p.click("#btn-start");
@@ -34,16 +35,16 @@ await p.setViewportSize({ width: 412, height: 2600 }); await p.waitForTimeout(20
 await p.locator("#result-body").screenshot({ path: `${out}/2_full.png` });
 console.log((await p.locator("#result-body").innerText()).slice(0, 900));
 await p.setViewportSize({ width: 412, height: 915 });
-if (await p.locator(".focus-fix").count()) {
-  ok("고칠 점 하나만 크게", (await p.locator(".focus-fix").count()) === 1);
-  ok("지난번과 비교", (await p.locator(".vs tbody tr").count()) === 3, await p.locator(".vs small").innerText());
-  ok("막대 3줄", (await p.locator("svg.bars").count()) === 3);
+if (await p.locator(".res-main").count()) {
+  ok("점수·자세 평가 없음", !/점수|자세|몸통|좌우|체형/.test(await p.locator("#result-body").innerText()));
+  ok("지난번과 비교", (await p.locator(".vs tbody tr").count()) === 2, await p.locator(".vs small").innerText());
+  ok("막대 2줄", (await p.locator("svg.bars").count()) === 2);
   for (const size of [412, 320]) { await p.setViewportSize({ width: size, height: 915 }); ok(`가로 넘침 없음 ${size}`, await p.evaluate(() => { const r = document.querySelector("#result"); if (r.scrollWidth > r.clientWidth + 1) console.log("넘침", [...r.querySelectorAll("*")].filter((x) => x.getBoundingClientRect().right > r.getBoundingClientRect().right + 1).slice(0, 4).map((x) => `${x.tagName}.${x.className}`).join()); return r.scrollWidth <= r.clientWidth + 1; })); }
   await p.setViewportSize({ width: 412, height: 915 });
   await p.evaluate(() => document.querySelector("#result").removeAttribute("style"));
   await p.fill("#save-kg", "82.5"); await p.click("#save-log");
   const cam = await p.evaluate(() => JSON.parse(localStorage.getItem("workout-log-v1")).workouts.at(-1).exercises[0].sets.at(-1).cam);
-  ok("저장: 깊이·시간·재는 방식", cam.depth != null && cam.lower != null && cam.via === "file-heavy", JSON.stringify(cam));
+  ok("저장: 속도 저하·시간·재는 방식", cam.velocityLoss != null && cam.lower != null && cam.via === "file-heavy", JSON.stringify(cam));
   await p.click("#close-result"); await p.click("#btn-start");
   ok("다시 열어도 자기 자신과 비교 안 함", (await p.locator(".vs small").innerText()).includes("80kg"));
   await p.locator("svg.bars [data-rep='2']").first().click();
@@ -52,8 +53,8 @@ if (await p.locator(".focus-fix").count()) {
   await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("workout-log-v1")); for (const w of d.workouts) w.end ??= Date.now(); localStorage.setItem("workout-log-v1", JSON.stringify(d)); });
   await p.goto("http://localhost:8798/index.html"); await p.waitForTimeout(700);
   await p.click('[data-tab="exercise"]'); await p.waitForTimeout(400);
-  const chip = p.locator('[data-metric="deep"]');
-  ok("종목별 기록에 깊이", (await chip.count()) === 1);
+  const chip = p.locator('[data-metric="loss"]');
+  ok("종목별 기록에 속도 저하", (await chip.count()) === 1);
   if (await chip.count()) { await chip.click(); await p.waitForTimeout(300); await p.locator(".ex-stat-card").screenshot({ path: `${out}/3_stats.png` }); }
 }
 ok("화면 오류 없음", !errs.length, errs.join(" | "));

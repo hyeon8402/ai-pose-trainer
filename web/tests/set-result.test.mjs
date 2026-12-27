@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { barsSvg, compareRows, fixedSince, lastMeasured, repBars, setNumbers, speedPercents } from "../js/set-result.js";
+import { barsSvg, compareRows, lastMeasured, repBars, setNumbers, speedPercents } from "../js/set-result.js";
 import { normalize } from "../js/log/store.js";
 import { exerciseHistory } from "../js/log/calc.js";
 import { coachReport } from "../js/log/coach.js";
@@ -11,18 +11,16 @@ const day = 864e5;
 const set = (cam, doneAt = 10) => ({ kg: 80, reps: 5, done: true, doneAt, cam });
 const workout = (id, start, sets) => ({ id, start, end: start + 1000, exercises: [{ exId: "squat", sets }] });
 
-test("setNumbers: only counted reps; squat depth only when every rep has it", () => {
-  const n = setNumbers(sum([rep({ depth: -4 }), rep({ depth: 2 }), rep({ full: false, depth: 50 }), rep({ check: "cut", depth: 60 })], [{ key: "tempo" }]), "live-full");
-  assert.deepEqual(n, { score: 88, velocityLoss: 20, meanVelocity: 0.5, depth: -1, bend: 80, lower: 1.2, fix: "tempo", via: "live-full" });
-  assert.equal(setNumbers(sum([rep(), rep({ depth: null })]), "live-full").depth, undefined);
-  assert.equal(setNumbers(sum([]), "live-full").fix, undefined);
+test("setNumbers: only counted reps", () => {
+  const n = setNumbers(sum([rep({ eccentric: 1 }), rep({ eccentric: 1.6 }), rep({ full: false }), rep({ check: "cut", eccentric: 9 })]), "live-full");
+  assert.deepEqual(n, { velocityLoss: 20, meanVelocity: 0.5, lower: 1.3, via: "live-full" });
+  assert.equal(setNumbers(sum([]), "live-full").lower, undefined);
 });
 
 test("the numbers survive saving; junk does not", () => {
-  const data = normalize({ workouts: [workout("a", 1, [set({ depth: -3, bend: 70, lower: 1.4, fix: "depth", via: "file-heavy", junk: 1 })])] });
-  assert.deepEqual(data.workouts[0].exercises[0].sets[0].cam, { depth: -3, bend: 70, lower: 1.4, fix: "depth", via: "file-heavy" });
-  const bad = normalize({ workouts: [workout("a", 1, [set({ fix: "<b>", via: "x" })])] });
-  assert.deepEqual(bad.workouts[0].exercises[0].sets[0].cam, {});
+  const cams = (cam) => normalize({ workouts: [workout("a", 1, [set(cam)])] }).workouts[0].exercises[0].sets[0].cam;
+  assert.deepEqual(cams({ velocityLoss: 0, lower: 1.4, via: "file-heavy", junk: 1 }), { velocityLoss: 0, lower: 1.4, via: "file-heavy" });
+  assert.deepEqual(cams({ via: "x" }), {});
 });
 
 test("lastMeasured: newest, same way of measuring, before this set began", () => {
@@ -35,26 +33,17 @@ test("lastMeasured: newest, same way of measuring, before this set began", () =>
 
 test("compareRows: small changes are about the same, directions are right", () => {
   const w = (a, b) => Object.fromEntries(compareRows(a, b).map((r) => [r.key, r.word]));
-  assert.deepEqual(w({ depth: 12, lower: 0.8, velocityLoss: 30 }, { depth: -2, lower: 1.4, velocityLoss: 15 }), { depth: "더 깊어요", lower: "더 천천히", loss: "덜 느려졌어요" });
-  assert.deepEqual(w({ depth: 2, lower: 1.2 }, { depth: 9, lower: 1.4 }), { depth: "비슷해요", lower: "비슷해요" });
-  assert.deepEqual(w({ bend: 80 }, { bend: 95 }), { depth: "덜 내려갔어요" });
-  assert.deepEqual(compareRows({}, { depth: 1 }), []);
-});
-
-test("fixedSince: only when measured in every rep and on target", () => {
-  assert.equal(fixedSince({ fix: "depth" }, sum([rep(), rep()])), "depth");
-  assert.equal(fixedSince({ fix: "form" }, sum([rep()])), null); // not measured this time
-  assert.equal(fixedSince({ fix: "depth" }, sum([rep({ parts: { depth: { score: 0.4 } } })])), null);
-  assert.equal(fixedSince({ fix: "none" }, sum([rep()])), null);
-  assert.equal(fixedSince(null, sum([rep()])), null);
+  assert.deepEqual(w({ lower: 0.8, velocityLoss: 30 }, { lower: 1.4, velocityLoss: 15 }), { loss: "덜 느려졌어요", lower: "더 천천히" });
+  assert.deepEqual(w({ lower: 1.2, velocityLoss: 10 }, { lower: 1.4, velocityLoss: 16 }), { loss: "비슷해요", lower: "비슷해요" });
+  assert.deepEqual(compareRows({}, { lower: 1 }), []);
 });
 
 test("repBars and speed: uncounted reps keep their place but have no bar", () => {
   const a = [rep(), rep({ full: false }), rep({ meanVelocity: 0.4 }), rep({ check: "cut" }), rep({ meanVelocity: 0.3 })];
   assert.deepEqual(speedPercents(a), [100, null, 80, null, 60]);
   const rows = repBars(a);
-  assert.deepEqual(rows.map((r) => r.key), ["depth", "lower", "speed"]);
-  assert.deepEqual(rows[0].bars.map((b) => b.status), ["good", "half", "good", "check", "good"]);
+  assert.deepEqual(rows.map((r) => r.key), ["speed", "lower"]);
+  assert.deepEqual(rows[0].bars.map((b) => b.status), ["ok", "half", "ok", "check", "ok"]);
   const svg = barsSvg(rows[0], { jump: true });
   assert.equal((svg.match(/data-rep=/g) || []).length, 5);
   assert.ok(!/NaN|undefined|Infinity/.test(svg));
@@ -63,12 +52,9 @@ test("repBars and speed: uncounted reps keep their place but have no bar", () =>
 
 test("history and the coach report carry the measurements", () => {
   const now = 100 * day;
-  const ws = [workout("a", now - 5 * day, [set({ depth: 6, bend: 90, lower: 1, velocityLoss: 10, via: "live-full" })]), workout("b", now - 2 * day, [set({ depth: -4, bend: 80, lower: 1.4, velocityLoss: 0, via: "live-full" })]), workout("c", now - day, [{ kg: 80, reps: 5, done: true }])];
-  const h = exerciseHistory(ws, "squat");
-  assert.deepEqual(h.map((r) => r.deep), [-6, 4, null]);
-  assert.equal(h[1].loss, 0);
+  const ws = [workout("a", now - 5 * day, [set({ lower: 1, velocityLoss: 10, via: "live-full" })]), workout("b", now - 2 * day, [set({ lower: 1.4, velocityLoss: 0, via: "live-full" })]), workout("c", now - day, [{ kg: 80, reps: 5, done: true }])];
+  assert.deepEqual(exerciseHistory(ws, "squat").map((r) => [r.lower, r.loss]), [[1, 10], [1.4, 0], [null, null]]);
   const md = coachReport({ data: { workouts: ws }, now });
-  assert.ok(md.includes("앉은 깊이 -4°, 내려감 1.4초, 속도 저하 0%"), md);
-  assert.ok(md.includes("서로 비교하지 마"));
-  assert.ok(!coachReport({ data: { workouts: [ws[2]] }, now }).includes("자세 측정"));
+  assert.ok(md.includes("내려감 1.4초, 속도 저하 0%"), md);
+  assert.ok(!coachReport({ data: { workouts: [ws[2]] }, now }).includes("속도 측정"));
 });

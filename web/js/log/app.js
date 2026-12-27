@@ -732,7 +732,7 @@ function renderExerciseCard(w, entry, ei, prs, bare = false) {
            <input data-field="reps" type="number" inputmode="numeric" min="0" placeholder="${p?.reps ?? "회"}" value="${s.reps ?? ""}">`;
       return `<div class="swipe-wrap"><span class="swipe-hint add">＋ 세트 추가</span><span class="swipe-hint del">세트 삭제 −</span><div class="set-row${timeRow ? " time" : ""}${s.done ? " done" : ""}" data-ei="${ei}" data-si="${si}">
         <button class="set-type ${s.type}${isPr ? " is-pr" : ""}" type="button" data-action="cycle-type" aria-label="세트 종류: ${TYPE_NAME[s.type]}${isPr ? " · 개인 기록" : ""}"
-          ${s.cam?.score != null ? `title="카메라 점수 ${s.cam.score}점"` : ""}>${label}${s.cam?.score != null ? '<i class="cam-dot"></i>' : ""}</button>
+          ${s.cam ? 'title="카메라·센서로 잰 세트"' : ""}>${label}${s.cam ? '<i class="cam-dot"></i>' : ""}</button>
         ${inputs}
         <button class="check" type="button" data-action="toggle-done" aria-label="세트 완료" aria-pressed="${s.done}">✓</button>
         <button class="set-more" type="button" data-action="set-menu" aria-label="${si + 1}번째 세트 설정">⋯</button>
@@ -2801,9 +2801,7 @@ function workoutCardBody(w) {
       if (!work.length) return "";
       const top = [...work].sort((a, b) => (estimate1RM(b.kg, b.reps, b.rir) ?? b.reps ?? b.sec ?? 0) - (estimate1RM(a.kg, a.reps, a.rir) ?? a.reps ?? a.sec ?? 0))[0];
       const pr = entry.sets.some((_, si) => prs.has(`${ei}-${si}`)) ? " 🏆" : "";
-      const camScores = work.map((x) => x.cam?.score).filter((v) => v != null);
-      const cam = camScores.length ? ` · 📷 ${Math.round(camScores.reduce((a, b) => a + b, 0) / camScores.length)}점` : "";
-      return `<li><span>${esc(exName(entry.exId))}${pr}</span><span>${setText(top, kind)} · ${work.length}세트${cam}</span></li>`;
+      return `<li><span>${esc(exName(entry.exId))}${pr}</span><span>${setText(top, kind)} · ${work.length}세트</span></li>`;
     })
     .join("");
   return `
@@ -2966,14 +2964,9 @@ function renderExerciseStats() {
         ? { maxReps: "최고 횟수", volume: "볼륨" }
         : { best1RM: "추정 1RM", maxKg: "최고 무게", volume: "볼륨" };
   // measured with the camera or the sensor: only offered when there is something to draw
-  const depthKey = hist.some((r) => r.deep !== null) ? "deep" : "bent";
-  const vias = hist.filter((r) => r[depthKey] !== null).map((r) => r.via);
-  const via = vias.sort((a, b) => vias.filter((v) => v === b).length - vias.filter((v) => v === a).length)[0];
-  if (vias.length) Object.assign(metrics, { [depthKey]: "깊이", lower: "내려가는 시간" });
+  if (hist.some((r) => r.lower !== null)) metrics.lower = "내려가는 시간";
   if (hist.some((r) => r.loss !== null)) metrics.loss = "속도 저하";
   const FORM_NOTE = {
-    deep: "카메라로 잰 앉은 깊이의 평균. 0°가 패럴렐, 선이 올라갈수록 더 깊어요. 같은 방식으로 잰 날만 이어요.",
-    bent: "카메라로 잰 굽힌 각도의 평균. 선이 올라갈수록 더 깊어요. 같은 방식으로 잰 날만 이어요.",
     lower: "카메라로 잰 내려가는 시간의 평균 (초).",
     loss: "세트 처음보다 마지막 반복이 느려진 정도의 평균 (%). 클수록 한계에 가까운 세트예요.",
   };
@@ -2998,7 +2991,7 @@ function renderExerciseStats() {
       .map(([k, label]) => `<button type="button" class="chip ${k === state.statsMetric ? "on" : ""}" data-metric="${k}">${label}</button>`)
       .join("")}</div>
     ${FORM_NOTE[state.statsMetric]
-      ? `${lineChart(state.statsMetric === "loss" ? hist : hist.filter((r) => r.via === via), state.statsMetric, true)}<p class="legend">${FORM_NOTE[state.statsMetric]}</p>`
+      ? `${lineChart(hist, state.statsMetric, true)}<p class="legend">${FORM_NOTE[state.statsMetric]}</p>`
       : lineChart(hist, state.statsMetric)}
     ${kind === "weight" && !FORM_NOTE[state.statsMetric] ? `<p class="legend">추정 1RM은 한 번에 들 수 있는 최대 무게를 세트 기록으로 계산한 값이에요 (Epley·Brzycki 평균, RIR 반영). 실제로 1RM을 시도할 땐 보조자와 함께 하세요.</p>` : ""}
   </section>`;
@@ -3025,8 +3018,7 @@ function lineChart(rows, key, form = false) {
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const path = pts.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(r[key]).toFixed(1)}`).join("");
   const top = form ? null : Math.max(...values);
-  // depth is drawn turned round (up = deeper) but named with the same degrees as the set result
-  const axis = (v) => (key === "deep" ? `${Math.round(-v)}\u00b0` : key === "bent" ? `${Math.round(180 - v)}\u00b0` : fmt(v, key === "lower" ? 1 : 0));
+  const axis = (v) => fmt(v, key === "lower" ? 1 : 0);
   const grid = [0, 0.5, 1]
     .map((f) => {
       const v = lo + f * (hi - lo);

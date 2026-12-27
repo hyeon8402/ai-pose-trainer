@@ -8,11 +8,11 @@
  * 2. One Euro filter (Casiez et al., 2012): strong smoothing while a joint is still,
  *    little smoothing while it moves fast, so numbers stop jittering without lagging.
  *
- * 3. (optional, "body-profile mode", off by default) — see `pick`, `profile`, `estimate`:
+ * 3. (optional, not used by the app since 2026-12-28, kept for the recorded comparisons) — see `pick`, `profile`, `estimate`:
  *    - pick: when one bone looks wrong, decide WHICH end is wrong (the end whose other bones
  *      disagree too, or that jumped) instead of always dropping both. A barbell hiding a
  *      shoulder used to drop the hip at the other end of the torso and stop the squat count.
- *    - profile: the user's registered bone lengths (body-profile.js) are known from the
+ *    - profile: the user's registered bone lengths are known from the
  *      first frame (no warm-up while a bar already hides the shoulders) and a wrong length
  *      can't become "normal" after a long occlusion.
  *    - estimate: a virtual skeleton for display only. A dropped joint is drawn where it was

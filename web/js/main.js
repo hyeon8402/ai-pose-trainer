@@ -4,17 +4,15 @@
  * Phase 1: camera, skeleton, squat and push-up counting, session timer, feedback.
  */
 import { askConfirm } from "./ask.js";
-import { drawLayers, drawSkeleton } from "./draw.js";
-import { EXERCISES, depthLabel } from "./exercises.js";
+import { drawSkeleton } from "./draw.js";
+import { EXERCISES } from "./exercises.js";
 import { LandmarkFilter } from "./filter.js";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, VIEW_SECONDS } from "./body-profile.js";
 import { findExercise } from "./log/catalog.js";
 import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
 import { isApp, saveVideo } from "./native.js";
-import { barsSvg, compareRows, fixedSince, lastMeasured, repBars, setNumbers } from "./set-result.js";
-import { betterHip, rail, timingStatus } from "./machine-motion.js";
+import { barsSvg, compareRows, lastMeasured, repBars, setNumbers, speedPercents } from "./set-result.js";
 
 const COUNTDOWN_SECONDS = 3;
 const IDLE_OFF_SECONDS = 180; // 운동·녹화 중이 아니고 사람도 안 보이면 이만큼 뒤에 카메라를 꺼요
@@ -30,13 +28,13 @@ const FEEDBACK_KO = {
   "Go lower": "조금 더 내려가요",
   "Good rep!": "좋아요!",
   "Check this rep": "이 회차는 확인 필요 (안 셈)",
-  "Keep your chest up": "가슴을 펴 주세요",
+  "Keep your chest up": "세는 중",
   "Good depth - now stand up": "충분해요, 이제 일어나요",
   "Good depth - push up": "충분해요, 이제 밀어 올려요",
   "Keep going down": "계속 내려가요",
   "Ready - start squatting": "준비됐어요, 앉아 보세요",
-  "Keep your body aligned": "몸을 일직선으로 유지해요",
-  "Good posture": "자세 좋아요",
+  "Keep your body aligned": "세는 중",
+  "Good posture": "세는 중",
   "Get ready...": "준비하세요...",
   "Press Start": "시작을 누르세요",
   "Show your arm and hip from the side": "팔과 엉덩이가 옆에서 보이게 해 주세요",
@@ -53,13 +51,9 @@ const FEEDBACK_KO = {
   "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
   Review: "다시 보기 · 결과에서 회차를 누르면 그 장면으로 가요",
 };
+// the counters also judge posture; the app counts only, so those messages are not shown as warnings
+const POSTURE = new Set(["Keep your chest up", "Keep your body aligned"]);
 const ko = (text) => FEEDBACK_KO[text] ?? text;
-const DEPTH_KO = { "below parallel": "패럴렐 아래", parallel: "패럴렐", half: "하프", quarter: "쿼터" };
-/** "패럴렐 아래 (-12°)" */
-const depthText = (deg) => {
-  const label = depthLabel(deg);
-  return label ? `${DEPTH_KO[label]} (${deg > 0 ? "+" : ""}${Math.round(deg)}\u00b0)` : "-";
-};
 const MODEL_KO = { heavy: "정확도 우선", full: "기본", lite: "가벼운" };
 const readyText = () =>
   `준비 완료 (${MODEL_KO[app.detector.modelName] ?? app.detector.modelName} 모델 · ${app.detector.delegate === "GPU" ? "GPU" : "CPU"})`;
@@ -87,8 +81,6 @@ const el = {
   btnSound: $("btn-sound"),
   btnRec: $("btn-rec"),
   btnModel: $("btn-model"),
-  btnProfile: $("btn-profile"),
-  btnRegister: $("btn-register"),
   btnCameraOff: $("btn-camera-off"),
   btnFile: $("btn-file"),
   btnFileSplash: $("btn-file-splash"),
@@ -97,15 +89,9 @@ const el = {
   guideTitle: $("guide-title"),
   rec: $("rec"),
   halfReps: $("half-reps"),
-  formWarnings: $("form-warnings"),
-  angle: $("angle"),
+  lowerTime: $("lower-time"),
+  liftSpeed: $("lift-speed"),
   fps: $("fps"),
-  depth: $("depth"),
-  range: $("range"),
-  bottom: $("bottom"),
-  torso: $("torso"),
-  torsoLabel: $("torso-label"),
-  sway: $("sway"),
   tilt: $("tilt"),
   exRow: $("ex-row"),
   exName: $("ex-name"),
@@ -139,12 +125,8 @@ const app = {
   statusTimer: null,
   rec: null, // { recorder, chunks, canvas, ctx, start, type }
   orientation: null, // { beta, gamma } from the phone's tilt sensor
-  filter: null, // drops impossible frames and smooths the jitter (see makeFilter)
-  profile: loadProfile(), // "my body" registration, or null
-  useProfile: loadSetting("body-profile") === "on", // body-profile correction for the main result
-  reg: null, // registration in progress: { rec, view, waitUntil, last }
-  frameLog: null, // video analysis: per frame { t, raw, base, profile, est } for comparing
-  viewMode: "main", // review drawing: "main" | "base" | "profile" | "both"
+  filter: null, // drops impossible frames and smooths the jitter (filter.js)
+  frameLog: null, // video analysis: per frame { t, lm }, for playing it back
   heavy: loadSetting("heavy-model") === "on", // 정확도 우선 모델을 쓸지
   loopId: null, // requestAnimationFrame id while the camera is on
   lastActive: 0, // seconds: last time someone was seen, or a session/recording ran
@@ -167,22 +149,7 @@ function saveSetting(key, value) {
     /* private mode etc.: the setting just isn't remembered */
   }
 }
-/**
- * "base": the filter as it always was. "profile": body-profile mode (the wrong end of an
- * odd bone is dropped instead of both, registered lengths when there are some, and a
- * display-only virtual skeleton). See filter.js and body-profile.js.
- */
-function makeFilter(mode) {
-  if (mode !== "profile") return new LandmarkFilter();
-  // registered lengths are the pose model's own estimates: only used with the same model
-  const model = app.detector?.modelName;
-  const profile = model && app.profile && model === app.profile.model ? app.profile : null;
-  const f = new LandmarkFilter({ pick: true, estimate: true, profile });
-  f.profileNote = !app.profile ? "체형 등록 전 (이 영상에서 배운 길이만 사용)" : profile ? `등록값 사용 (${model} 모델)` : `등록값 안 씀: 등록 모델(${app.profile.model ?? "-"})과 지금 모델(${model ?? "-"})이 달라요`;
-  return f;
-}
-const mainMode = () => (app.useProfile ? "profile" : "base");
-app.filter = makeFilter(mainMode());
+app.filter = new LandmarkFilter();
 
 // 운동 기록 화면의 📷 버튼에서 오면 그 운동을 미리 골라 둬요 (?exercise=Bench%20press)
 const askedExercise = new URLSearchParams(location.search).get("exercise");
@@ -454,7 +421,6 @@ async function analyseFile(file) {
   el.btnStart.disabled = false;
   app.measuredFrom = Date.now();
   app.sessionStartedAt = file.lastModified && Date.now() - file.lastModified < 6 * 3600e3 ? file.lastModified : Date.now();
-  app.compare = []; // results of this video per model, to compare them
   if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
   await runFile(FILE_MODEL);
 }
@@ -483,150 +449,11 @@ async function ensureModel(name) {
   return app.detector.modelName;
 }
 
-// ---- "my body" registration --------------------------------------------------
-const REG_LIMIT = 90; // s: give up and keep what was collected
-
-async function startReg() {
-  if (app.file || app.running) return;
-  if (!app.stream) {
-    await enableCamera();
-    if (!app.stream) return;
-  }
-  const now = performance.now() / 1000;
-  app.reg = { rec: new ProfileRecorder(), view: "front", waitUntil: now + 3, start: now, msg: "" };
-  el.hud.hidden = false;
-  notify("폰을 세워 고정하고, 머리부터 발끝까지 보이게 서 주세요. 정면 5초 → 옆면 5초", 5000);
-  renderControls();
-}
-
-/** One camera frame during registration (raw detections: no filter). */
-function regStep(raw, t) {
-  const r = app.reg;
-  const label = r.view === "front" ? "정면" : "옆면";
-  if (t < r.waitUntil) {
-    r.msg = r.view === "front" ? `정면으로 서서 팔을 몸에서 조금 띄워 주세요 · ${Math.ceil(r.waitUntil - t)}` : `옆으로 돌아서 주세요 · ${Math.ceil(r.waitUntil - t)}`;
-    r.rec.prevT = t;
-    return;
-  }
-  const res = r.rec.collectFrame(raw, t, r.view, { width: el.canvas.width, height: el.canvas.height });
-  r.msg = `${label} ${Math.min(VIEW_SECONDS, r.rec.time[r.view]).toFixed(1)} / ${VIEW_SECONDS}초 · ${res.ok ? "그대로 멈춰 있어요" : res.reason}`;
-  if (r.rec.done(r.view)) {
-    if (r.view === "front") {
-      r.view = "side";
-      r.waitUntil = t + 4;
-      r.rec.prev = null;
-      beep();
-    } else endReg(true);
-  } else if (t - r.start > REG_LIMIT) endReg(true);
-}
-
-/** Finish (keep = show the result and ask to save) or cancel the registration. */
-function endReg(keep) {
-  const r = app.reg;
-  app.reg = null;
-  renderControls();
-  if (!keep || !r) return notify("체형 등록을 취소했어요", 3000);
-  beep();
-  const p = r.rec.buildProfile(app.detector?.modelName ?? null);
-  const row = (part, ok) => `<tr><td>${part}</td><td class="${ok ? "r-good" : "r-borderline"}">${ok ? "등록 완료" : "자료 부족"}</td></tr>`;
-  const any = Object.values(p.parts).some(Boolean);
-  $("result-body").innerHTML = `
-    <h2 id="result-title" tabindex="-1">내 체형 등록 결과</h2>
-    <table class="rep-table"><tbody>${Object.entries(p.parts).map(([k, v]) => row(k, v)).join("")}</tbody></table>
-    <p class="legend-line">정면 ${p.seconds.front.toFixed(1)}초 · 옆면 ${p.seconds.side.toFixed(1)}초 모았어요. 길이는 AI 모델이 추정한 값이라 실제 뼈 길이와는 달라요. 저장되는 건 숫자(중앙값·흩어짐·개수)뿐이고 사진·영상은 저장하지 않아요.</p>
-    ${any ? "" : '<p class="legend-line">등록된 부위가 없어요. 전신이 다 보이게, 움직이지 말고 다시 해 주세요.</p>'}
-    ${app.profile ? '<p class="legend-line">저장하면 이전 등록을 바꿔요.</p>' : ""}
-    <div class="save-row">
-      ${any ? '<button class="btn primary" type="button" data-reg="save">저장</button>' : ""}
-      <button class="btn" type="button" data-reg="again">다시 등록</button>
-      ${app.profile ? '<button class="btn" type="button" data-reg="clear">등록 지우기</button>' : ""}
-      <button class="btn" type="button" id="close-result">닫기</button>
-    </div>`;
-  app.pendingProfile = p;
-  $("result").showModal();
-}
-
-function regAction(what) {
-  $("result").close();
-  if (what === "save") {
-    if (saveProfile(app.pendingProfile)) {
-      app.profile = app.pendingProfile;
-      app.filter = makeFilter(mainMode());
-      notify("체형을 저장했어요. '체형 보정'을 켜면 써요", 4000);
-    } else notify("저장하지 못했어요 (저장 공간이 꽉 찼거나 막혀 있어요)", 5000);
-  } else if (what === "again") startReg();
-  else if (what === "clear") {
-    clearProfile();
-    app.profile = null;
-    app.filter = makeFilter(mainMode());
-    notify("등록한 체형을 지웠어요", 3000);
-  }
-  app.pendingProfile = null;
-  renderControls();
-}
-
 /** Video review: draw the analysed frame nearest to time t, the way(s) chosen. */
 function drawFromLog(t) {
   const log = app.frameLog;
   const i = Math.max(0, Math.min(log.length - 1, Math.round(t * FILE_FPS)));
-  drawFrame(ctx, log[i], el.canvas.width, el.canvas.height);
-}
-
-/** One analysed frame's joints on a canvas (the screen, or the saved video's layer). */
-function drawFrame(c, fr, w, h) {
-  const mode = app.viewMode === "main" ? mainMode() : app.viewMode;
-  const layers =
-    mode === "both"
-      ? [{ lm: fr.base, faded: true }, { lm: fr.profile, est: fr.est }]
-      : mode === "profile"
-        ? [{ lm: fr.profile, est: fr.est }]
-        : [{ lm: fr.base, faded: false }];
-  if (mode === "base") drawSkeleton(c, fr.base, w, h);
-  else drawLayers(c, layers, w, h);
-}
-
-/**
- * The same detections, replayed through the other way (base <-> body profile) with a fresh
- * filter and counter. Same frames and times, so only the correction differs.
- */
-function replayOther() {
-  const log = app.frameLog;
-  const main = mainMode();
-  const other = main === "profile" ? "base" : "profile";
-  const f = makeFilter(other);
-  app.profileNote = (other === "profile" ? f : app.filter).profileNote;
-  const c = newCounter(app.exerciseName);
-  c.setUp(null);
-  for (const fr of log) {
-    const now = app.fileBase + fr.t;
-    const lm = f.apply(fr.raw, now);
-    fr[other] = lm;
-    if (other === "profile") fr.est = new Map(f.estimates);
-    c.update(lm, now);
-  }
-  c.finish(app.fileNow);
-  app.pipelines = { [main]: pipeStats(app.counter, log, main), [other]: pipeStats(c, log, other) };
-}
-
-/** Numbers to compare the two ways on one video. */
-function pipeStats(counter, log, mode) {
-  const full = counter.attempts.filter((a) => a.full && !a.check);
-  let hipRaw = 0;
-  let hipLost = 0;
-  let est = 0;
-  for (const fr of log) {
-    const raw = fr.raw;
-    const lm = fr[mode];
-    if (!raw || !lm) continue;
-    if (Math.max(raw[23][2], raw[24][2]) >= 0.4) {
-      hipRaw += 1;
-      if (Math.max(lm[23][2], lm[24][2]) < 0.4) hipLost += 1;
-    }
-    if (mode === "profile" && fr.est?.size) est += 1;
-  }
-  const torso = { both: 0, one: 0, held: 0, missing: 0 };
-  for (const a of full) for (const k of Object.keys(torso)) torso[k] += a.torsoSeen?.[k] ?? 0;
-  return { mode, s: counter.summary(), full, hipLost: hipRaw ? hipLost / hipRaw : null, hipLostCount: hipLost, hipRawCount: hipRaw, torso, est, frames: log.length };
+  drawSkeleton(ctx, log[i].lm, el.canvas.width, el.canvas.height);
 }
 
 /** Seek the paused video to time t and wait until that frame is ready. */
@@ -653,14 +480,13 @@ async function runFile(model) {
   renderControls();
   const used = await ensureModel(model);
   if (!app.file || !app.running) return;
-  app.filter = makeFilter(mainMode()); // fresh bone lengths for this video
+  app.filter = new LandmarkFilter(); // fresh bone lengths for this video
   app.lastVideoTime = -1;
   app.repTimes = [];
   app.counter.reset();
   app.seenCount = 0;
   app.lastElapsed = 0;
   app.frameLog = []; // the model runs once; the other way is replayed from these frames
-  app.pipelines = null;
   const run = Symbol("file run");
   app.fileRun = run;
   const base = performance.now() / 1000 + 1; // timestamps keep increasing across runs
@@ -679,10 +505,8 @@ async function runFile(model) {
     app.fileNow = now;
     const raw = app.detector.detect(video, now * 1000);
     const landmarks = app.filter.apply(raw, now);
-    const est = mainMode() === "profile" ? new Map(app.filter.estimates) : null;
-    app.frameLog.push({ t, raw, [mainMode()]: landmarks, est });
-    if (est) drawLayers(ctx, [{ lm: landmarks, est }], el.canvas.width, el.canvas.height);
-    else drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
+    app.frameLog.push({ t, lm: landmarks });
+    drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
     app.counter.setUp(null); // the phone's tilt says nothing about a saved video
     app.up = null;
     const state = app.counter.update(landmarks, now);
@@ -699,11 +523,6 @@ async function runFile(model) {
 function onFileEnded() {
   if (!app.file || app.reviewing) return;
   app.fileRun = null;
-  if (app.counter.attempts.length || app.running) {
-    const s = app.counter.summary();
-    app.compare = (app.compare ?? []).filter((x) => x.model !== app.fileModel);
-    app.compare.push({ model: app.fileModel, s, full: app.counter.attempts.filter((a) => a.full && !a.check) });
-  }
   if (app.running) stopSession();
   app.reviewing = true;
   el.video.controls = true;
@@ -721,7 +540,6 @@ function closeFile(showSplash = true) {
     app.counter.finish(nowSeconds());
   }
   app.fileRun = null;
-  app.compare = [];
   el.video.pause();
   el.video.removeEventListener("ended", onFileEnded);
   el.video.removeAttribute("src");
@@ -763,7 +581,7 @@ async function exportVideo() {
       video,
       frames: app.frameLog,
       seek: (t) => seekTo(video, t),
-      drawOverlay: drawFrame,
+      drawOverlay: (c, fr, w, h) => drawSkeleton(c, fr.lm, w, h),
       drawHud: (c, fr, w, h, t) => drawHud(c, w, h, { count: fr.count ?? 0, clock: fmtTime(t), last: fr.last ?? "", message: ko(fr.fb || "") }),
       onProgress: exportLabel,
       signal: ac.signal,
@@ -925,7 +743,6 @@ function stopSession() {
   app.counter.finish(now);
   keepScreenAwake(false);
   renderControls();
-  if (app.file && app.frameLog?.length) replayOther();
   if (app.counter.attempts.length) showResult();
 }
 
@@ -964,7 +781,7 @@ async function toggleModel() {
   } finally {
     el.btnModel.disabled = app.running;
     renderModel();
-    app.filter = makeFilter(mainMode()); // registered lengths depend on the model
+    app.filter = new LandmarkFilter(); // registered lengths depend on the model
   }
 }
 
@@ -984,16 +801,9 @@ function renderControls() {
   el.btnStart.classList.toggle("stop", app.running);
   el.btnFlip.disabled = app.running || Boolean(app.file) || Boolean(app.rec); // a recording would split
   el.btnModel.disabled = app.running || !app.detector;
-  el.btnProfile.disabled = app.running;
-  el.btnRegister.disabled = app.running || Boolean(app.file);
   el.btnFile.disabled = app.running || Boolean(app.rec);
   el.autoRec.disabled = el.prep.disabled = app.running;
   $("cam-settings-lock").hidden = !app.running;
-  el.btnProfile.setAttribute("aria-pressed", String(app.useProfile));
-  setText($("profile-note"), app.profile
-    ? "등록한 내 체형으로 가려진 관절을 가려내요"
-    : app.useProfile ? "등록 전이라 이번 영상에서 배운 길이로 가려내요 · 등록하면 더 정확해요" : "가려진 관절을 뼈 길이로 가려내요 · 내 체형을 등록하면 더 정확해요");
-  setText($("register-label"), app.reg ? "등록 취소" : app.profile ? "내 체형 다시 등록" : "내 체형 등록");
   for (const button of el.picker.children) button.disabled = app.running;
   el.exRow.disabled = app.running;
   if (app.running) toggleExercises(false);
@@ -1259,7 +1069,6 @@ function loop() {
   if (dt > 0 && dt < 1000) app.fps = app.fps ? 0.9 * app.fps + 0.1 * (1000 / dt) : 1000 / dt;
 
   const raw = app.detector.detect(video, nowMs);
-  if (app.reg) regStep(raw, nowMs / 1000);
   const landmarks = app.filter.apply(raw, nowMs / 1000);
   const nowS = nowMs / 1000;
   if (landmarks || app.running || app.rec) app.lastActive = nowS;
@@ -1267,8 +1076,7 @@ function loop() {
     stopCamera("한동안 아무도 안 보여서 카메라를 껐어요.");
     return;
   }
-  if (app.useProfile) drawLayers(ctx, [{ lm: landmarks, est: app.filter.estimates }], el.canvas.width, el.canvas.height);
-  else drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
+  drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
 
   const now = nowMs / 1000;
   const up = app.file ? null : upInCamera(); // the phone's tilt now says nothing about a saved video
@@ -1295,9 +1103,8 @@ function loop() {
 
 function render(state, now) {
   setText(el.reps, state.count);
-  const lastScore = app.counter.lastRep?.score;
-  setText(el.feedback, app.reg ? app.reg.msg : state.feedback === "Good rep!" && lastScore != null ? `좋아요! ${lastScore}점` : ko(state.feedback));
-  el.feedback.classList.toggle("warn", !state.feedbackOk);
+  setText(el.feedback, ko(state.feedback));
+  el.feedback.classList.toggle("warn", !state.feedbackOk && !POSTURE.has(state.feedback));
 
   const counting = app.running && now >= app.runStart;
   const elapsed = counting ? now - app.runStart : app.lastElapsed;
@@ -1311,355 +1118,88 @@ function render(state, now) {
 
   const attempts = app.counter.attempts;
   setText(el.halfReps, attempts.filter((a) => !a.full).length);
-  setText(el.formWarnings, attempts.filter((a) => a.full && a.formIssue).length);
-  setText(el.angle, state.angle === null ? "-" : `${Math.round(state.angle)}\u00b0`);
   if (el.fps) setText(el.fps, app.fps ? Math.round(app.fps) : "-");
 
   // 마지막 반복의 정보
-  const last = app.counter.lastRep;
-  const deg = (v) => (v === null || v === undefined ? "-" : `${Math.round(v)}\u00b0`);
-  setText(el.range, last && last.range !== null ? `${deg(last.range)}` : "-");
-  setText(el.bottom, last ? deg(last.minAngle) : "-");
-  setText(el.sway, last ? deg(last.torsoSway) : "-");
-  setText(el.torsoLabel, torsoLabel());
-  setText(el.torso, deg(state.torso));
+  const last = lastRepNumbers();
+  setText(el.lowerTime, last?.lower ?? "-");
+  setText(el.liftSpeed, last?.speed ?? "-");
   if (app.up) {
     const t = phoneTilt(app.up);
     setText(el.tilt, `좌우 ${Math.round(t.side)}\u00b0 · 앞뒤 ${Math.round(t.pitch)}\u00b0 · ${app.fps ? Math.round(app.fps) : "-"} FPS`);
   } else {
     setText(el.tilt, `센서 없음 · ${app.fps ? Math.round(app.fps) : "-"} FPS`);
   }
-  setText(el.lastLine, lastRepSummary(last));
-  // squat depth: live while squatting, else the last rep's deepest point
-  const squat = app.exerciseName === "Squat";
-  const liveDepth = squat && app.running && state.depth !== null && state.depth !== undefined ? state.depth : null;
-  setText(el.depth, !squat ? "-" : liveDepth !== null && (app.counter._descending || app.counter.stage === "down")
-    ? depthText(liveDepth)
-    : depthText(last?.depth ?? null));
+  setText(el.lastLine, last ? lastRepLine() : app.running ? "첫 반복을 기다리는 중" : "세트를 시작하면 여기에 나와요");
 }
 
-function torsoLabel() {
-  const horizontal = app.counter.TORSO_REF === "horizontal";
-  const name = app.exerciseName === "Bench press" ? "벤치 각도" : horizontal ? "몸통(수평 기준)" : "몸통(수직 기준)";
-  return app.up ? name : `${name}*`;
+/** The last rep: { full, check, lower: "1.5초", speed: "92%" }, null before the first one. */
+function lastRepNumbers() {
+  const attempts = app.counter.attempts;
+  const a = attempts[attempts.length - 1];
+  if (!a) return null;
+  const pct = speedPercents(attempts)[attempts.length - 1];
+  return { full: a.full, check: a.check, lower: a.full && a.eccentric != null ? `${n1(a.eccentric)}초` : null, speed: pct == null ? null : `${pct}%` };
 }
 
-/** The card under the buttons: deepest angle and range (depth first for a squat). */
-function lastRepSummary(last) {
-  if (!last) return app.running ? "첫 반복을 기다리는 중" : "세트를 시작하면 여기에 나와요";
-  const parts = [];
-  if (app.exerciseName === "Squat" && last.depth != null) parts.push(`깊이 ${depthText(last.depth)}`);
-  if (last.minAngle != null) parts.push(`최소 각도 ${Math.round(last.minAngle)}\u00b0`);
-  if (last.range != null) parts.push(`가동 범위 ${Math.round(last.range)}\u00b0`);
-  if (last.score != null) parts.push(`${last.score}점`);
-  return `${last.full ? "" : "덜 내려감 · "}${parts.join(" · ") || "측정 중"}`;
-}
-
-/** One line about the last rep, for the recording. */
+/** One line about the last rep, for the card and the recording. */
 function lastRepLine() {
-  const last = app.counter.lastRep;
-  if (!last) return "";
-  const parts = [];
-  if (last.range !== null) parts.push(`가동 ${Math.round(last.range)}\u00b0`);
-  if (last.minAngle !== null) parts.push(`최저 ${Math.round(last.minAngle)}\u00b0`);
-  if (last.torso !== null) parts.push(`몸통 ${Math.round(last.torso)}\u00b0`);
-  if (last.torsoSway !== null) parts.push(`흔들림 ${Math.round(last.torsoSway)}\u00b0`);
-  if (last.depth !== null && last.depth !== undefined) parts.unshift(`깊이 ${depthText(last.depth)}`);
-  if (last.meanVelocity) parts.push(`${last.meanVelocity.toFixed(2)}m/s`);
-  if (last.score != null) parts.unshift(`${last.score}점`);
-  return `${last.full ? "" : "(덜 내려감) "}${parts.join(" · ")}`;
+  const r = lastRepNumbers();
+  if (!r) return "";
+  if (!r.full) return "덜 내려감 (안 셈)";
+  if (r.check) return "확인 필요 (안 셈)";
+  return [r.lower && `내려감 ${r.lower}`, r.speed && `빠르기 ${r.speed}`].filter(Boolean).join(" · ") || "셌어요";
 }
 
 // ---- 세트 결과 화면 --------------------------------------------------------------
-const statusClass = (st) => (st ? `r-${st}` : "");
-const scoreClass = (v) => (v == null ? "" : v >= 85 ? "r-good" : v >= 70 ? "r-borderline" : "r-error");
 const n1 = (v, d = 1) => (v == null ? "-" : (Math.round(v * 10 ** d) / 10 ** d).toString());
 
-/** "지금 → 목표" advice for one weak part, per exercise. */
-function fixText(key, value) {
-  const ex = app.exerciseName;
-  const deg = (v) => `${Math.round(v)}\u00b0`;
-  if (key === "depth") {
-    if (ex === "Squat") return ["더 깊이 앉기", `평균 ${depthText(value)} → 목표: 허벅지가 바닥과 평행 (0° 이하)`];
-    if (ex === "Push-up") return ["더 깊이 내려가기", `팔꿈치 평균 ${deg(value)} → 목표 90° 이하 (가슴이 바닥 가까이)`];
-    return ["더 깊이 내리기", `팔꿈치 평균 ${deg(value)} → 목표 ${ex === "Chest press" ? 95 : 90}° 이하`];
-  }
-  if (key === "form") {
-    if (ex === "Squat") return ["상체 세우기", `상체 최대 기울기 평균 ${deg(value)} → 목표 45° 이하`];
-    if (ex === "Push-up") return ["몸 일직선 유지", `어깨-엉덩이-발목 평균 ${deg(value)} → 목표 165° 이상 (엉덩이 처지거나 들리지 않게)`];
-    return ["몸통 고정", `반복 중 몸통 흔들림 평균 ${deg(value)} → 목표 5° 이하`];
-  }
-  if (key === "tempo") return ["천천히 내려가기", `내려가는 시간 평균 ${n1(value)}초 → 목표 1초 이상 (툭 떨어지지 않게)`];
-  return ["좌우 고르게", `좌우 관절 각도 차이 평균 ${deg(value)} → 목표 5° 이하`];
-}
-
 function showResult() {
-  const c = app.counter;
-  const s = c.summary();
-  const full = c.attempts.filter((a) => a.full && !a.check);
-  const CHECK_KO = { stand: "무릎 각도와 골반·발목 간격 불일치", cut: "장면이 갑자기 바뀜 (편집·사람 놓침)", stuck: "올라오는 데 6초 넘음 (멈춤·실패?)" };
-  const logEx = findExercise(CAMERA_TO_LOG[app.exerciseName]);
-  const weighted = logEx && logEx.kind === "weight";
-  const lastKg = (() => {
-    const data = loadLog();
-    const sets = data.workouts.flatMap((w) => w.exercises.filter((e) => e.exId === logEx?.id).flatMap((e) => e.sets)).filter((x) => x.done && x.kg);
-    return sets.length ? sets[sets.length - 1].kg : "";
-  })();
-  const vAvg = full.map((a) => a.meanVelocity).filter(Boolean);
-  const ecc = full.map((a) => a.eccentric).filter((v) => v != null);
-  const asym = full.map((a) => a.asym).filter((v) => v != null);
-  const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
-  const depthCell = (a) =>
-    app.exerciseName === "Squat" && a.depth != null ? depthText(a.depth).split(" (")[0] : `${Math.round(a.minAngle)}\u00b0`;
-  const rows = c.attempts
-    .map((a, i) => a.check
-      ? `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td colspan="5" class="r-borderline">확인 필요 · ${CHECK_KO[a.check]} — 안 셈</td></tr>`
-      : a.full
-      ? `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td class="${scoreClass(a.score)}">${a.score ?? "-"}</td>
-          <td class="${statusClass(a.parts?.depth.status)}">${depthCell(a)}</td>
-          <td class="${statusClass(a.parts?.tempo.status)}">${a.eccentric != null ? `${n1(a.eccentric)}s` : "-"}</td>
-          <td>${a.meanVelocity ? n1(a.meanVelocity, 2) : "-"}</td>
-          <td class="${statusClass(a.parts?.balance.status)}">${a.asym != null ? `${Math.round(a.asym)}\u00b0` : "-"}</td></tr>`
-      : `<tr ${app.file ? `data-rep="${i}" class="jump"` : ""}><td>${app.file ? "▶" : ""}${i + 1}</td><td colspan="5" class="r-error">덜 내려감 (안 셈)</td></tr>`)
-    .join("");
+  const s = app.counter.summary();
   const numbers = setNumbers(s, measuredVia());
-  const was = logEx ? lastMeasured(loadLog().workouts, logEx.id, numbers.via, app.measuredFrom) : null;
+  const logEx = findExercise(CAMERA_TO_LOG[app.exerciseName]);
+  const workouts = loadLog().workouts;
+  const was = logEx ? lastMeasured(workouts, logEx.id, numbers.via, app.measuredFrom) : null;
+  const lastKg = workouts.flatMap((w) => w.exercises.filter((e) => e.exId === logEx?.id).flatMap((e) => e.sets)).filter((x) => x.done && x.kg).at(-1)?.kg ?? "";
+  const loss = numbers.velocityLoss;
+  const notes = [s.halfReps && `덜 내려간 ${s.halfReps}회`, s.checkReps && `확인 필요 ${s.checkReps}회`].filter(Boolean).join(" · ");
   $("result-body").innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
-      <div><h2 id="result-title" tabindex="-1" autofocus>${EXERCISE_KO[app.exerciseName] ?? app.exerciseName} 세트 결과</h2>
-        <span style="color:#9aa3b2;font-size:.85rem">${s.reps}회${s.halfReps ? ` · 덜 내려간 ${s.halfReps}회` : ""}${s.checkReps ? ` · 확인 필요 ${s.checkReps}회` : ""} · ${fmtTime(app.lastElapsed)}</span></div>
-      <div style="text-align:right"><div class="score-big ${scoreClass(s.avgScore)}">${s.avgScore != null ? Math.round(s.avgScore) : "-"}</div>
-        <span style="color:#9aa3b2;font-size:.75rem">자세 점수 (참고)</span></div>
+    <div class="res-head"><h2 id="result-title" tabindex="-1" autofocus>${EXERCISE_KO[app.exerciseName] ?? app.exerciseName}</h2><span>${fmtTime(app.lastElapsed)}</span></div>
+    <div class="res-main">
+      <div><b>${s.reps}<small>회</small></b><span>${notes || "완료"}</span></div>
+      <div><b>${loss == null ? "-" : `${loss}<small>%</small>`}</b><span>${loss == null ? "속도 저하 (3회부터)" : "처음보다 느려짐"}</span></div>
     </div>
-    ${focusHtml(s, was, full.length)}
-    ${full.length ? compareCard(was, numbers) : ""}
+    ${barsHtml(app.counter.attempts)}
+    ${s.reps ? compareCard(was, numbers) : '<p class="legend-line">센 반복이 없어요. 끝까지 내려갔다가 끝까지 올라오면 한 회로 세요.</p>'}
+    ${s.checkReps ? '<p class="legend-line">? = 확인 필요. 장면이 갑자기 바뀌었거나 올라오는 데 너무 오래 걸려서 세지 않았어요.</p>' : ""}
     ${logEx && s.reps ? `<div class="save-row">
-      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${weighted ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
+      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${logEx.kind === "weight" ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
       <button class="btn primary" style="flex:1" type="button" id="save-log">운동 기록에 ${s.reps}회 저장</button></div>` : ""}
-    ${barsHtml(c.attempts)}
-    <details class="res-more"><summary>숫자로 자세히 보기</summary>
-    <div class="r-grid">
-      <div><b>${s.velocityLoss != null ? `${Math.round(s.velocityLoss)}%` : "-"}</b><span>속도 저하 (피로)</span></div>
-      <div><b>${vAvg.length ? `${n1(avg(vAvg), 2)} m/s` : "-"}</b><span>평균 올라오는 속도</span></div>
-      <div><b>${ecc.length ? `${n1(avg(ecc))}초` : "-"}</b><span>평균 내려가는 시간</span></div>
-      <div><b>${full.length ? `${Math.round(avg(full.map((a) => a.travelCm).filter(Boolean)) || 0)}cm` : "-"}</b><span>평균 이동 거리</span></div>
-      <div><b>${asym.length ? `${Math.round(avg(asym))}\u00b0` : "-"}</b><span>좌우 차이</span></div>
-      <div><b>${s.bestDepth != null ? `${Math.round(s.bestDepth)}\u00b0` : "-"}</b><span>가장 깊은 관절 각도</span></div>
-    </div>
-    <table class="rep-table"><thead><tr><th>#</th><th>점수</th><th>깊이</th><th>내려감</th><th>m/s</th><th>좌우</th></tr></thead><tbody>${rows}</tbody></table>
-    </details>
-    ${app.file ? '<p class="legend-line">막대나 회차를 누르면 영상이 그 장면으로 가요.</p>' : ""}
-    ${app.file && app.frameLog?.length && !app.running ? '<button class="btn" type="button" id="result-export">🎬 뼈대 영상 저장 <small>(뼈대·횟수가 그려진 MP4)</small></button>' : ""}
-    ${s.backView ? '<p class="legend-line">좌우 차이는 정면에서 찍은 영상에서만 재요. 옆·대각선·뒤에서는 카메라 하나로 양쪽 다리를 정확히 비교할 수 없어서 뺐어요. 깊이·몸통·템포는 옆이나 앞쪽 대각선 45°가 가장 정확해요.</p>' : ""}
-    ${measuredNote(full)}
-    ${app.file && app.exerciseName === "Hack squat" ? railHtml() : ""}
-    ${app.file ? profileCompareHtml() : ""}
-    ${app.file ? compareHtml() : ""}
-    ${s.checkReps ? '<p class="legend-line">확인 필요 회차는 횟수·점수에서 뺐어요. 편집된 영상(장면 전환)이거나, 바닥에서 오래 멈췄거나 실패한 반복일 수 있어요.</p>' : ""}
-    <p class="legend-line"><span class="r-good">■ 목표</span> · <span class="r-borderline">■ 경계</span> · <span class="r-error">■ 고칠 점</span> · 속도·거리는 키(기록 앱 설정)로 환산한 추정치예요.</p>
-    <h3>AI에게 더 물어보기</h3>
-    <textarea id="ask-situation" rows="2" maxlength="300" placeholder="내 상황·목표 (예: 무릎이 가끔 시큰해요, 3달 안에 100kg 목표)"></textarea>
-    <div class="save-row">
-      <button class="btn" style="flex:1" type="button" data-ask="claude">Claude</button>
-      <button class="btn" style="flex:1" type="button" data-ask="chatgpt">ChatGPT</button>
-      <button class="btn" style="flex:1" type="button" data-ask="gemini">Gemini</button>
-    </div>
-    <p class="legend-line">누르면 측정값이 담긴 질문을 복사하고 대화를 열어요. Claude·ChatGPT는 질문이 채워져 열리고, Gemini는 공유 창이 뜨면 Gemini를 고르면 질문이 담겨 열려요. 이 단계에서만 측정값과 적은 내용이 그 서비스로 가요.</p>
+    ${app.file && app.frameLog?.length && !app.running ? '<button class="btn" type="button" id="result-export">🎬 뼈대 영상 저장</button>' : ""}
     <button class="btn" type="button" id="close-result">닫기</button>`;
   if (app.rec) $("result-body").insertAdjacentHTML("afterbegin", '<button class="btn rec-on" type="button" id="result-stop-rec">녹화 중지 (아직 녹화 중이에요)</button>');
   const dialog = $("result");
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0; // start at the score, not at the save button
+  dialog.scrollTop = 0;
 }
 
 /** How this set was measured; only sets measured the same way are compared (set-result.js). */
 const measuredVia = () => (app.file ? `file-${app.fileModel}` : `live-${app.detector?.modelName ?? "full"}`);
 
-/** What went right since the last set, the ONE thing to fix next, and the rest folded away. */
-function focusHtml(s, was, counted) {
-  if (!counted) return '<div class="focus-fix"><span class="focus-tag">다음 세트</span><b>센 반복이 없어요</b><p>목표 깊이까지 내려갔다가 끝까지 올라오면 한 회로 세요.</p></div>';
-  const card = (f) => fixText(f.key, f.value);
-  const fixed = fixedSince(was?.cam, s);
-  const done = fixed ? `<div class="fixed-note"><b>✓ 고쳐졌어요: ${fixText(fixed, 0)[0]}</b><span>지난번에 먼저 고칠 점이었는데, 이번엔 목표 안이에요.</span></div>` : "";
-  if (!s.fixes.length) return `${done}<div class="focus-fix good"><span class="focus-tag">다음 세트</span><b>이대로 유지해요</b><p>잴 수 있었던 항목은 모두 목표 안이에요.</p></div>`;
-  const [first, ...rest] = s.fixes;
-  const [title, detail] = card(first);
-  return `${done}<div class="focus-fix"><span class="focus-tag">다음 세트엔 이것 하나만</span><b>${title}</b><p>${detail}</p></div>
-    ${rest.length ? `<details class="res-more"><summary>그다음 고칠 점 ${rest.length}개</summary>${rest.map((f) => `<div class="fix"><b>${card(f)[0]}</b><span>${card(f)[1]}</span></div>`).join("")}</details>` : ""}`;
-}
-
 function compareCard(was, numbers) {
   const rows = was ? compareRows(was.cam, numbers) : [];
-  if (!rows.length) return '<p class="legend-line">이 세트를 운동 기록에 저장하면, 다음 세트부터 지난번과 비교해 드려요.</p>';
+  if (!rows.length) return '<p class="legend-line">저장하면 다음 세트부터 지난번과 비교해 드려요.</p>';
   const d = new Date(was.at);
   const today = d.toDateString() === new Date().toDateString();
   const when = `${today ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}`} ${was.kg > 0 ? `${was.kg}kg × ` : ""}${was.reps}회`;
   return `<div class="vs"><h3>지난번과 비교 <small>${when}</small></h3>
-    <table><thead><tr><th></th><th>지난번</th><th>이번</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${r.name}</th><td>${r.was}</td><td><b>${r.now}</b></td><td class="${r.word === "비슷해요" ? "same" : ""}">${r.word}</td></tr>`).join("")}</tbody></table>
-    ${was.cam.depth != null && numbers.depth != null ? '<p class="legend-line">앉은 깊이는 0°가 패럴렐, 작을수록 깊어요.</p>' : ""}</div>`;
+    <table><thead><tr><th></th><th>지난번</th><th>이번</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${r.name}</th><td>${r.was}</td><td><b>${r.now}</b></td><td class="${r.word === "비슷해요" ? "same" : ""}">${r.word}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function barsHtml(attempts) {
   const rows = repBars(attempts);
   if (!rows.length) return "";
-  return `<h3>반복별</h3>${rows.map((r) => `<div class="bar-row"><div class="bar-head"><b>${r.title}</b><span>${r.note}</span></div>${barsSvg(r, { jump: Boolean(app.file) })}</div>`).join("")}`;
-}
-
-/** When part of the 100 points could not be judged, say what the score covers. */
-function measuredNote(full) {
-  const w = full.map((a) => a.measuredWeight).filter((v) => v != null);
-  if (!w.length) return "";
-  const m = Math.round(Math.min(...w));
-  if (m >= 100) return "";
-  return `<p class="legend-line">점수는 100점 중 평가할 수 있었던 ${m}점 배점(깊이·템포 등)만으로 환산한 값이에요. 몸통·좌우처럼 이 촬영에서 잴 수 없었던 항목은 빠져 있어요.</p>`;
-}
-
-/**
- * Hack squat, video analysis only: an experimental second opinion from how far the hip
- * travels along the machine (machine-motion.js), plus, per counted rep, whether the knee's
- * lowest moment lines up with the hip's (GPT review 5: 42066 full rep 8 was 0.43 s off, so
- * that rep's speed and depth come from the wrong moment). Display only: it never changes
- * the count, the scores or the speeds.
- */
-function railCheck() {
-  const log = app.frameLog;
-  if (!app.file || app.exerciseName !== "Hack squat" || !log?.length) return null;
-  const lms = log.map((fr) => fr[mainMode()]);
-  const hip = betterHip(lms);
-  const pts = log.map((fr, i) => [fr.t, lms[i]]).filter(([, lm]) => lm && lm[hip][2] >= 0.4).map(([t, lm]) => [t, lm[hip][0], lm[hip][1]]);
-  const r = rail(pts);
-  const timing = new Map(app.counter.attempts.map((a) => [a, timingStatus(a, app.fileBase, r.reps)]));
-  return { hip, r, timing };
-}
-
-function railHtml() {
-  const k = railCheck();
-  if (!k) return "";
-  const { hip, r, timing } = k;
-  const knee = app.counter.count;
-  const n = r.reps.length;
-  const why = { short: "추적된 장면이 너무 짧아요", still: "골반이 거의 움직이지 않았어요", horizontal: "골반이 거의 수평으로만 움직여서 위아래를 구분할 수 없어요" }[r.status];
-  if (why) return `<h3>골반 이동으로 본 반복 (실험)</h3><p class="legend-line">분석 불가 — ${why}. 횟수·점수에는 영향 없어요.</p>`;
-  const same = n === knee;
-  const full = app.counter.attempts.filter((a) => a.full && !a.check);
-  const off = full.map((a, i) => [i + 1, timing.get(a)]).filter(([, x]) => x.status === "review");
-  const unmatched = full.filter((a) => timing.get(a).status === "unmatched").length;
-  return `<h3>골반 이동으로 본 반복 (실험)</h3>
-    <p class="legend-line">${n}회 · 바닥 ${r.reps.map((x) => x.bottom.toFixed(1)).join(", ") || "-"}초 (${hip === 24 ? "오른쪽" : "왼쪽"} 골반이 기구를 따라 움직인 거리로 센 값)</p>
-    ${r.gaps ? `<p class="legend-line">사람을 놓친 구간 ${r.gaps}곳은 건너뛰고 셌어요 (그 구간을 걸친 반복은 세지 않음).</p>` : ""}
-    <p class="legend-line ${same ? "" : "r-borderline"}">${same ? "무릎 각도로 센 횟수와 같아요." : `무릎 각도로 센 ${knee}회와 달라요. 영상을 보면서 실제 횟수를 확인해 주세요.`} 이 값은 참고용이라 횟수·점수에 반영하지 않아요.</p>
-    ${off.length ? `<p class="legend-line r-borderline">${off.map(([i, x]) => `${i}회째(${Math.abs(x.gap).toFixed(1)}초)`).join(", ")}: 무릎이 가장 접힌 순간과 골반이 가장 내려간 순간이 어긋나요. 이 회차의 속도·각도는 다른 순간을 잰 값일 수 있어요.</p>` : ""}
-    ${unmatched && same ? `<p class="legend-line">${unmatched}회는 골반 기준 바닥과 짝을 지을 수 없어 시각 비교를 못 했어요.</p>` : ""}`;
-}
-
-/** The same video, the same detections: the old way vs body-profile correction. */
-function profileCompareHtml() {
-  const P = app.pipelines;
-  if (!P?.base || !P?.profile) return "";
-  const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
-  const val = (r, f) => avg(r.full.map(f).filter((v) => v != null));
-  const fmt = (v, d = 0, unit = "") => (v == null || Number.isNaN(v) ? "-" : `${Number(v).toFixed(d)}${unit}`);
-  const torso = (r) => {
-    const n = Object.values(r.torso).reduce((x, y) => x + y, 0);
-    if (!n) return "-";
-    const p = (k) => Math.round((100 * r.torso[k]) / n);
-    return `${p("both")}·${p("one")}·${p("held")}·${p("missing")}`;
-  };
-  const order = [P.base, P.profile];
-  const name = { base: "기존", profile: "체형 보정" };
-  const line = (label, get) => `<tr><td>${label}</td>${order.map((r) => `<td>${get(r)}</td>`).join("")}</tr>`;
-  const views = [["base", "기존 선"], ["profile", "보정 선"], ["both", "겹쳐 보기"]]
-    .map(([v, l]) => `<button class="btn${app.viewMode === v ? " primary" : ""}" type="button" data-view="${v}">${l}</button>`).join("");
-  return `<h3>기존 방식 vs 체형 보정</h3>
-    <table class="rep-table"><thead><tr><th></th>${order.map((r) => `<th>${name[r.mode]}${r.mode === mainMode() ? " ✓" : ""}</th>`).join("")}</tr></thead><tbody>
-    ${line("횟수", (r) => `${r.s.reps}회${r.s.checkReps ? ` (+확인 ${r.s.checkReps})` : ""}${r.s.halfReps ? ` (+덜 ${r.s.halfReps})` : ""}`)}
-    ${line("평균 점수", (r) => fmt(r.s.avgScore))}
-    ${line("가장 접힌 각도", (r) => fmt(val(r, (a) => a.minAngle), 0, "°"))}
-    ${line("앉은 깊이", (r) => fmt(val(r, (a) => a.depth), 0, "°"))}
-    ${line("가장 숙인 몸통", (r) => fmt(val(r, (a) => a.formValue), 0, "°"))}
-    ${line("몸통 흔들림", (r) => fmt(val(r, (a) => a.torsoSway), 0, "°"))}
-    ${line("내려가는 시간", (r) => fmt(val(r, (a) => a.eccentric), 1, "초"))}
-    ${line("올라오는 속도", (r) => fmt(val(r, (a) => a.meanVelocity), 2, "m/s"))}
-    ${line("골반을 놓친 장면", (r) => (r.hipRawCount ? `${r.hipLostCount}/${r.hipRawCount} (${((100 * r.hipLostCount) / r.hipRawCount).toFixed(2)}%)` : "-"))}
-    ${line("몸통 양쪽·한쪽·유지·없음", torso)}
-    ${line("추정선 표시 장면", (r) => (r.mode === "profile" ? `${r.est} / ${r.frames}` : "-"))}
-    </tbody></table>
-    <p class="legend-line">AI 모델은 한 번만 돌리고, 같은 결과를 두 방식에 똑같이 넣어 비교해요. ✓ = 위 결과에 쓰인 방식. "골반을 놓친 장면"은 모델은 골반을 찾았는데 필터가 버린 비율이에요(낮을수록 좋아요). 몸통은 반복 중 장면 비율(%)이에요. 추정선은 화면 표시용이라 점수·횟수에 안 써요. 체형 보정: ${app.profileNote ?? "-"}.</p>
-    <p class="legend-line">점수가 올라갔다고 더 정확해진 건 아니에요. 관절선을 보면서 실제 영상과 어느 쪽이 맞는지 확인해 주세요.</p>
-    <div class="save-row">${views}</div>`;
-}
-
-/** The same video analysed with two models, side by side. */
-function compareHtml() {
-  const runs = app.compare ?? [];
-  const other = app.fileModel === "heavy" ? "full" : "heavy";
-  const button = `<button class="btn" type="button" data-rerun="${other}">${MODEL_KO[other]} 모델로 다시 분석해서 비교</button>`;
-  if (runs.length < 2) {
-    return `<h3>모델 비교</h3><p class="legend-line">지금 결과는 <b>${MODEL_KO[app.fileModel] ?? "-"}</b> 모델이에요. 같은 영상을 다른 모델로 한 번 더 돌려서 값이 얼마나 다른지 볼 수 있어요.</p>${button}`;
-  }
-  const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
-  const val = (r, f) => avg(r.full.map(f).filter((v) => v != null));
-  const fmt = (v, d = 0, unit = "") => (v == null ? "-" : `${Number(v).toFixed(d)}${unit}`);
-  const order = ["full", "heavy"].map((m) => runs.find((r) => r.model === m)).filter(Boolean);
-  const line = (label, get) => `<tr><td>${label}</td>${order.map((r) => `<td>${get(r)}</td>`).join("")}</tr>`;
-  return `<h3>모델 비교</h3>
-    <table class="rep-table"><thead><tr><th></th>${order.map((r) => `<th>${MODEL_KO[r.model]}${r.model === app.fileModel ? " ✓" : ""}</th>`).join("")}</tr></thead><tbody>
-    ${line("횟수", (r) => `${r.s.reps}회${r.s.checkReps ? ` (+확인 ${r.s.checkReps})` : ""}${r.s.halfReps ? ` (+덜 ${r.s.halfReps})` : ""}`)}
-    ${line("평균 점수", (r) => fmt(r.s.avgScore))}
-    ${line("가장 접힌 각도", (r) => fmt(val(r, (a) => a.minAngle), 0, "°"))}
-    ${line("앉은 깊이", (r) => fmt(val(r, (a) => a.depth), 0, "°"))}
-    ${line("몸통", (r) => fmt(val(r, (a) => a.torso), 0, "°"))}
-    ${line("몸통 흔들림", (r) => fmt(val(r, (a) => a.torsoSway), 0, "°"))}
-    ${line("내려가는 시간", (r) => fmt(val(r, (a) => a.eccentric), 1, "초"))}
-    ${line("올라오는 속도", (r) => fmt(val(r, (a) => a.meanVelocity), 2, "m/s"))}
-    ${line("좌우 차이", (r) => fmt(val(r, (a) => a.asym), 0, "°"))}
-    </tbody></table>
-    <p class="legend-line">✓ = 위 결과에 쓰인 모델. 두 값이 크게 다르면 그 항목은 이 영상에서 믿기 어려운 값이에요. 영상 아래 재생 버튼으로 관절선을 보면서 어느 쪽이 맞는지 확인해 보세요.</p>
-    ${button}`;
-}
-
-/** Copy text synchronously (works inside the tap, before focus leaves the page). */
-function copyNow(text) {
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.setAttribute("readonly", "");
-  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
-  (document.querySelector("dialog[open]") ?? document.body).appendChild(ta);
-  ta.select();
-  ta.setSelectionRange(0, text.length);
-  let ok = false;
-  try { ok = document.execCommand("copy"); } catch (_error) { ok = false; }
-  ta.remove();
-  return ok;
-}
-
-/** A question for an AI coach with this set's numbers in it (no video, no personal data). */
-function askPrompt(situation) {
-  const c = app.counter;
-  const s = c.summary();
-  const ex = EXERCISE_KO[app.exerciseName] ?? app.exerciseName;
-  const r = (v, d = 0) => (v == null ? "-" : String(Math.round(v * 10 ** d) / 10 ** d));
-  const timing = railCheck()?.timing;
-  const offNote = (a) => {
-    const x = timing?.get(a);
-    return x?.status === "review" ? ` (주의: 무릎이 가장 접힌 순간과 골반이 가장 내려간 순간이 ${Math.abs(x.gap).toFixed(1)}초 어긋나 이 회차의 속도·각도는 믿기 어려움)` : "";
-  };
-  const lines = c.attempts.map((a, i) => a.check
-    ? `${i + 1}회: 앱이 믿기 어려워 뺀 반복 (${a.check === "stand" ? "무릎 각도와 골반·발목 간격 불일치" : a.check === "cut" ? "영상 장면이 갑자기 바뀜" : "바닥에서 올라오는 데 6초 넘게 걸림, 실패했을 수 있음"})`
-    : a.full
-    ? `${i + 1}회: 점수 ${a.score ?? "-"}, 가장 접힌 각도 ${r(a.minAngle)}°, 가동범위 ${r(a.range)}°${a.depth != null ? `, 앉은 깊이 ${r(a.depth)}°(0=패럴렐, 음수=더 깊음)` : ""}, 몸통 ${r(a.torso)}°, 몸통 흔들림 ${r(a.torsoSway)}°, 내려가는 시간 ${r(a.eccentric, 1)}초, 올라오는 속도 ${r(a.meanVelocity, 2)}m/s, 좌우 차이 ${r(a.asym)}°${offNote(a)}`
-    : `${i + 1}회: 덜 내려가서 세지 않음 (가장 접힌 각도 ${r(a.minAngle)}°)`);
-  const fixes = s.fixes.map((f) => fixText(f.key, f.value).join(": ")).join(" / ");
-  return [
-    `아래는 내 ${ex} 한 세트를 폰 카메라(MediaPipe 자세 인식)로 잰 값이야. 관절 각도로 추정한 참고값이라 오차가 있을 수 있어.`,
-    `- ${s.reps}회 완료${s.halfReps ? `, 덜 내려간 ${s.halfReps}회` : ""}${s.checkReps ? `, 확인 필요 ${s.checkReps}회` : ""}, 평균 점수 ${r(s.avgScore)}/100 (깊이40·자세25·템포20·좌우균형15)`,
-    `- 속도 저하 ${r(s.velocityLoss)}%`,
-    ...lines.map((l) => `- ${l}`),
-    fixes ? `- 앱이 고르라고 한 점: ${fixes}` : "",
-    s.backView ? "- 정면에서 찍은 영상이 아니라 좌우 차이는 재지 않았어 (카메라 하나로는 정면에서만 정확). 좌우 균형은 판단하지 말아 줘." : "",
-    situation ? `내 상황·목표: ${situation}` : "",
-    "이 값으로 내 자세에서 가장 먼저 고칠 점 2~3가지와, 다음 세트에서 해 볼 구체적인 방법을 알려 줘. 통증이 있으면 멈추고 전문가에게 확인하라는 점도 알려 줘.",
-  ].filter(Boolean).join("\n");
+  return rows.map((r) => `<div class="bar-row"><div class="bar-head"><b>${r.title}</b><span>${r.note}</span></div>${barsSvg(r, { jump: Boolean(app.file) })}</div>`).join("") + (app.file ? '<p class="legend-line">막대를 누르면 영상이 그 장면으로 가요.</p>' : "");
 }
 
 $("result-body").addEventListener("click", async (event) => {
@@ -1668,54 +1208,8 @@ $("result-body").addEventListener("click", async (event) => {
     $("result").close();
     return exportVideo();
   }
-  const reg = event.target.closest("[data-reg]");
-  if (reg) return regAction(reg.dataset.reg);
-  const view = event.target.closest("[data-view]");
-  if (view) {
-    app.viewMode = view.dataset.view;
-    $("result").close();
-    app.lastVideoTime = -1;
-    if (app.frameLog?.length) drawFromLog(el.video.currentTime);
-    notify({ base: "기존 방식 관절선", profile: "체형 보정 관절선 (점선 = 추정, 화면 표시만)", both: "겹쳐 보기: 흐린 선 = 기존, 진한 선 = 체형 보정" }[app.viewMode], 4000);
-    return;
-  }
-  const rerun = event.target.closest("[data-rerun]");
-  if (rerun && app.file) {
-    $("result").close();
-    return runFile(rerun.dataset.rerun);
-  }
   const row = event.target.closest("[data-rep]");
   if (row) return jumpToRep(Number(row.dataset.rep));
-  const ask = event.target.closest("[data-ask]");
-  if (ask) {
-    const text = askPrompt($("ask-situation").value.trim());
-    // Claude and ChatGPT take the question in the link; Gemini doesn't, so there it is pasted
-    const urls = {
-      claude: `https://claude.ai/new?q=${encodeURIComponent(text)}`,
-      chatgpt: `https://chatgpt.com/?q=${encodeURIComponent(text)}`,
-      gemini: "https://gemini.google.com/app",
-    };
-    // copy FIRST, while the page still has focus — once the new tab/app opens,
-    // Android Chrome refuses clipboard writes (that is why Gemini got nothing)
-    const copied = copyNow(text) || await navigator.clipboard?.writeText(text).then(() => true, () => false);
-    // Gemini can't take the question in a link → use the phone's share sheet:
-    // pick "Gemini" there and the question arrives already typed in
-    let shared = false;
-    if (ask.dataset.ask === "gemini" && navigator.share) {
-      try {
-        await navigator.share({ text });
-        shared = true;
-      } catch (error) {
-        shared = error?.name === "AbortError"; // closed the share sheet → don't open anything
-      }
-    }
-    if (!shared) window.open(urls[ask.dataset.ask], "_blank", "noopener");
-    const name = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" }[ask.dataset.ask];
-    ask.textContent = !copied ? "복사 실패" : ask.dataset.ask === "gemini" ? "복사됨 · 붙여넣기" : "복사됨 ✓";
-    clearTimeout(ask._reset);
-    ask._reset = setTimeout(() => { ask.textContent = name; }, 2500);
-    return;
-  }
   if (event.target.id === "save-log") {
     const s = app.counter.summary();
     const kgValue = $("save-kg").value;
@@ -1764,14 +1258,6 @@ el.fileInput.addEventListener("change", () => {
 renderGuide();
 el.btnFlip.addEventListener("click", flipCamera);
 el.btnModel.addEventListener("click", toggleModel);
-el.btnProfile.addEventListener("click", () => {
-  app.useProfile = !app.useProfile;
-  saveSetting("body-profile", app.useProfile ? "on" : "off");
-  app.filter = makeFilter(mainMode());
-  notify(app.useProfile ? (app.profile ? "체형 보정 켜짐: 등록한 체형으로 가려진 관절을 가려내요" : "체형 보정 켜짐: 등록 전이라 이번 영상에서 배운 길이로 가려내요") : "체형 보정 꺼짐: 기존 방식", 4000);
-  renderControls();
-});
-el.btnRegister.addEventListener("click", () => (app.reg ? endReg(false) : startReg()));
 renderModel();
 el.btnRec.addEventListener("click", () => (app.rec ? stopRecording() : startRecording()));
 el.btnExport.addEventListener("click", exportVideo);
@@ -1816,7 +1302,6 @@ $("cam-settings-close").addEventListener("click", () => el.settings.close());
 el.settings.addEventListener("click", (e) => {
   if (e.target === el.settings) el.settings.close(); // tap outside
 });
-el.btnRegister.addEventListener("click", () => el.settings.close());
 // 녹화 중에 뒤로 가면: 저장하고 나갈지 묻기
 document.querySelector(".back-link")?.addEventListener("click", async (e) => {
   if (!app.rec) return;

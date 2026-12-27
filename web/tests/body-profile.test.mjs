@@ -1,11 +1,10 @@
-// Body-profile mode (body-profile.js + LandmarkFilter pick/profile/estimate).
+// Body-profile mode (LandmarkFilter pick/profile/estimate).
 // All data here is synthetic: a side-view squatter drawn from joint angles, with faults
 // injected on purpose (a shoulder that jumps like when a barbell hides it, etc.).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LandmarkFilter } from "../js/filter.js";
 import { SquatCounter } from "../js/exercises.js";
-import { ProfileRecorder, loadProfile, saveProfile, clearProfile, PROFILE_KEY, partStatus } from "../js/body-profile.js";
 
 const FPS = 30;
 const M = 1 / 500; // "world" metres per pixel for the synthetic 3D
@@ -193,89 +192,6 @@ test("virtual skeleton: a dropped shoulder follows the hip for 0.5 s, display on
     f.apply(lm, i / FPS);
   }
   assert.equal(f.estimates.has(11), false, "after 0.5 s it is hidden, not guessed");
-});
-
-test("registration: still frames make a profile; moving or cut-off frames say why", () => {
-  const r = new ProfileRecorder();
-  const size = { width: 1080, height: 1920 };
-  let t = 0;
-  const front = () => {
-    const lm = person({ world: true });
-    for (const [i, j] of [[11, 12], [13, 14], [15, 16], [23, 24], [25, 26], [27, 28]]) lm[j] = [lm[i][0] - 80, lm[i][1], 0.95, (lm[i][0] - 80) * M, lm[i][1] * M, 0];
-    return lm;
-  };
-  const moving = front();
-  r.collectFrame(front(), (t += 1 / FPS), "front", size);
-  // the whole body sways (the median joint moves 6 cm in one frame)
-  for (const i of [11, 12, 23, 24, 25, 26, 27, 28]) moving[i] = [moving[i][0] + 30, moving[i][1], 0.95, (moving[i][0] + 30) * M, moving[i][1] * M, 0];
-  assert.match(r.collectFrame(moving, (t += 1 / FPS), "front", size).reason, /움직/);
-  // a waving wrist alone does not stop the recording
-  const wave = front();
-  wave[15] = [wave[15][0] + 80, wave[15][1], 0.95, (wave[15][0] + 80) * M, wave[15][1] * M, 0];
-  r.collectFrame(front(), (t += 1 / FPS), "front", size);
-  assert.equal(r.collectFrame(wave, (t += 1 / FPS), "front", size).ok, true);
-  const cut = front();
-  cut[28] = [cut[28][0], 2000, 0.95, cut[28][0] * M, 4, 0];
-  assert.equal(r.collectFrame(cut, (t += 1 / FPS), "front", size).reason, "오른쪽 발목이 화면 밖에 있어요");
-  const hidden = front();
-  hidden[12][2] = 0.3;
-  assert.equal(r.collectFrame(hidden, (t += 1 / FPS), "front", size).reason, "오른쪽 어깨가 잘 안 보여요");
-  let frames = 0;
-  while (!r.done("front") && frames++ < 400) r.collectFrame(front(), (t += 1 / FPS), "front", size);
-  assert.ok(r.done("front"));
-  while (!r.done("side")) r.collectFrame(person({ world: true }), (t += 1 / FPS), "side", size);
-  const p = r.buildProfile("full");
-  assert.deepEqual(p.parts, { 어깨: true, 골반: true, 몸통: true, 팔: true, 다리: true });
-  assert.ok(Math.abs(p.bones["23-25"].median - 200 * M) < 1e-6);
-  assert.ok(p.earOffset !== null);
-});
-
-test("registration: a bone whose length keeps jumping around is not registered", () => {
-  const r = new ProfileRecorder();
-  let t = 0;
-  let k = 0;
-  while (!r.done("side")) {
-    const lm = person({ world: true });
-    const s = 1 + (k++ % 2 ? 0.3 : -0.3); // the shin reads 30% longer or shorter every other frame
-    lm[27] = [lm[25][0], lm[25][1] + 200 * s, 0.95, lm[25][0] * M, (lm[25][1] + 200 * s) * M, 0];
-    r.collectFrame(lm, (t += 1 / FPS), "side");
-    r.prev = null; // judge the length spread only, not the movement
-  }
-  const p = r.buildProfile();
-  assert.equal(p.bones["25-27"], undefined);
-  assert.ok(p.all["25-27"].variation > 0.12);
-  assert.ok(p.bones["23-25"]);
-});
-
-test("registration with a hidden arm: the rest is still usable", () => {
-  const r = new ProfileRecorder();
-  let t = 0;
-  while (!r.done("side")) r.collectFrame(person({ world: true, arms: false }), (t += 1 / FPS), "side");
-  const p = r.buildProfile();
-  assert.equal(p.parts.팔, false);
-  assert.equal(p.parts.다리 || p.parts.몸통, false, "side view alone has no far side");
-  assert.ok(p.bones["23-25"], "near thigh registered");
-});
-
-test("profile storage: round trip, and broken data never breaks the app", () => {
-  const mem = new Map();
-  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
-  assert.equal(loadProfile(storage), null);
-  const p = { version: 1, bones: { "23-25": { median: 0.42, mad: 0.01, n: 40 } } };
-  assert.ok(saveProfile(p, storage));
-  assert.deepEqual(loadProfile(storage), p);
-  mem.set(PROFILE_KEY, "{not json");
-  assert.equal(loadProfile(storage), null);
-  mem.set(PROFILE_KEY, JSON.stringify({ version: 99, bones: {} }));
-  assert.equal(loadProfile(storage), null);
-  mem.set(PROFILE_KEY, JSON.stringify({ version: 1, bones: { "23-25": { median: -1 } } }));
-  assert.equal(loadProfile(storage), null);
-  clearProfile(storage);
-  assert.equal(mem.has(PROFILE_KEY), false);
-  assert.deepEqual(partStatus(null), { 어깨: false, 골반: false, 몸통: false, 팔: false, 다리: false });
-  const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } };
-  assert.equal(loadProfile(throwing), null);
-  assert.equal(saveProfile(p, throwing), false);
 });
 
 test("a registered profile catches a wrong shoulder from the very first frame", () => {
