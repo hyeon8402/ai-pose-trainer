@@ -56,7 +56,7 @@ export function renderExerciseCard(w, entry, ei, prs, bare = false) {
   const prev = previousSets(state.data.workouts, entry.exId, w.id, gymFor(w, entry.exId));
   const muscles = exercise ? exercise.primary.map((m) => MUSCLES[m].name).join(" · ") : "";
   const camera = exercise?.camera
-    ? `<a class="btn small" href="camera.html?exercise=${encodeURIComponent(exercise.camera)}" title="카메라로 횟수 세기">📷</a>`
+    ? `<a class="btn small" href="camera.html?exercise=${encodeURIComponent(exercise.camera)}&ex=${encodeURIComponent(exercise.id)}" title="카메라로 횟수 세기">📷</a>`
     : "";
   const timeRow = kind === "time";
   const header = timeRow

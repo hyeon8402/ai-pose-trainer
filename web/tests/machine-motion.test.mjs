@@ -105,7 +105,7 @@ test("rail: a set that starts at the bottom still counts by picture down, not fi
 });
 
 test("timingStatus: knee bottom vs hip bottom", () => {
-  const a = { full: true, check: null, start: 101, end: 104, concentric: 2 }; // knee bottom 104 - 100 - 2 = 2.0 s
+  const a = { full: true, check: null, start: 101, end: 104, fromBottom: 2 }; // knee bottom 104 - 100 - 2 = 2.0 s
   assert.equal(timingStatus(a, 100, [{ bottom: 2.1 }]).status, "aligned");
   assert.equal(timingStatus(a, 100, [{ bottom: 2.5 }]).status, "review");
   assert.equal(timingStatus(a, 100, []).status, "unmatched");

@@ -147,14 +147,23 @@ export class PoseDetector {
   _fallbackToCpu() {
     if (this.delegate !== "GPU" || this._switching) return;
     this._switching = true;
-    this._make("CPU")
+    const broken = this.landmarker;
+    // `switching`: a promise while this goes on, so a video analysis can wait instead of losing frames
+    this.switching = this._make("CPU")
       .then((landmarker) => {
+        if (this.landmarker !== broken) return landmarker.close?.(); // another model came first
         this.landmarker = landmarker;
         this.delegate = "CPU";
+        try {
+          broken?.close?.();
+        } catch (_error) {
+          /* already closed */
+        }
       })
       .catch(() => {})
       .finally(() => {
         this._switching = false;
+        this.switching = null;
       });
   }
 }

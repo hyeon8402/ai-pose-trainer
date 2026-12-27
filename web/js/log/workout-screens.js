@@ -91,7 +91,7 @@ function renderFocus(w, i) {
     .join("");
   const recent = recentSessions(entry.exId, w.id, gym);
   const camera = e?.camera
-    ? `<a class="btn small cam-inline-btn" href="camera.html?exercise=${encodeURIComponent(e.camera)}" title="카메라로 횟수 세기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>AI 카운트</span></a>`
+    ? `<a class="btn small cam-inline-btn" href="camera.html?exercise=${encodeURIComponent(e.camera)}&ex=${encodeURIComponent(e.id)}" title="카메라로 횟수 세기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>AI 카운트</span></a>`
     : "";
   const sensorBtn = kind !== "time"
     ? `<a class="btn small cam-inline-btn sensor-inline-btn" href="sensor.html?ex=${encodeURIComponent(entry.exId)}" title="손목·바벨 센서로 횟수·속도 재기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/><path d="M9.5 12h1.5l1-2 1 4 1-2h.5"/></svg><span>센서</span></a>`

@@ -213,6 +213,7 @@ function normalizeCam(cam) {
     if (typeof cam[key] === "number" && Number.isFinite(cam[key])) out[key] = cam[key];
   }
   if (/^(live|file)-(lite|full|heavy)$/.test(cam.via)) out.via = cam.via;
+  if (/^\d{1,16}-\d{1,16}$/.test(cam.clip)) out.clip = cam.clip;
   return out;
 }
 
@@ -233,7 +234,9 @@ export function addCameraSet(data, { exId, kg = null, reps, startedAt, cam = {},
     delete w.planned;
     w.start = Math.min(startedAt ?? now, now);
   }
-  let entry = w.exercises.find((e) => e.exId === exId);
+  // the same exercise may be in the plan twice: the one with sets still to do comes first
+  const same = w.exercises.filter((e) => e.exId === exId);
+  let entry = same.find((e) => e.sets.some((x) => !x.done)) ?? same.at(-1);
   if (!entry) {
     entry = { exId, sets: [] };
     w.exercises.push(entry);
@@ -241,7 +244,10 @@ export function addCameraSet(data, { exId, kg = null, reps, startedAt, cam = {},
   // fill the first empty, unfinished set if there is one (pre-filled from last time), else add one
   const set = normalizeSet({ kg, reps, done: true, doneAt: now, cam });
   const empty = entry.sets.findIndex((x) => !x.done);
-  if (empty >= 0) entry.sets[empty] = { ...set, type: entry.sets[empty].type };
+  if (empty >= 0) {
+    const { type, grip, rest } = entry.sets[empty]; // what was planned for this set
+    entry.sets[empty] = normalizeSet({ ...set, type, grip, rest });
+  }
   else entry.sets.push(set);
   return w;
 }

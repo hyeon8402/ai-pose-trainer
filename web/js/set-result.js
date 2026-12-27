@@ -13,8 +13,9 @@ const r1 = (v) => (v === null ? undefined : Math.round(v * 10) / 10);
  *   lower  seconds going down
  *   via    how it was measured, e.g. "live-full". Another model or a gallery video reads the
  *          same set differently, so only equal `via` are compared.
+ *   clip   which video it was (gallery only), so that a video is never compared with itself
  */
-export function setNumbers(summary, via) {
+export function setNumbers(summary, via, clip) {
   const full = summary.attempts.filter((a) => a.full && !a.check);
   const speeds = nums(full.map((a) => a.meanVelocity)).filter((v) => v > 0);
   const speed = mean(speeds);
@@ -23,17 +24,18 @@ export function setNumbers(summary, via) {
     meanVelocity: speed === null ? undefined : Math.round(speed * 100) / 100,
     lower: r1(mean(nums(full.map((a) => a.eccentric)))),
     via,
+    ...(clip ? { clip } : {}),
   };
 }
 
 /** The newest saved set of this exercise finished before `before` and measured the same way. */
-export function lastMeasured(workouts, exId, via, before = Infinity) {
+export function lastMeasured(workouts, exId, via, before = Infinity, clip = null) {
   let best = null;
   for (const w of workouts) {
     for (const e of w.exercises) {
       if (e.exId !== exId) continue;
       for (const s of e.sets) {
-        if (!s.done || s.cam?.via !== via) continue;
+        if (!s.done || s.cam?.via !== via || (clip && s.cam.clip === clip)) continue;
         const at = s.doneAt ?? w.end ?? w.start;
         if (at < before && (!best || at >= best.at)) best = { at, kg: s.kg, reps: s.reps, cam: s.cam };
       }

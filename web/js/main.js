@@ -7,7 +7,7 @@ import { askConfirm } from "./ask.js";
 import { drawSkeleton } from "./draw.js";
 import { EXERCISES } from "./exercises.js";
 import { LandmarkFilter } from "./filter.js";
-import { findExercise } from "./log/catalog.js";
+import { exerciseList, findExercise } from "./log/catalog.js";
 import { CAMERA_TO_LOG, addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 import { fixMp4Duration } from "./mp4fix.js";
 import { PoseDetector } from "./pose.js";
@@ -49,7 +49,6 @@ const FEEDBACK_KO = {
   "Bring the handles to your chest": "손잡이를 가슴 쪽으로 당겨요",
   "Lower the bar to your chest": "바를 가슴까지 내려요",
   "Ready - lower the bar": "준비됐어요, 바를 내려 보세요",
-  Review: "다시 보기 · 결과에서 회차를 누르면 그 장면으로 가요",
 };
 // the counters also judge posture; the app counts only, so those messages are not shown as warnings
 const POSTURE = new Set(["Keep your chest up", "Keep your body aligned"]);
@@ -66,7 +65,6 @@ const el = {
   hud: $("hud"),
   reps: $("reps"),
   clock: $("clock"),
-  clockLabel: $("clock-label"),
   countdown: $("countdown"),
   feedback: $("feedback"),
   splash: $("splash"),
@@ -91,7 +89,6 @@ const el = {
   halfReps: $("half-reps"),
   lowerTime: $("lower-time"),
   liftSpeed: $("lift-speed"),
-  fps: $("fps"),
   tilt: $("tilt"),
   exRow: $("ex-row"),
   exName: $("ex-name"),
@@ -132,6 +129,10 @@ const app = {
   lastActive: 0, // seconds: last time someone was seen, or a session/recording ran
   file: null, // { url, name } while a video from the gallery is on screen
   reviewing: false, // the file has been analysed: playing it back only draws the skeleton
+  turn: 0, // goes up whenever the camera or a video is opened or closed; see stillMine()
+  switching: false, // the AI model is being changed: a set can't start on half of each
+  savedReps: null, // the result on screen is already in the log
+  logEx: null, // the log's exercise the camera was opened for (front squat, incline bench…)
   repTimes: [], // video time (s) at the end of each attempt, for jumping to a rep
 };
 
@@ -154,6 +155,9 @@ app.filter = new LandmarkFilter();
 // 운동 기록 화면의 📷 버튼에서 오면 그 운동을 미리 골라 둬요 (?exercise=Bench%20press)
 const askedExercise = new URLSearchParams(location.search).get("exercise");
 if (askedExercise && EXERCISES[askedExercise]) app.exerciseName = askedExercise;
+// &ex=front-squat: the same camera counter serves several exercises of the log
+const askedLogEx = new URLSearchParams(location.search).get("ex");
+if (askedLogEx && findExercise(askedLogEx, exerciseList(loadLog()))?.camera === app.exerciseName) app.logEx = askedLogEx;
 app.counter = newCounter(app.exerciseName);
 
 /** A counter for the exercise, set to the user's height from the workout log settings. */
@@ -210,18 +214,29 @@ function buildPicker() {
   }
 }
 
+/** Forget the last set's count, times and frames (the counter itself is reset by the caller). */
+function clearSet() {
+  app.seenCount = 0;
+  app.lastElapsed = 0;
+  app.repTimes = [];
+  app.frameLog = null;
+  app.savedReps = null;
+  setText(el.reps, 0);
+}
+
 function selectExercise(name) {
   if (app.running || name === app.exerciseName) return;
   app.exerciseName = name;
+  app.logEx = null;
   app.counter = newCounter(name);
-  app.seenCount = 0;
-  app.lastElapsed = 0;
+  clearSet();
   for (const button of el.picker.children) {
     button.setAttribute("aria-checked", String(button.dataset.exercise === name));
   }
   setText(el.exName, EXERCISE_KO[name] ?? name);
   toggleExercises(false);
   renderGuide();
+  renderControls(); // an analysed video now has to be analysed again
 }
 
 // ---- camera ------------------------------------------------------------------
@@ -243,10 +258,27 @@ function explainCameraError(error) {
 }
 
 /**
+ * Opening the camera or a video waits several times (model, permission, first picture). Take a
+ * number first and check it after every wait: when the page was left or something else was
+ * opened meanwhile, the number is no longer the newest and the rest must not happen.
+ */
+const newTurn = () => (app.turn += 1);
+const stillMine = (turn) => turn === app.turn;
+
+/** The AI model, loaded once: two buttons pressed in a row share one load. */
+let loadingDetector = null;
+async function ensureDetector() {
+  if (app.detector) return app.detector;
+  loadingDetector ??= PoseDetector.create(app.heavy ? "heavy" : "full", heavyProgress).finally(() => (loadingDetector = null));
+  app.detector = await loadingDetector;
+  return app.detector;
+}
+
+/**
  * Open the camera. `exact` insists on that camera (used when flipping); otherwise it is
  * only a preference, so a laptop with one webcam still works.
  */
-async function openStream(facing, exact = false) {
+async function openStream(facing, turn, exact = false) {
   // Release the current camera FIRST: many phones cannot open a second camera while
   // the first one is still running.
   if (app.stream) {
@@ -261,12 +293,19 @@ async function openStream(facing, exact = false) {
     },
     audio: false,
   });
+  if (!stillMine(turn)) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new DOMException("closed meanwhile", "AbortError");
+  }
   app.stream = stream;
+  // another app took the camera, or it was unplugged
+  stream.getVideoTracks()[0].addEventListener("ended", () => app.stream === stream && stopCamera("카메라가 꺼졌어요. 다시 켜 주세요."));
   el.video.srcObject = stream;
   await el.video.play();
   if (!el.video.videoWidth) {
     await new Promise((resolve) => el.video.addEventListener("loadedmetadata", resolve, { once: true }));
   }
+  if (!stillMine(turn)) throw new DOMException("closed meanwhile", "AbortError"); // stopCamera already closed it
 
   const { videoWidth: w, videoHeight: h } = el.video;
   el.canvas.width = w;
@@ -293,6 +332,7 @@ async function enableCamera() {
       "카메라를 쓰려면 보안 연결(https)이 필요해요. https 주소로 열어 주세요.";
     return;
   }
+  const turn = newTurn();
   el.btnCamera.disabled = true;
   el.btnCamera.textContent = "불러오는 중...";
 
@@ -305,17 +345,21 @@ async function enableCamera() {
   }
 
   try {
-    if (!app.detector) {
-      setStatus("AI 모델 불러오는 중...");
-      try {
-        if (app.heavy) setStatus("정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)");
-        app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full", heavyProgress);
-      } catch (error) {
-        throw Object.assign(new Error("model"), { cause: error, isModelError: true });
-      }
+    setStatus(app.detector ? "카메라 켜는 중..." : app.heavy ? "정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)" : "AI 모델 불러오는 중...");
+    try {
+      await ensureDetector();
+    } catch (error) {
+      throw Object.assign(new Error("model"), { cause: error, isModelError: true });
     }
-    await openStream(app.facing);
+    if (!stillMine(turn)) return;
+    // a video analysis leaves the big model loaded: go back to the one chosen for the camera
+    await ensureModel(app.heavy ? "heavy" : "full");
+    if (!stillMine(turn)) return;
+    app.counter.reset();
+    clearSet();
+    await openStream(app.facing, turn);
   } catch (error) {
+    if (!stillMine(turn)) return;
     el.splashError.textContent = error.isModelError
       ? "AI 모델을 불러오지 못했어요. 인터넷 연결을 확인해 주세요 (처음 한 번은 필요해요)."
       : explainCameraError(error);
@@ -330,13 +374,12 @@ async function enableCamera() {
   for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel, el.btnCameraOff]) {
     button.disabled = false;
   }
-  if (app.heavy && app.detector.modelName !== "heavy") {
-    app.heavy = false; // could not load it: show the switch as off
-    notify("정확도 우선 모델을 못 불러와서 기본 모델로 시작했어요", 5000);
-  }
+  const noHeavy = app.heavy && app.detector.modelName !== "heavy";
+  if (noHeavy) app.heavy = false; // could not load it: show the switch as off
   renderModel();
   renderControls();
   setStatus(readyText());
+  if (noHeavy) notify("정확도 우선 모델을 못 불러와서 기본 모델로 시작했어요", 5000);
   app.lastActive = nowSeconds();
   if (app.loopId === null) app.loopId = requestAnimationFrame(loop);
 }
@@ -346,16 +389,15 @@ async function enableCamera() {
  * model stays loaded, so turning it back on is quick. A recording is saved first.
  */
 function stopCamera(message = "") {
-  if (!app.stream) return;
+  newTurn(); // a camera still being opened must not come on after this
   if (app.rec) stopRecording();
   if (app.running) stopSession();
-  app.stream.getTracks().forEach((track) => track.stop());
+  app.stream?.getTracks().forEach((track) => track.stop());
   app.stream = null;
   el.video.srcObject = null;
   if (app.loopId !== null) cancelAnimationFrame(app.loopId);
   app.loopId = null;
   ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
-  clearTimeout(app.statusTimer);
   for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel, el.btnCameraOff]) {
     button.disabled = true;
   }
@@ -365,6 +407,7 @@ function stopCamera(message = "") {
   el.btnCamera.textContent = "카메라 켜기";
   el.splashError.textContent = message;
   el.splashError.classList.toggle("info", Boolean(message));
+  clearTimeout(app.statusTimer);
   setStatus("카메라 꺼짐");
   renderControls();
 }
@@ -377,20 +420,24 @@ function stopCamera(message = "") {
  */
 async function analyseFile(file) {
   if (!file) return;
-  if (app.stream) stopCamera();
+  stopCamera(); // also one that is still being opened
   if (app.file) closeFile(false);
-  el.splashError.textContent = "";
+  const turn = newTurn();
   try {
-    if (!app.detector) {
-      setStatus("AI 모델 불러오는 중...");
-      app.detector = await PoseDetector.create(app.heavy ? "heavy" : "full", heavyProgress);
-    }
+    if (!app.detector) setStatus("AI 모델 불러오는 중...");
+    await ensureDetector();
   } catch (_error) {
+    if (!stillMine(turn)) return;
+    setStatus("카메라 꺼짐");
     el.splashError.textContent = "AI 모델을 불러오지 못했어요. 인터넷 연결을 확인해 주세요 (처음 한 번은 필요해요).";
     return;
   }
+  if (!stillMine(turn)) return;
   const url = URL.createObjectURL(file);
-  app.file = { url, name: file.name };
+  // clip: the same video analysed again is not "the last set" to compare with (set-result.js)
+  app.file = { url, name: file.name, clip: `${file.lastModified || 0}-${file.size}` };
+  app.counter.reset();
+  clearSet();
   const video = el.video;
   video.srcObject = null;
   video.loop = false;
@@ -402,11 +449,14 @@ async function analyseFile(file) {
       video.addEventListener("loadeddata", resolve, { once: true });
       video.addEventListener("error", () => reject(video.error), { once: true });
     });
+    await knowDuration(video);
   } catch (_error) {
-    closeFile(false);
+    if (!stillMine(turn)) return;
+    closeFile();
     el.splashError.textContent = "이 영상을 열지 못했어요. 폰으로 찍은 MP4 영상으로 다시 골라 주세요.";
     return;
   }
+  if (!stillMine(turn)) return;
   const { videoWidth: w, videoHeight: h } = video;
   el.canvas.width = w;
   el.canvas.height = h;
@@ -442,10 +492,8 @@ async function ensureModel(name) {
   try {
     await app.detector.useModel(name);
   } catch (_error) {
-    notify(`${MODEL_KO[name]} 모델을 못 불러와서 ${MODEL_KO[app.detector.modelName]} 모델로 분석해요`, 5000);
+    notify(`${MODEL_KO[name]} 모델을 못 불러와서 ${MODEL_KO[app.detector.modelName]} 모델을 써요`, 5000);
   }
-  app.heavy = app.detector.modelName === "heavy";
-  renderModel();
   return app.detector.modelName;
 }
 
@@ -454,6 +502,21 @@ function drawFromLog(t) {
   const log = app.frameLog;
   const i = Math.max(0, Math.min(log.length - 1, Math.round(t * FILE_FPS)));
   drawSkeleton(ctx, log[i].lm, el.canvas.width, el.canvas.height);
+}
+
+/** A recording made by a browser may not say how long it is: jump to its end to find out. */
+async function knowDuration(video) {
+  if (Number.isFinite(video.duration) && video.duration > 0) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 4000);
+    video.addEventListener("durationchange", () => {
+      if (!Number.isFinite(video.duration)) return;
+      clearTimeout(timer);
+      resolve();
+    });
+    video.currentTime = 1e7;
+  });
+  if (!Number.isFinite(video.duration)) throw new Error("no duration");
 }
 
 /** Seek the paused video to time t and wait until that frame is ready. */
@@ -477,20 +540,19 @@ async function runFile(model) {
   video.controls = false;
   app.reviewing = false;
   app.running = true;
-  renderControls();
-  const used = await ensureModel(model);
-  if (!app.file || !app.running) return;
-  app.filter = new LandmarkFilter(); // fresh bone lengths for this video
-  app.lastVideoTime = -1;
-  app.repTimes = [];
+  // the last video's numbers go first: a stop while the model loads must not show them
   app.counter.reset();
-  app.seenCount = 0;
-  app.lastElapsed = 0;
-  app.frameLog = []; // the model runs once; the other way is replayed from these frames
+  clearSet();
   const run = Symbol("file run");
   app.fileRun = run;
+  keepScreenAwake(true);
+  renderControls();
+  const used = await ensureModel(model);
+  if (app.fileRun !== run || !app.file || !app.running) return;
+  app.filter = new LandmarkFilter(); // fresh bone lengths for this video
+  app.lastVideoTime = -1;
+  app.frameLog = [];
   const base = performance.now() / 1000 + 1; // timestamps keep increasing across runs
-  app.fileBase = base;
   app.fileModel = used;
   app.runStart = base;
   app.fileNow = base;
@@ -503,7 +565,12 @@ async function runFile(model) {
     if (app.fileRun !== run || !app.file || !app.running) return;
     const now = base + t;
     app.fileNow = now;
-    const raw = app.detector.detect(video, now * 1000);
+    let raw = app.detector.detect(video, now * 1000);
+    if (app.detector.switching) {
+      await app.detector.switching; // the GPU failed: this frame again on the CPU
+      if (app.fileRun !== run || !app.file || !app.running) return;
+      raw = app.detector.detect(video, now * 1000);
+    }
     const landmarks = app.filter.apply(raw, now);
     app.frameLog.push({ t, lm: landmarks });
     drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
@@ -522,12 +589,14 @@ async function runFile(model) {
 
 function onFileEnded() {
   if (!app.file || app.reviewing) return;
+  const analysed = Boolean(app.frameLog?.length);
   app.fileRun = null;
   if (app.running) stopSession();
   app.reviewing = true;
   el.video.controls = true;
-  setStatus(app.counter.attempts.length ? "분석 끝" : "반복을 못 찾았어요");
-  if (!app.counter.attempts.length) notify("반복을 찾지 못했어요. 옆에서, 머리부터 발끝까지 찍었는지 확인해 주세요", 6000);
+  const found = app.counter.attempts.length;
+  setStatus(!analysed ? "분석을 멈췄어요" : found ? "분석 끝" : "반복을 못 찾았어요");
+  if (analysed && !found) notify("반복을 찾지 못했어요. 옆에서, 머리부터 발끝까지 찍었는지 확인해 주세요", 6000);
   renderControls();
 }
 
@@ -537,11 +606,13 @@ function closeFile(showSplash = true) {
   app.exporting?.abort();
   if (app.running) {
     app.running = false;
-    app.counter.finish(nowSeconds());
+    keepScreenAwake(false);
   }
+  newTurn();
   app.fileRun = null;
+  app.counter.reset(); // nothing of this video stays on the screen or in the next set
+  clearSet();
   el.video.pause();
-  el.video.removeEventListener("ended", onFileEnded);
   el.video.removeAttribute("src");
   el.video.controls = false;
   el.video.load();
@@ -556,12 +627,15 @@ function closeFile(showSplash = true) {
     el.hud.hidden = true;
     el.splash.hidden = false;
     for (const button of [el.btnStart, el.btnReset, el.btnFlip, el.btnRec, el.btnModel, el.btnCameraOff]) button.disabled = true;
+    el.btnCamera.disabled = false;
+    el.btnCamera.textContent = "카메라 켜기";
+    el.splashError.textContent = "";
+    clearTimeout(app.statusTimer);
     setStatus("카메라 꺼짐");
     renderControls();
   }
 }
 
-/** Jump the analysed video to rep i (a moment before it starts) and play it. */
 // ---- 뼈대 영상 저장 (분석한 영상 + 뼈대·횟수를 MP4로) ----------------------------------
 /** Press once to make it, again while it runs to cancel. */
 async function exportVideo() {
@@ -570,6 +644,7 @@ async function exportVideo() {
   const ac = new AbortController();
   app.exporting = ac;
   const video = el.video;
+  const file = app.file;
   const back = video.currentTime;
   video.pause();
   video.controls = false;
@@ -591,7 +666,7 @@ async function exportVideo() {
     if (error?.name === "AbortError") notify("뼈대 영상 만들기를 멈췄어요", 3000);
     else notify(error?.name === "NotSupportedError" ? error.message : "뼈대 영상을 만들지 못했어요", 5000);
   } finally {
-    if (app.file) {
+    if (app.file === file) { // another video may be open by now
       await seekTo(video, back);
       video.controls = true;
       app.lastVideoTime = -1;
@@ -607,6 +682,7 @@ function exportLabel(p) {
   el.btnExport.setAttribute("aria-label", p == null ? "뼈대와 횟수가 그려진 영상으로 저장" : "뼈대 영상 만들기 취소");
 }
 
+/** Jump the analysed video to rep i (a moment before it starts) and play it. */
 function jumpToRep(i) {
   const end = app.repTimes[i];
   const a = app.counter.attempts[i];
@@ -622,30 +698,33 @@ function jumpToRep(i) {
 function notify(message, ms = 3500) {
   setStatus(message);
   clearTimeout(app.statusTimer);
-  app.statusTimer = setTimeout(() => setStatus(readyText()), ms);
+  app.statusTimer = setTimeout(() => setStatus(app.stream ? readyText() : app.file ? (app.reviewing ? "분석 끝" : "") : "카메라 꺼짐"), ms);
 }
 
 async function flipCamera() {
   if (app.running) return;
+  const turn = newTurn();
   if (app.rec) stopRecording(); // the video size can change with the camera
   const previous = app.facing;
   const target = previous === "user" ? "environment" : "user";
   el.btnFlip.disabled = true;
   setStatus("카메라 바꾸는 중...");
   try {
-    await openStream(target, true);
+    await openStream(target, turn, true);
     notify(target === "user" ? "전면 카메라" : "후면 카메라");
   } catch (error) {
     // Go back to the camera that was working, then explain what happened.
+    if (!stillMine(turn)) return;
     try {
-      await openStream(previous);
+      await openStream(previous, turn);
     } catch (_ignored) {
-      /* keep going: the message below tells the user */
+      if (stillMine(turn)) stopCamera("카메라를 다시 열지 못했어요. 카메라 켜기를 눌러 주세요.");
+      return;
     }
     const noOtherCamera = error && (error.name === "OverconstrainedError" || error.name === "NotFoundError");
     notify(noOtherCamera ? "다른 카메라가 없어요" : "카메라를 바꾸지 못했어요");
   } finally {
-    el.btnFlip.disabled = false;
+    renderControls();
   }
 }
 
@@ -653,7 +732,9 @@ async function flipCamera() {
 // 폰이 얼마나 기울어져 세워졌는지 알아야 몸통(등받이) 각도를 '진짜 수직' 기준으로 잴 수 있어요.
 
 /** iPhone needs permission from a tap; Android just starts sending. */
+let tiltOn = false; // one listener for the page, however often the camera is turned on
 async function startTiltSensor() {
+  if (tiltOn) return;
   if (!("DeviceOrientationEvent" in window)) return;
   try {
     if (typeof DeviceOrientationEvent.requestPermission === "function") {
@@ -663,6 +744,8 @@ async function startTiltSensor() {
   } catch (_error) {
     return;
   }
+  if (tiltOn) return;
+  tiltOn = true;
   window.addEventListener("deviceorientation", (event) => {
     if (event.beta === null || event.gamma === null) return;
     app.orientation = { beta: event.beta, gamma: event.gamma };
@@ -704,10 +787,13 @@ function phoneTilt(up) {
 async function keepScreenAwake(on) {
   try {
     if (on && "wakeLock" in navigator) {
-      app.wakeLock = await navigator.wakeLock.request("screen");
-    } else if (app.wakeLock) {
-      await app.wakeLock.release();
+      const lock = await navigator.wakeLock.request("screen");
+      if (app.running && !app.wakeLock) app.wakeLock = lock;
+      else await lock.release(); // the set was cancelled while asking
+    } else if (!on && app.wakeLock) {
+      const lock = app.wakeLock;
       app.wakeLock = null;
+      await lock.release();
     }
   } catch (_error) {
     /* not supported or refused: not important */
@@ -722,13 +808,13 @@ function prepSeconds() {
 const autoRecOn = () => loadSetting("rec-on-start") === "on";
 
 function startSession() {
+  if (app.switching || !app.stream) return;
   app.counter.reset();
+  clearSet();
   app.sessionStartedAt = app.measuredFrom = Date.now();
-  app.seenCount = 0;
-  app.lastElapsed = 0;
-  app.runStart = nowSeconds() + (app.file ? COUNTDOWN_SECONDS : prepSeconds());
+  app.runStart = nowSeconds() + prepSeconds();
   // "시작할 때 녹화": starts when the countdown ends; a recording already running is left alone
-  app.autoRecPending = !app.file && autoRecOn() && !app.rec;
+  app.autoRecPending = autoRecOn() && !app.rec;
   app.running = true;
   keepScreenAwake(true);
   renderControls();
@@ -741,23 +827,13 @@ function stopSession() {
   app.autoRecPending = false;
   if (app.rec?.auto) stopRecording(); // only the recording the set started; a manual one goes on
   app.counter.finish(now);
+  // a rep cut off by the end is added by finish(): it needs its place in the video too
+  while (app.file && app.repTimes.length < app.counter.attempts.length) app.repTimes.push(Math.max(0, now - app.runStart));
   keepScreenAwake(false);
   renderControls();
   if (app.counter.attempts.length) showResult();
 }
 
-function resetSession() {
-  app.autoRecPending = false;
-  if (app.rec?.auto) stopRecording();
-  if (app.running) {
-    app.running = false;
-    keepScreenAwake(false);
-  }
-  app.counter.reset();
-  app.seenCount = 0;
-  app.lastElapsed = 0;
-  renderControls();
-}
 
 // ---- 모델 바꾸기 (정확도 우선 = heavy) ----------------------------------------------
 function renderModel() {
@@ -765,9 +841,10 @@ function renderModel() {
 }
 
 async function toggleModel() {
-  if (app.running || !app.detector) return;
+  if (app.running || app.switching || !app.detector) return;
   const want = !app.heavy;
-  el.btnModel.disabled = true;
+  app.switching = true;
+  renderControls();
   setStatus(want ? "정확도 우선 모델 불러오는 중... (처음엔 오래 걸려요)" : "기본 모델로 바꾸는 중...");
   try {
     await app.detector.useModel(want ? "heavy" : "full");
@@ -779,9 +856,10 @@ async function toggleModel() {
   } catch (_error) {
     notify("모델을 바꾸지 못했어요. 인터넷 연결을 확인해 주세요", 5000);
   } finally {
-    el.btnModel.disabled = app.running;
+    app.switching = false;
     renderModel();
-    app.filter = new LandmarkFilter(); // registered lengths depend on the model
+    renderControls();
+    app.filter = new LandmarkFilter(); // bone lengths differ between the models
   }
 }
 
@@ -796,11 +874,11 @@ function renderControls() {
   cl.toggle("cam-review", Boolean(app.file && app.reviewing && app.frameLog?.length));
   cl.toggle("cam-exporting", Boolean(app.exporting));
   if (app.file) el.btnReset.disabled = el.btnStart.disabled = Boolean(app.exporting);
+  else el.btnStart.disabled = !app.stream || app.switching;
   startLabel();
-  el.btnReset.textContent = app.file ? "영상 닫기" : "초기화";
   el.btnStart.classList.toggle("stop", app.running);
-  el.btnFlip.disabled = app.running || Boolean(app.file) || Boolean(app.rec); // a recording would split
-  el.btnModel.disabled = app.running || !app.detector;
+  el.btnFlip.disabled = app.running || !app.stream || Boolean(app.rec); // a recording would split
+  el.btnModel.disabled = app.running || app.switching || !app.stream;
   el.btnFile.disabled = app.running || Boolean(app.rec);
   el.autoRec.disabled = el.prep.disabled = app.running;
   $("cam-settings-lock").hidden = !app.running;
@@ -812,7 +890,7 @@ function renderControls() {
 /** 시작 / 취소 (준비 중) / 세트 종료, and "시작 + 녹화" when the set will record. */
 function startLabel(now = nowSeconds()) {
   let t;
-  if (app.file) t = app.running ? "분석 멈추기" : "결과 보기";
+  if (app.file) t = app.running ? "분석 멈추기" : app.counter.attempts.length ? "결과 보기" : "다시 분석";
   else if (!app.running) t = autoRecOn() && !app.rec ? "시작 + 녹화" : "시작";
   else if (now < app.runStart) t = `취소 (${Math.ceil(app.runStart - now)})`;
   else t = "세트 종료";
@@ -1055,13 +1133,13 @@ function loop() {
   const video = el.video;
   if (app.file && app.running) return; // runFile() handles the frames itself
   if (video.readyState < 2 || video.currentTime === app.lastVideoTime) return;
-  if (app.file && app.reviewing && app.frameLog?.length) {
-    // play back what was analysed (no new detection): either way, or both on top
-    app.lastVideoTime = video.currentTime;
-    drawFromLog(video.currentTime);
+  app.lastVideoTime = video.currentTime;
+  if (app.file) {
+    // play back what was analysed (no new detection)
+    if (app.frameLog?.length) drawFromLog(video.currentTime);
+    else ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
     return;
   }
-  app.lastVideoTime = video.currentTime;
 
   const nowMs = performance.now();
   const dt = nowMs - app.lastFrameMs;
@@ -1072,14 +1150,14 @@ function loop() {
   const landmarks = app.filter.apply(raw, nowMs / 1000);
   const nowS = nowMs / 1000;
   if (landmarks || app.running || app.rec) app.lastActive = nowS;
-  if (!app.file && nowS - app.lastActive > IDLE_OFF_SECONDS) {
+  if (nowS - app.lastActive > IDLE_OFF_SECONDS) {
     stopCamera("한동안 아무도 안 보여서 카메라를 껐어요.");
     return;
   }
   drawSkeleton(ctx, landmarks, el.canvas.width, el.canvas.height);
 
   const now = nowMs / 1000;
-  const up = app.file ? null : upInCamera(); // the phone's tilt now says nothing about a saved video
+  const up = upInCamera();
   app.counter.setUp(up);
   app.up = up;
   let state;
@@ -1087,17 +1165,20 @@ function loop() {
     state = app.counter.update(landmarks, now);
     if (state.count > app.seenCount) celebrateRep();
     app.seenCount = state.count;
-    while (app.file && app.repTimes.length < app.counter.attempts.length) app.repTimes.push(video.currentTime);
   } else {
     state = {
       count: app.counter.count,
       angle: null,
-      feedback: app.reviewing ? "Review" : app.running ? "Get ready..." : "Press Start",
+      feedback: app.running ? "Get ready..." : "Press Start",
       feedbackOk: true,
       torso: null,
     };
   }
   render(state, now);
+  if (app.autoRecPending && app.running && now >= app.runStart) {
+    app.autoRecPending = false;
+    if (!app.rec) startRecording(true);
+  }
   if (app.rec) drawRecordingFrame(state, now);
 }
 
@@ -1111,14 +1192,9 @@ function render(state, now) {
   setText(el.clock, fmtTime(elapsed));
   setText(el.countdown, app.running && !counting ? Math.ceil(app.runStart - now) : "");
   if (!app.file) startLabel(now);
-  if (app.autoRecPending && counting) {
-    app.autoRecPending = false;
-    if (!app.rec) startRecording(true);
-  }
 
   const attempts = app.counter.attempts;
   setText(el.halfReps, attempts.filter((a) => !a.full).length);
-  if (el.fps) setText(el.fps, app.fps ? Math.round(app.fps) : "-");
 
   // 마지막 반복의 정보
   const last = lastRepNumbers();
@@ -1154,27 +1230,28 @@ function lastRepLine() {
 // ---- 세트 결과 화면 --------------------------------------------------------------
 const n1 = (v, d = 1) => (v == null ? "-" : (Math.round(v * 10 ** d) / 10 ** d).toString());
 
+const SAVED = "저장했어요 ✓ (기록 앱의 오늘 운동)";
 function showResult() {
   const s = app.counter.summary();
-  const numbers = setNumbers(s, measuredVia());
-  const logEx = findExercise(CAMERA_TO_LOG[app.exerciseName]);
+  const numbers = setNumbers(s, measuredVia(), app.file?.clip);
+  const logEx = findExercise(logExId(), exerciseList(loadLog()));
   const workouts = loadLog().workouts;
-  const was = logEx ? lastMeasured(workouts, logEx.id, numbers.via, app.measuredFrom) : null;
+  const was = logEx ? lastMeasured(workouts, logEx.id, numbers.via, app.measuredFrom, numbers.clip) : null;
   const lastKg = workouts.flatMap((w) => w.exercises.filter((e) => e.exId === logEx?.id).flatMap((e) => e.sets)).filter((x) => x.done && x.kg).at(-1)?.kg ?? "";
   const loss = numbers.velocityLoss;
   const notes = [s.halfReps && `덜 내려간 ${s.halfReps}회`, s.checkReps && `확인 필요 ${s.checkReps}회`].filter(Boolean).join(" · ");
   $("result-body").innerHTML = `
-    <div class="res-head"><h2 id="result-title" tabindex="-1" autofocus>${EXERCISE_KO[app.exerciseName] ?? app.exerciseName}</h2><span>${fmtTime(app.lastElapsed)}</span></div>
+    <div class="res-head"><h2 id="result-title" tabindex="-1" autofocus>${logEx?.name ?? EXERCISE_KO[app.exerciseName]}</h2><span>${fmtTime(app.lastElapsed)}</span></div>
     <div class="res-main">
       <div><b>${s.reps}<small>회</small></b><span>${notes || "완료"}</span></div>
-      <div><b>${loss == null ? "-" : `${loss}<small>%</small>`}</b><span>${loss == null ? "속도 저하 (3회부터)" : "처음보다 느려짐"}</span></div>
+      <div><b>${loss == null ? "-" : `${loss}<small>%</small>`}</b><span>${loss == null ? (s.reps < 3 ? "속도 저하 (3회부터)" : "빠르기를 못 쟀어요") : "처음보다 느려짐"}</span></div>
     </div>
     ${barsHtml(app.counter.attempts)}
     ${s.reps ? compareCard(was, numbers) : '<p class="legend-line">센 반복이 없어요. 끝까지 내려갔다가 끝까지 올라오면 한 회로 세요.</p>'}
     ${s.checkReps ? '<p class="legend-line">? = 확인 필요. 장면이 갑자기 바뀌었거나 올라오는 데 너무 오래 걸려서 세지 않았어요.</p>' : ""}
     ${logEx && s.reps ? `<div class="save-row">
       <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${logEx.kind === "weight" ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
-      <button class="btn primary" style="flex:1" type="button" id="save-log">운동 기록에 ${s.reps}회 저장</button></div>` : ""}
+      <button class="btn primary" style="flex:1" type="button" id="save-log" ${app.savedReps === s.reps ? "disabled" : ""}>${app.savedReps === s.reps ? SAVED : `운동 기록에 ${s.reps}회 저장`}</button></div>` : ""}
     ${app.file && app.frameLog?.length && !app.running ? '<button class="btn" type="button" id="result-export">🎬 뼈대 영상 저장</button>' : ""}
     <button class="btn" type="button" id="close-result">닫기</button>`;
   if (app.rec) $("result-body").insertAdjacentHTML("afterbegin", '<button class="btn rec-on" type="button" id="result-stop-rec">녹화 중지 (아직 녹화 중이에요)</button>');
@@ -1183,6 +1260,8 @@ function showResult() {
   dialog.scrollTop = 0;
 }
 
+/** The exercise in the log this set belongs to. */
+const logExId = () => app.logEx ?? CAMERA_TO_LOG[app.exerciseName];
 /** How this set was measured; only sets measured the same way are compared (set-result.js). */
 const measuredVia = () => (app.file ? `file-${app.fileModel}` : `live-${app.detector?.modelName ?? "full"}`);
 
@@ -1215,14 +1294,15 @@ $("result-body").addEventListener("click", async (event) => {
     const kgValue = $("save-kg").value;
     const data = loadLog();
     addCameraSet(data, {
-      exId: CAMERA_TO_LOG[app.exerciseName],
+      exId: logExId(),
       kg: kgValue === "" ? null : Number(kgValue),
       reps: s.reps,
       startedAt: app.sessionStartedAt,
-      cam: setNumbers(s, measuredVia()),
+      cam: setNumbers(s, measuredVia(), app.file?.clip),
     });
     if (saveLog(data)) {
-      event.target.textContent = "저장했어요 ✓ (기록 앱의 오늘 운동)";
+      app.savedReps = s.reps; // opening the result again must not offer it a second time
+      event.target.textContent = SAVED;
       event.target.disabled = true;
     } else {
       notify("저장하지 못했어요");
@@ -1239,12 +1319,11 @@ el.btnStart.addEventListener("click", () => {
       el.video.pause();
       return onFileEnded();
     }
-    if (app.counter.attempts.length) return showResult();
-    return;
+    return app.counter.attempts.length ? showResult() : runFile(FILE_MODEL);
   }
   app.running ? stopSession() : startSession();
 });
-el.btnReset.addEventListener("click", () => (app.file ? closeFile() : resetSession()));
+el.btnReset.addEventListener("click", () => closeFile());
 el.btnFile.addEventListener("click", () => {
   if (el.settings.open) el.settings.close();
   el.fileInput.click();
@@ -1265,7 +1344,7 @@ el.btnCameraOff.addEventListener("click", () => stopCamera());
 // 탭을 닫거나 다른 앱으로 가면 카메라를 꺼요 (녹화 중이면 거기까지 저장해요).
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
-  if (app.file) {
+  if (app.file && !app.stream) {
     if (!app.running) el.video.pause(); // the analysis itself goes on frame by frame
     return;
   }

@@ -197,8 +197,8 @@ test("no rep's lowering is timed from before the previous attempt ended (user's 
   for (const [video, v] of Object.entries(MINE)) for (const model of ["heavy", "full"]) for (const pick of [false, true]) {
     const A = replay(load(video, model), { pick, W: v.W, H: v.H }).attempts;
     A.forEach((a, i) => {
-      if (!i || a.eccentric == null || a.concentric == null) return;
-      const lowerFrom = a.end - a.concentric - a.eccentric;
+      if (!i || a.eccentric == null || a.fromBottom == null) return;
+      const lowerFrom = a.end - a.fromBottom - a.eccentric;
       assert.ok(lowerFrom >= A[i - 1].end - 1e-6, `${video} ${model} ${pick ? "pick" : "base"} rep ${i + 1}: lowering from ${lowerFrom - 100} < previous end ${A[i - 1].end - 100}`);
     });
   }
@@ -209,11 +209,18 @@ test("hip-finished reps record how they finished and take speed from the top, no
   const done = c.attempts.filter((a) => a.full);
   assert.ok(done.every((a) => a.doneBy === "hip"));
   done.forEach((a) => assert.ok(a.confirmedAt - a.end > 0.1 && a.confirmedAt - a.end < 0.3));
-  // 0.226 before (distance measured at the confirming frame, already lower again)
-  assert.ok(Math.abs(done[0].meanVelocity - 0.236) < 0.005, `${done[0].meanVelocity}`);
+  // 0.226 before (distance measured at the confirming frame, already lower again), 0.236 while
+  // the moment spent at the bottom still counted as coming up
+  assert.ok(done[0].meanVelocity > 0.24 && done[0].meanVelocity < 0.3, `${done[0].meanVelocity}`);
 });
 
 for (const [model, n] of [["heavy", 6], ["full", 7]]) test(`my42071 at 15 fps (a slow phone), ${model}: ${n} reps (was 3-4 before time-based smoothing)`, () => {
   const c = replay(load("my42071", model), { pick: false, W: 574, H: 578, fps: 15 });
   assert.equal(c.count, n);
+});
+
+test("both models agree how much slower the set got (a pause at the bottom is not a slow lift)", () => {
+  // before: 20 % and 0 % for the very same video
+  const [heavy, full] = ["heavy", "full"].map((m) => replay(load("my42071", m), { pick: false, W: 574, H: 578 }).summary().velocityLoss);
+  assert.ok(Math.abs(heavy - full) < 6, `${heavy} vs ${full}`);
 });

@@ -246,6 +246,7 @@ export class Exercise {
     this._speed = 0;
     this._bottomT = null;
     this._bottomP = null;
+    this._liftT = this._liftP = null; // when and where the way up began
     this._peakV = 0;
     this._asymSum = 0;
     this._asymN = 0;
@@ -566,10 +567,12 @@ export class Exercise {
     let eccentric = bottomT !== null && this._ecStart != null ? bottomT - this._ecStart : null;
     // under 0.1 s means the lowering was not seen (e.g. counting began mid-rep): not measured
     if (eccentric !== null && eccentric < 0.1) eccentric = null;
-    const concentric = bottomT !== null ? this._t - bottomT : null;
-    const travel = this._bottomP && this._p ? Math.hypot(...this._p.map((v, i) => v - this._bottomP[i])) : null;
+    const fromBottom = bottomT !== null ? this._t - bottomT : null; // a pause at the bottom included
+    const concentric = this._liftT !== null ? this._t - this._liftT : null; // from when it really went up
+    const travel = this._liftP && this._p ? Math.hypot(...this._p.map((v, i) => v - this._liftP[i])) : null;
     const motion = {
       eccentric, // seconds going down
+      fromBottom,
       concentric, // seconds coming up
       travelCm: travel === null ? null : travel * 100,
       meanVelocity: travel !== null && concentric > 0 ? travel / concentric : null, // m/s
@@ -595,14 +598,14 @@ export class Exercise {
       backView: this._away > 0,
       torsoSeen: this._torsoStates ? { ...this._torsoStates } : null, // frames: both / one side / held / missing
       // not trusted: the picture jumped (edited video) or the way up took too long (stuck, failed)
-      check: !full ? null : this._cut ? "cut" : concentric !== null && concentric > MAX_STUCK ? "stuck" : this._shortStand ? "stand" : null,
+      check: !full ? null : this._cut ? "cut" : fromBottom !== null && fromBottom > MAX_STUCK ? "stuck" : this._shortStand ? "stand" : null,
     });
     const last = this.attempts[this.attempts.length - 1];
     if (full && !last.check) Object.assign(last, this.scoreRep(last));
     this._torsoMin = this._torsoMax = null;
     this._torsoSum = this._torsoN = 0;
     this._depthMin = null;
-    this._bottomT = this._bottomP = this._bottomAngle = null;
+    this._bottomT = this._bottomP = this._bottomAngle = this._liftT = this._liftP = null;
     this._peakV = 0;
     this._asymSum = this._asymN = 0;
     this._formWorst = null;
@@ -622,6 +625,12 @@ export class Exercise {
       this._bottomAngle = angle;
       this._bottomP = this._p ? [...this._p] : null;
       this._peakV = 0;
+    }
+    // the last moment still at the bottom: coming up is timed from here, so a pause down there
+    // is not a slow lift (as TOP_WINDOW does for the way down)
+    if (angle <= this._bottomAngle + 3) {
+      this._liftT = this._t;
+      this._liftP = this._p ? [...this._p] : null;
     }
   }
 
@@ -664,7 +673,7 @@ export class Exercise {
           this._torsoSum = this._torsoN = 0;
           this._torsoStates = { both: 0, one: 0, held: 0, missing: 0 };
           this._depthMin = null;
-          this._bottomT = this._bottomP = this._bottomAngle = null;
+          this._bottomT = this._bottomP = this._bottomAngle = this._liftT = this._liftP = null;
           this._peakV = 0;
           this._asymSum = this._asymN = 0;
           this._formWorst = null;

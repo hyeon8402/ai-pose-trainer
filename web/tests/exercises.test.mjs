@@ -668,3 +668,19 @@ test("resting at the top with the knees a little softer is not counted as loweri
   assert.equal(lower.length, 7);
   assert.ok(lower.every((v) => v > 1.5 && v < 3), lower.map((v) => v.toFixed(1)).join());
 });
+
+test("a pause at the bottom does not make the way up look slow", () => {
+  const c = new SquatCounter();
+  c.setBodyHeight(175);
+  const clock = new Clock(c, squatLandmarks);
+  clock.idle(175);
+  timedRep(clock, 175, 70);
+  timedRep(clock, 175, 70);
+  const [plain] = c.attempts;
+  for (let a = 175; a >= 70; a -= 5) clock.idle(a, 1);
+  clock.idle(70, 60); // 2 s down there
+  for (let a = 70; a <= 175; a += 5) clock.idle(a, 1);
+  clock.idle(175);
+  const paused = c.attempts.at(-1);
+  assert.ok(Math.abs(paused.concentric - plain.concentric) < 0.2, `${paused.concentric} vs ${plain.concentric}`);
+});

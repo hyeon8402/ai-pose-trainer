@@ -115,15 +115,15 @@ const TIMING_S = 0.3; // knee bottom and hip bottom further apart than this: "re
  * Does a knee-angle rep's bottom line up with the hip's bottom from rail()? (GPT review 5)
  * a: a counter attempt; base: the counter's time of the file's 0 s; railReps: rail().reps.
  * Returns { status: "aligned" | "review" | "unmatched", gap } — gap in seconds when matched.
- * Knee bottom = a.end − a.concentric (the counter measures concentric from the bottom).
+ * Knee bottom = a.end − a.fromBottom.
  */
 export function timingStatus(a, base, railReps) {
-  if (!a?.full || a.check || !Number.isFinite(a.concentric)) return { status: "unmatched", gap: null };
+  if (!a?.full || a.check || !Number.isFinite(a.fromBottom)) return { status: "unmatched", gap: null };
   const lo = a.start - base;
   const hi = a.end - base;
   const hits = (railReps || []).filter((r) => r.bottom >= lo && r.bottom <= hi);
   if (hits.length !== 1) return { status: "unmatched", gap: null };
-  const gap = hi - a.concentric - hits[0].bottom;
+  const gap = hi - a.fromBottom - hits[0].bottom;
   return { status: Math.abs(gap) > TIMING_S ? "review" : "aligned", gap };
 }
 
