@@ -8,6 +8,7 @@ import {
 } from "./plan.js";
 import { moveQuick, normalizeQuick, quickList, quickOn, removeQuick, saveQuick, toggleQuick } from "./plan.js";
 import { newId } from "./store.js";
+import { picture, undoStep } from "./undo.js";
 import { askConfirm } from "../ask.js";
 
 /** The right particle after a Korean word: josa("회식", "을를") = "회식을". */
@@ -212,7 +213,7 @@ function stampDay(day) {
     if (now.key === s.id && !now.own) return app.toast(`이미 ${SHIFTS[s.id].name}이에요`);
     setShift(data, day, now.key === s.id ? null : s.id);
   } else toggleQuick(data, day, s.q, newId);
-  ui.undo = [...ui.undo.slice(-29), before];
+  ui.undo = [...ui.undo.slice(-29), { before, after: snapshot(), of: data }];
   navigator.vibrate?.(15);
   app.changed();
 }
@@ -310,8 +311,9 @@ function timeSheet(q, then) {
   app.sheetBody.querySelector('[data-tp="start"]').click();
 }
 
-const snapshot = () => JSON.stringify([app.data().days, app.data().plan]);
-const restore = (text) => ([app.data().days, app.data().plan] = JSON.parse(text));
+const snapshot = () => picture(app.data());
+/** Take back one step, unless a backup or another page has replaced the whole data since. */
+const restore = (step) => step.of === app.data() && undoStep(step.of, step);
 
 /** What a swipe just deleted from this list: { at, html } to show in its place, once. */
 function takeGone(list) {
@@ -382,7 +384,7 @@ function swipeRow(e) {
       const before = snapshot();
       const at = [...app.sheetBody.querySelectorAll(".pl-qrow")].indexOf(row);
       const text = deleteRow(list, id);
-      ui.gone = { list, at, text, before };
+      ui.gone = { list, at, text, before, after: snapshot(), of: app.data() };
       app.changed();
       setTimeout(list === "quick" ? quickSheet : daySheet); // after the click above
       return;
@@ -672,9 +674,9 @@ const ACTIONS = {
     done("버튼을 저장했어요", () => afterQuick(q.back));
   },
   "gone-back": () => {
-    const { list, before } = ui.back;
-    restore(before);
-    done("", list === "quick" ? quickSheet : daySheet);
+    const step = ui.back;
+    restore(step);
+    done("", step.list === "quick" ? quickSheet : daySheet);
   },
   unskip: () => {
     for (const it of skippedOn(app.data(), ui.day)) setException(app.data(), ui.day, it.id, { skip: false });

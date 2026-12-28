@@ -5,7 +5,7 @@
  */
 import { exerciseList, findExercise } from "./catalog.js";
 import { mediaUrl } from "./media.js";
-import { dayPart, load, save } from "./store.js";
+import { STORAGE_KEY, dayPart, load, save } from "./store.js";
 
 export const $ = (id) => document.getElementById(id);
 export const view = $("view");
@@ -46,6 +46,7 @@ export const state = {
   rest: null, // { end, total }
   focus: null, // index of the exercise shown full-screen while working out (null = overview)
   editId: null, // finished workout being edited (기록 수정)
+  editBefore: null, // that workout as it was before the editing
   resultId: null, // finished workout whose result page is shown
   persisted: false,
 };
@@ -102,18 +103,62 @@ export function setText(set, kind) {
   return `${set.kg !== null ? fmt(set.kg) : "-"}kg × ${set.reps ?? "-"}`;
 }
 
+// The camera and sensor pages save into the same place. `seen` is what was stored when this page
+// last looked, `mine` is this page's data at that moment: with both it is known who changed what.
+const stored = () => {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch (_error) {
+    return null;
+  }
+};
+let seen = stored();
+let mine = JSON.stringify(state.data);
+
+/** Take over what another page saved (true if there was something). Unsaved changes here go. */
+export function reloadIfChanged() {
+  const now = stored();
+  if (now === seen) return false;
+  clearTimeout(saveTimer);
+  state.data = load();
+  seen = now;
+  mine = JSON.stringify(state.data);
+  Object.assign(state, { undoSet: null, undoFn: null, setMenu: null, typeTarget: null });
+  const has = (id) => state.data.workouts.some((w) => w.id === id);
+  if (!has(state.editId)) state.editId = null;
+  if (!has(state.resultId)) state.resultId = null;
+  if (state.focus !== null && !active()?.exercises[state.focus]) state.focus = null;
+  closeSheet();
+  return true;
+}
+
 let saveTimer = null;
+let saveFailedAt = -Infinity;
+/** Save now or in a moment. @returns false when saving now failed (the toast has said so) */
 export function persist(now = false) {
   clearTimeout(saveTimer);
   const run = () => {
-    if (!save(state.data)) toast("저장하지 못했어요. 저장 공간을 확인해 주세요");
+    const text = JSON.stringify(state.data);
+    // nothing changed here: never write an old copy over what another page saved
+    if (text === mine && stored() !== null) return true;
+    if (!save(state.data)) {
+      toast("저장하지 못했어요. 폰 저장 공간을 확인해 주세요. 방금 바꾼 내용은 앱을 닫으면 사라져요", 6000);
+      saveFailedAt = performance.now();
+      return false;
+    }
+    mine = text;
+    seen = stored();
+    return true;
   };
-  if (now) run();
-  else saveTimer = setTimeout(run, 300);
+  if (now) return run();
+  saveTimer = setTimeout(run, 300);
+  return true;
 }
 
 let toastTimer = null;
 export function toast(message, ms = 2500) {
+  // "저장했어요" right after a failed save would hide the bad news
+  if (performance.now() - saveFailedAt < 1000) return;
   const el = $("toast");
   state.undoSet = null; // only the toast right after a deletion can undo it
   state.undoFn = null;

@@ -19,6 +19,9 @@ import { openRoutineEditor } from "./routines.js";
 import { openPicker } from "./picker.js";
 import { showExercise } from "./exercise-info.js";
 
+/** When a set ticked now was done: in an old record that is being edited, back then. */
+const doneTime = (w) => (state.editId ? w.end ?? w.start : Date.now());
+
 export function onWorkoutClick(target) {
   const action = target.dataset.action;
   const w = cur();
@@ -72,7 +75,7 @@ export function onWorkoutClick(target) {
           continue;
         }
         x.done = true;
-        x.doneAt = Date.now();
+        x.doneAt = doneTime(w);
         changed += 1;
         lastDone = x;
       }
@@ -174,7 +177,7 @@ export function onWorkoutClick(target) {
       return;
     case "add-set": {
       const last = entry.sets[entry.sets.length - 1];
-      entry.sets.push(normalizeSet(last ? { ...last, done: false, doneAt: undefined, type: last.type === "warmup" ? "normal" : last.type } : {}));
+      entry.sets.push(normalizeSet(last ? { ...last, done: false, doneAt: undefined, cam: undefined, type: last.type === "warmup" ? "normal" : last.type } : {}));
       persist(true);
       return render();
     }
@@ -210,7 +213,7 @@ export function onWorkoutClick(target) {
           return;
         }
         s.done = true;
-        s.doneAt = Date.now();
+        s.doneAt = doneTime(w);
         if (s.type !== "warmup" && !state.editId) startRest(restAfter(entry, s));
         if (navigator.vibrate) navigator.vibrate(20);
       } else {

@@ -318,6 +318,16 @@ export function restoreBackup(text, current, { merge = true } = {}) {
   }
   const incoming = normalize(parsed.data);
   if (!merge) return incoming;
+  if (current.workouts.some((w) => w.end === null)) {
+    // a backup made in the middle of a workout: only one can be running
+    incoming.workouts = incoming.workouts.flatMap((w) => {
+      if (w.end !== null) return [w];
+      const exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
+      const times = exercises.flatMap((e) => e.sets.map((s) => s.doneAt ?? w.start));
+      const { planned, ...rest } = w;
+      return exercises.length ? [{ ...rest, exercises, end: Math.max(w.start, ...times) }] : [];
+    });
+  }
   const ids = new Set(current.workouts.map((w) => w.id));
   const customIds = new Set(current.customExercises.map((e) => e.id));
   return {

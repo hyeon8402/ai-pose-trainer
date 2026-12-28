@@ -84,13 +84,13 @@ async function applyBackup(text, media) {
   if (mode === "replace" && !(await confirmReplace(now, counts(backup)))) return back();
   const merge = mode === "merge";
   state.data = restoreBackup(text, state.data, { merge });
-  await importMedia(media ?? backupMedia(text));
-  persist(true);
+  const lost = await importMedia(media ?? backupMedia(text));
+  const kept = persist(true);
   if (!merge) await dropLoosePhotos();
   closeSheet();
   render();
-  toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록)`);
-  return true;
+  toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록${lost ? ` · 사진 ${lost}장은 못 넣었어요` : ""})`, lost ? 4500 : 2500);
+  return kept;
   function back() {
     toast("불러오기를 취소했어요. 기록은 그대로예요");
     if (sheet.open) openSettings("data"); // ✕/취소 → back to 백업과 복원; back or outside tap just closes

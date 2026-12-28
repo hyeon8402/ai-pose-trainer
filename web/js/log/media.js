@@ -96,15 +96,18 @@ export async function exportMedia(want = () => true) {
   return out;
 }
 
+/** @returns how many pictures could not be stored */
 export async function importMedia(map = {}) {
+  let failed = 0;
   for (const [id, dataUrl] of Object.entries(map)) {
     try {
       const blob = await (await fetch(dataUrl)).blob();
       await putMedia(id, blob);
     } catch (_error) {
-      /* skip a broken picture */
+      failed += 1; // broken, or no room left
     }
   }
+  return failed;
 }
 
 function blobToDataUrl(blob) {

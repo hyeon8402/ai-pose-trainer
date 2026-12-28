@@ -44,6 +44,7 @@ export const workoutSheetActions = {
   "w-edit": () => {
     closeSheet();
     state.editId = state.menuWid;
+    state.editBefore = structuredClone(state.data.workouts.find((w) => w.id === state.editId) ?? null);
     render();
     window.scrollTo(0, 0);
   },

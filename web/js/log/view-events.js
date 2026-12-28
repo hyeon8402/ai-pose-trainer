@@ -62,7 +62,7 @@ view.addEventListener("click", (event) => {
     return render();
   }
   const day = t.closest("[data-day]");
-  if (day) {
+  if (day && state.tab === "history") {
     state.calDay = day.dataset.day && day.dataset.day !== state.calDay ? day.dataset.day : null;
     return render();
   }

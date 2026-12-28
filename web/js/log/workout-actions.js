@@ -15,14 +15,26 @@ import { addExercise, openPicker } from "./picker.js";
 /** Leave 기록 수정: drop unchecked sets and empty exercises. */
 export async function finishEdit(silent = false) {
   const w = cur();
-  state.editId = null;
+  const before = state.editBefore;
+  state.editId = state.editBefore = null;
   if (!w) return;
+  const putBack = () => {
+    const at = state.data.workouts.indexOf(w);
+    if (at >= 0 && before) state.data.workouts[at] = before;
+  };
+  const dropped = w.exercises.reduce((n, e) => n + e.sets.filter((x) => !x.done).length, 0);
+  if (silent && before && !w.exercises.some((e) => e.sets.some((x) => x.done))) {
+    // left by a tab with every set unticked: nobody asked to delete the record
+    putBack();
+    persist(true);
+    return toast("체크된 세트가 없어서 고치기 전 기록으로 되돌렸어요", 4500);
+  }
   w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((x) => x.done) })).filter((e) => e.sets.length);
   if (!w.exercises.length) {
-    if (silent || await askConfirm("남은 세트가 없어요. 이 기록을 지울까요?")) state.data.workouts = state.data.workouts.filter((x) => x !== w);
+    if (await askConfirm("남은 세트가 없어요. 이 기록을 지울까요?")) state.data.workouts = state.data.workouts.filter((x) => x !== w);
     else {
-      state.editId = w.id;
-      return;
+      Object.assign(state, { editId: w.id, editBefore: before });
+      return render();
     }
   }
   persist(true);
@@ -30,6 +42,9 @@ export async function finishEdit(silent = false) {
   if (!silent) {
     toast("기록을 고쳤어요");
     render();
+  } else if (dropped && before) {
+    toast(`체크 안 한 세트 ${dropped}개를 뺐어요 · 여기를 누르면 되돌려요`, 4500);
+    state.undoFn = putBack;
   }
 }
 

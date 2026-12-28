@@ -3,10 +3,11 @@
  * Everything is stored on the phone.
  * (Written for the Korean fork; not part of the original project.)
  */
+import { dayKey } from "./calc.js";
 import { placeCalendar, renderCalendar } from "./calendar.js";
 import { loadAll } from "./media.js";
 import { askToKeep } from "./store.js";
-import { $, setScreen, persist, render, setTab, state, view } from "./core.js";
+import { $, reloadIfChanged, setScreen, persist, render, setTab, state, view } from "./core.js";
 import { retryGh, sendCalendar } from "./github-ui.js";
 import { openSettings, updateSensorBadge } from "./settings.js";
 import { renderHistory } from "./history.js";
@@ -34,7 +35,9 @@ function showTab(tab) {
   window.scrollTo(0, 0);
 }
 
+let drawnDay = null;
 function draw() {
+  drawnDay = dayKey(Date.now());
   const renderers = { workout: renderWorkout, history: renderHistory, calendar: () => renderCalendar(state.data), stats: renderStats, exercise: renderExerciseStats };
   view.innerHTML = renderers[state.tab]();
   if (state.tab === "workout") tickElapsed();
@@ -55,8 +58,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     persist(true);
     sendCalendar();
-  } else retryGh();
+  } else {
+    if (reloadIfChanged() || dayKey(Date.now()) !== drawnDay) render(); // "오늘" may be yesterday by now
+    retryGh();
+  }
 });
+// a set saved on the camera or sensor page: back (the page is brought back as it was), or a second tab
+window.addEventListener("pageshow", (event) => event.persisted && reloadIfChanged() && render());
+window.addEventListener("storage", () => reloadIfChanged() && render());
 
 askToKeep().then((kept) => (state.persisted = kept));
 state.pickPart = state.data.settings.lastPick || null;
