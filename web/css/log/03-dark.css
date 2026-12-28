@@ -1,0 +1,547 @@
+/* the dark look of every screen and of home. The files in css/log/ are loaded in number order; a later one may override an earlier one. */
+/* ==========================================================================
+   UI POLISH OVERRIDES — Dark Glass Fitness Dashboard
+   ========================================================================== */
+
+body.log-app {
+  background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%);
+  color: var(--text);
+}
+
+/* ---- Header ---- */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 18;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 14px 16px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(11, 13, 18, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.app-header h1 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.btn.gear-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+
+/* ---- Cards ---- */
+
+/* ---- Home Hero Card ---- */
+.hero-card {
+  background: linear-gradient(145deg, #181e2c 0%, #11151e 100%);
+  border: 1px solid rgba(255, 90, 60, 0.24);
+  border-radius: 22px;
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hero-copy {
+  display: grid;
+  gap: 4px;
+}
+.hero-copy h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.hero-copy p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.hero-cam-btn {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ff5a3c 0%, #d9381e 100%);
+  color: #fff;
+  text-decoration: none;
+  font-size: 0.75rem;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(255, 90, 60, 0.35);
+}
+.hero-sub-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sub-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sub-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.sub-ic.flame {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fb923c;
+}
+.sub-ic.cal {
+  background: rgba(96, 165, 250, 0.16);
+  color: #60a5fa;
+}
+.sub-txt {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.sub-txt b {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.sub-txt small {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chev {
+  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+/* ---- Status Pills ---- */
+.status-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.status-pill.ready,
+.status-pill.good {
+  background: rgba(52, 211, 153, 0.16);
+  color: #34d399;
+}
+.status-pill.warn {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+
+/* ---- Section Header & Routines ---- */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 2px -2px;
+}
+.section-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.text-action {
+  background: none;
+  border: 0;
+  color: #ff7b63;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.routine-stack {
+  display: grid;
+  gap: 10px;
+}
+.card.routine {
+  border-left: 3px solid #ff5a3c;
+  gap: 12px;
+}
+.routine-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.count-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.routine-exs {
+  margin: 4px 0 2px;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+.btn.ghost {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+}
+.btn.routine-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 42px;
+  border-radius: 12px;
+  background: rgba(255, 90, 60, 0.14);
+  border: 1px solid rgba(255, 90, 60, 0.3);
+  color: #ff7b63;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+.empty-routine-card {
+  width: 100%;
+  padding: 28px 18px;
+  border-radius: 20px;
+  background: rgba(19, 23, 32, 0.55);
+  border: 1.5px dashed rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  font: inherit;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
+}
+.empty-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgba(255, 90, 60, 0.14);
+  color: #ff7b63;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+.empty-routine-card b {
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+.empty-routine-card span:last-child {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.fatigue-chip {
+  font-weight: 800;
+}
+
+/* ---- Bottom Floating Action Bar ---- */
+.bottom-action {
+  background: linear-gradient(to top, #0b0d12 65%, rgba(11, 13, 18, 0));
+  padding: 14px 14px 10px;
+}
+.bottom-action .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 52px;
+  font-size: 1.02rem;
+  font-weight: 800;
+  border-radius: 16px;
+}
+.btn.free {
+  background: linear-gradient(135deg, #ff5a3c 0%, #d9381e 100%);
+  border: 0;
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(255, 90, 60, 0.35);
+}
+
+/* ---- Glassmorphic Bottom Tab Bar ---- */
+.tab-bar button {
+  color: #64748b;
+  gap: 3px;
+  font-size: 0.72rem;
+}
+.tab-bar button b {
+  font-weight: 600;
+}
+.tab-bar button .tab-ic {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 28px;
+  border-radius: 999px;
+  filter: none;
+  opacity: 1;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.tab-bar button[aria-current="page"] b {
+  font-weight: 800;
+}
+/* the pill made the fatigue tile too narrow (text wrapped one letter per line) — it shows in the recovery card instead */
+
+/* ==========================================================================
+   DARK GLASS — the rest of the app (기록 · 통계 · 종목 · 운동 · 시트)
+   ========================================================================== */
+.section-title, .sub { letter-spacing: -0.02em; }
+
+/* calendar */
+.w-card { transition: border-color 0.15s; }
+
+/* charts */
+.chart .grid { stroke: rgba(255, 255, 255, 0.06); }
+.chart .line { stroke: #ff5a3c; }
+.chart .dot { fill: #ff5a3c; }
+.bar-row .bar { background: rgba(255, 255, 255, 0.05); border-radius: 999px; overflow: hidden; }
+.bar-row .bar div { background: linear-gradient(90deg, #d9381e, #ff7b63); }
+.chart.radar .r-cur { fill: rgba(255, 90, 60, 0.18); stroke: #ff5a3c; }
+.chart-legend .c-radar { background: #ff5a3c; }
+select.pill.blue { color: #ff7b63; }
+select.pill.green { color: #34d399; }
+.field, select.field, .stat-grid > div, .rec-grid > div, .res-grid > div {
+  border-radius: 14px;
+}
+select.field, .sheet input[type="search"], .sheet input[type="text"], .sheet select, .sheet textarea, .card textarea, input[type="number"] {
+  background: #1b202c; border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text); border-radius: 12px;
+}
+
+/* sheets */
+.sheet { background: #12161f; border: 1px solid rgba(255, 255, 255, 0.07); border-bottom: 0; box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.45); }
+.sheet::backdrop { background: rgba(5, 7, 10, 0.7); backdrop-filter: blur(3px); }
+.sheet .btn { border-radius: 14px; }
+.sheet .btn.primary, .btn.primary, .pick-add {
+  background: linear-gradient(135deg, #ff5a3c 0%, #d9381e 100%); border: 0; color: #fff; box-shadow: 0 6px 18px rgba(255, 90, 60, 0.3);
+}
+.btn.danger { color: #f87171; }
+.pick-row { border-color: rgba(255, 255, 255, 0.05); }
+.pick-row .fav.on { color: #ff5a3c; }
+
+/* workout */
+.set-row input, .set-row select { background: #1b202c; border-color: rgba(255, 255, 255, 0.07); border-radius: 10px; }
+.set-row.done .check { background: #34d399; color: #062016; }
+.set-row.done input, .set-row.done select { background: rgba(52, 211, 153, 0.1); }
+.rest-progress div { background: linear-gradient(90deg, #d9381e, #ff7b63); }
+.rest-bar { background: rgba(18, 22, 31, 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.08); }
+.bottom-action.rest-ctl { background: rgba(15, 18, 26, 0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.rest-ctl .round { background: rgba(255, 90, 60, 0.16); color: #ff7b63; }
+.rest-ctl .round.go { background: linear-gradient(135deg, #ff5a3c, #d9381e); color: #fff; }
+.focus-top { background: rgba(11, 13, 18, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.thumb.focus-img { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+.dashes button { background: rgba(255, 255, 255, 0.1); }
+.dashes button.full { background: #34d399; }
+.dashes button.part { background: #fbbf24; }
+.dashes button.cur { outline-color: #ff5a3c; }
+.ov-thumb .badge { background: #34d399; color: #062016; }
+.chips-sets b { background: rgba(255, 90, 60, 0.18); color: #ffb3a4; }
+.stars button.on { color: #fbbf24; }
+.star-mini { color: #fbbf24; }
+/* comparison bars: this period coral, previous muted */
+.chart .b-cur { fill: #ff5a3c; }
+.chart .b-prev { fill: #4b5466; }
+.chart-legend .c-cur { background: #ff5a3c; }
+.chart-legend .c-prev { background: #4b5466; }
+.chart-legend .c-prev.line { background: #8b95a5; }
+.chart .l-prev { stroke: #8b95a5; }
+.chart.radar .r-prev { fill: rgba(139, 149, 165, 0.15); stroke: #8b95a5; }
+
+/* ==== UI POLISH 2 ==== */
+/* Prevent bottom clipping on Home and Stats charts */
+
+/* Exercise stats single-line labels */
+.stat span {
+  white-space: nowrap;
+  font-size: 0.72rem;
+}
+
+/* Focus screen (05-운동중): cleaner top progress dashes, inline AI camera pill, breathing set table, tactile action buttons */
+.dashes {
+  gap: 5px;
+}
+.dashes button {
+  flex: 1 1 20px;
+  max-width: 44px;
+  height: 7px;
+  border-radius: 999px;
+}
+.cam-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 90, 60, 0.14);
+  border: 1px solid rgba(255, 90, 60, 0.34);
+  color: #ff7b63;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.focus-sets {
+  background: rgba(19, 23, 32, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  padding: 10px 8px;
+  gap: 8px;
+}
+.set-row {
+  grid-template-columns: 34px minmax(56px, 1.15fr) 1fr 1fr 50px 38px;
+  gap: 5px;
+}
+.set-row.header {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding-bottom: 2px;
+}
+.set-type, .check {
+  height: 36px;
+  border-radius: 9px;
+}
+.set-row input, .set-row select {
+  padding: 7px 3px;
+  font-size: 0.95rem;
+}
+
+/* 4 Focus buttons: subtle set add/remove on top, clear primary completion & next buttons below */
+.focus-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+.focus-btns .link-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.focus-btns .link-btn.red {
+  color: #ff7b63;
+}
+.focus-btns .link-btn.yellow {
+  color: #fbbf24;
+}
+.focus-btns .link-btn.green {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #34d399;
+  font-weight: 800;
+}
+.focus-btns .link-btn.next-ex {
+  background: rgba(255, 90, 60, 0.14);
+  border-color: rgba(255, 90, 60, 0.32);
+  color: #ff7b63;
+  font-weight: 800;
+}
+
+/* Floating rest control bar separated cleanly from bottom tab bar */
+.bottom-action.rest-ctl {
+  left: 12px;
+  right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  border-radius: 16px;
+  background: rgba(22, 27, 38, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  padding: 9px 14px;
+}
+
+/* Picker sheet (04-운동선택): pill filter chips & crisp camera badge */
+.filter-row {
+  gap: 6px;
+  padding: 2px 0;
+}
+.filter-row button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #8b95a5;
+}
+.filter-row.r1 button.on {
+  background: rgba(255, 90, 60, 0.16);
+  border-color: rgba(255, 90, 60, 0.4);
+  color: #ff7b63;
+}
+.add-custom {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 90, 60, 0.08);
+  border: 1px dashed rgba(255, 90, 60, 0.32);
+  font-size: 0.9rem;
+}
+.cam-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -2px;
+  margin-left: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 90, 60, 0.15);
+  color: #ff7b63;
+}
+
+/* Settings sheet (06-설정): unified wheel highlight bar, proportional height input, custom toggle switch */
+.wheel-wrap::before {
+  width: 240px;
+  height: 42px;
+  background: rgba(255, 90, 60, 0.12);
+  border: 1px solid rgba(255, 90, 60, 0.28);
+  border-radius: 12px;
+}
+.wheel .sel {
+  background: transparent !important;
+  color: #ff7b63;
+}
+#set-height {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+#set-body {
+  min-height: 40px;
+  padding: 8px 12px;
+}

@@ -1,0 +1,187 @@
+/* routine editor, gyms and their gear. The files in css/log/ are loaded in number order; a later one may override an earlier one. */
+/* ==== UI POLISH 5 ==== */
+/* 1. Routine Editor Sheet (20-루틴수정): labeled name box, structured numbered exercise cards, dashed add & separated danger delete */
+.routine-field-box {
+  display: grid;
+  gap: 6px;
+}
+.routine-field-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding-left: 2px;
+}
+.routine-sec-lbl {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.routine-list {
+  display: grid;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.routine-item {
+  background: #181d28;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 8px 10px;
+  gap: 10px;
+}
+.r-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(255, 90, 60, 0.16);
+  color: #ff7b63;
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.r-meta {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.r-meta b {
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-meta small {
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.btn.small.r-act {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  background: #222836;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.82rem;
+  font-weight: 800;
+  justify-content: center;
+}
+.btn.small.r-act.r-del {
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.22);
+}
+.routine-empty-box {
+  padding: 20px 12px;
+  text-align: center;
+  border-radius: 14px;
+  background: rgba(24, 29, 40, 0.5);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.routine-pick-btn {
+  width: 100%;
+  min-height: 44px;
+}
+.routine-save-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* 2. Folder Management Bar & Check Circle (21-운동종류폴더관리) */
+.folder-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255, 90, 60, 0.14), rgba(24, 29, 40, 0.92));
+  border: 1px solid rgba(255, 90, 60, 0.3);
+}
+.folder-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 90, 60, 0.18);
+  color: #ff7b63;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.folder-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.folder-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.folder-title-line b {
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-cnt {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 90, 60, 0.2);
+  color: #ff7b63;
+  flex: none;
+}
+.folder-info small {
+  font-size: 0.74rem;
+}
+.folder-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.folder-filter-btn {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.btn.small.icon.folder-ic-btn {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 9px;
+  font-size: 0.9rem;
+}
+.fx-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 13, 18, 0.45);
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  transition: all 0.15s ease;
+}
+.fx-check.on {
+  background: linear-gradient(135deg, #ff5a3c, #d9381e);
+  border-color: transparent;
+  box-shadow: 0 3px 10px rgba(255, 90, 60, 0.35);
+}

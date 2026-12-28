@@ -1,0 +1,127 @@
+/* set rows and wheels (final), body photos. The files in css/log/ are loaded in number order; a later one may override an earlier one. */
+/* ---- GitHub 자동 백업 (settings) ---- */
+.gh-box { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); }
+.gh-head { display: flex; align-items: center; gap: 10px; }
+.gh-head .grow { display: grid; gap: 2px; min-width: 0; }
+.gh-head .grow .small-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: #1b202c; color: #f3f5f9; flex: none; }
+.gh-status { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.gh-status b { color: var(--text); }
+.gh-err { color: #f87171; font-size: 0.8rem; }
+.gh-field { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.gh-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 0.95rem; }
+.gh-off { justify-self: center; background: none; border: 0; color: var(--muted); font-size: 0.78rem; }
+.gh-list .act-label { line-height: 1.35; }
+.gh-field input, .gh-field input[type="password"] { background: #1b202c; border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text); border-radius: 12px; }
+.gh-box .backup-actions .btn { white-space: nowrap; }
+.sensor-inline-btn { color: #60a5fa !important; border-color: rgba(96, 165, 250, 0.4) !important; background: rgba(96, 165, 250, 0.1) !important; }
+
+/* set rows: set | kg | reps | done | ⋯  (RIR, grip and rest live in the ⋯ menu) */
+.set-row { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr) 48px 30px; }
+.set-row.time { grid-template-columns: 38px minmax(0, 2fr) 48px 30px; }
+.set-more { height: 36px; border: 0; background: transparent; color: #8b94a5; font-size: 1.25rem; font-weight: 800; letter-spacing: -1px; padding: 0; border-radius: 9px; cursor: pointer; }
+.set-more:active { background: rgba(255, 255, 255, 0.06); }
+.set-meta { display: block; margin: -2px 0 2px 44px; padding: 2px 8px; min-height: 24px; border: 0; border-radius: 999px; background: transparent; color: #93c5fd; font: inherit; font-size: 0.74rem; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer; }
+.act-val { display: block; margin-top: 2px; font-size: 0.78rem; font-weight: 500; color: var(--muted, #8b94a5); }
+.set-more:focus-visible, .set-meta:focus-visible { outline: 2px solid #9cc7ff; outline-offset: 2px; }
+
+/* body weight and skeletal muscle mass */
+.calendar button.body::before {
+  content: ""; position: absolute; top: 5px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: #34d399;
+}
+.cal-legend { display: flex; gap: 14px; justify-content: flex-end; margin-top: 6px; }
+.cal-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+.cal-legend .c-work { background: #ff5a3c; }
+.cal-legend .c-body { background: #34d399; }
+.body-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.body-inputs label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.body-inputs .unit-field { position: relative; }
+.body-inputs input.field { background: var(--panel-2); color: var(--text); border: 1px solid #2d3342; border-radius: 12px; padding: 10px 12px; font: inherit; }
+.body-inputs input.field:focus { outline: none; border-color: var(--accent); }
+.body-inputs .unit-field input { width: 100%; box-sizing: border-box; padding-right: 34px; font-size: 1.1rem; font-weight: 700; }
+.body-inputs .unit-field i { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--muted); }
+.body-inputs small { font-variant-numeric: tabular-nums; }
+.body-inputs small.up { color: #34d399; }
+.body-inputs small.down { color: #ff8c42; }
+
+/* ---- settings list (GPT review 8) ---- */
+.set-head { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.set-head h2 { margin: 0; flex: 1; font-size: 1.3rem; }
+.set-back { width: 48px; height: 48px; border-radius: 14px; border: 0; background: #1b202b; color: #f7f8fc; font-size: 1.6rem; font-weight: 700; }
+.set-list { display: grid; gap: 10px; }
+.menu-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 12px 16px; border-radius: 15px; border: 1px solid rgba(255,255,255,.05); background: #1b202b; color: #f7f8fc; text-align: left; text-decoration: none; font: inherit; }
+.menu-row b { display: block; font-size: 1.05rem; }
+.menu-row small { display: block; margin-top: 3px; color: #bcc6d6; font-size: .86rem; line-height: 1.35; }
+.menu-row:active { background: #232937; }
+.set-chev { font-size: 1.5rem; color: #f7f8fc; opacity: .8; }
+.set-danger { margin-top: 28px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.06); }
+.set-danger-btn { width: 100%; min-height: 48px; background: transparent; border: 1px solid rgba(248,113,113,.28); color: #f87171; font-weight: 700; }
+.btn.set-danger-solid { background: #b4302a; border-color: #b4302a; color: #fff; font-weight: 800; }
+.restore-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.restore-compare div { background: #1b202b; border-radius: 14px; padding: 12px; display: grid; gap: 2px; }
+.restore-compare b { font-size: 1.5rem; }
+.restore-compare small { color: #bcc6d6; font-size: .8rem; }
+.sensor-badge { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border-radius: 14px; background: #1b202b; color: #bcc6d6; font-size: .88rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.sensor-badge.lost { color: #fbbf24; }
+.sensor-badge .dot { font-size: .7rem; }
+
+/* wheel: band on the measured chosen row (initWheels align), number pad over it */
+.wheel-wrap::before { top: var(--band-y, 50%); }
+.wheel > div { display: flex; align-items: center; justify-content: center; }
+.wheel-hint { margin: 2px 0 0; text-align: center; font-size: .8rem; color: var(--muted); }
+.wheel-wrap.typing .wheel, .wheel-wrap.typing .wheel-unit { visibility: hidden; }
+.wheel-pad {
+  position: absolute; left: 50%; top: var(--band-y, 50%); transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 6px; z-index: 2;
+}
+.wheel-pad input {
+  width: 64px; height: 52px; padding: 0; text-align: center; border-radius: 12px;
+  font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums;
+  background: #0f1115; color: #ff7b63; border: 2px solid rgba(255, 90, 60, .6);
+}
+.wheel-pad span { font-weight: 700; color: var(--muted); margin-right: 6px; }
+.wheel-pad .btn { min-height: 48px; padding: 0 14px; }
+.wheel-wrap::before { left: var(--band-x, 50%); width: var(--band-w, 240px); }
+.wheel-pad { left: var(--band-x, 50%); gap: 4px; }
+.wheel-pad .btn { white-space: nowrap; padding: 0 12px; }
+.wheel-pad input { width: 58px; }
+/* 분/초 stay put in the middle of their wheel; the digits are flex-centred in their row
+   (line-height alone put them a few px low with the phone's font) */
+.wheel-col { align-items: center; }
+.wheel-unit { line-height: 1; display: flex; align-items: center; }
+
+/* ---- 눈바디: calendar photos ---- */
+.calendar .cal-photo { position: absolute; top: 5px; left: 6px; width: 5px; height: 5px; border-radius: 50%; background: #60a5fa; }
+.cal-legend .c-photo { background: #60a5fa; }
+.photo-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.photo-thumb { aspect-ratio: 3 / 4; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #11141c; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-gone { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); font-size: .8rem; }
+.photo-add { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.photo-add label { display: grid; place-items: center; text-align: center; min-height: 48px; position: relative; }
+.photo-add input { position: absolute; inset: 0; opacity: 0; font-size: 0; }
+.photo-dialog { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0b0d12; color: var(--text); box-sizing: border-box; }
+.photo-dialog[open] { display: flex; flex-direction: column; }
+.photo-top, .photo-bottom { display: flex; align-items: center; gap: 12px; padding: 12px; }
+.photo-top { padding-top: calc(12px + env(safe-area-inset-top)); }
+.photo-top .btn { min-height: 44px; min-width: 44px; }
+.photo-top .grow { display: grid; min-width: 0; }
+.photo-top small { color: var(--muted); }
+.photo-del { color: #ff8b8b; }
+.photo-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
+.photo-stage img { width: 100%; height: 100%; object-fit: contain; display: block; min-height: 0; }
+.photo-bottom { padding-bottom: calc(12px + env(safe-area-inset-bottom)); justify-content: center; }
+.photo-bottom .btn { min-height: 48px; min-width: 48px; }
+.photo-count { font-variant-numeric: tabular-nums; }
+.photo-pair { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); align-items: center; gap: 4px; padding: 0 4px; }
+.photo-pane { position: relative; min-width: 0; max-height: 100%; display: flex; justify-content: center; min-height: 160px; padding: 0; border: 2px solid transparent; border-radius: 14px; overflow: hidden; background: #11141c; color: #fff; font: inherit; }
+.photo-pane.on { border-color: #ff5a3c; }
+.photo-pane img { width: 100%; min-height: 0; object-fit: contain; display: block; }
+.photo-tag { position: absolute; left: 8px; top: 8px; padding: 4px 10px; border-radius: 10px; background: rgba(0, 0, 0, .65); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.photo-diff { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 20px; padding: 12px 12px 0; }
+.photo-hint { margin: 6px 12px; text-align: center; font-size: .82rem; color: var(--muted); }
+.photo-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 12px calc(14px + env(safe-area-inset-bottom)); flex: none; }
+.photo-strip button { flex: none; width: 62px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; display: grid; gap: 4px; justify-items: center; }
+.photo-strip img, .photo-strip .photo-gone { width: 62px; height: 82px; object-fit: cover; border-radius: 10px; opacity: .65; }
+.photo-strip .on img { opacity: 1; outline: 2px solid #ff5a3c; outline-offset: -2px; }
+.photo-strip small { font-size: .75rem; font-variant-numeric: tabular-nums; }

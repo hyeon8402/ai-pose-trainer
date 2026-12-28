@@ -1,0 +1,106 @@
+/* settings, backup, body map. The files in css/log/ are loaded in number order; a later one may override an earlier one. */
+/* ==== BACKUP & SETTINGS CARD POLISH ==== */
+.settings-card {
+  background: rgba(24, 29, 40, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+.rest-val-pill {
+  color: #ff7b63;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+.setting-line {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.backup-card {
+  background: linear-gradient(155deg, #181e2c 0%, #121620 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+.backup-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.backup-ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(96, 165, 250, 0.16);
+  color: #60a5fa;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.backup-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.backup-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.backup-badge.safe {
+  background: rgba(52, 211, 153, 0.16);
+  color: #34d399;
+}
+.backup-badge.local {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+.backup-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: rgba(11, 13, 18, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 10px 6px;
+  text-align: center;
+}
+.backup-stats > div + div {
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+}
+.backup-stats b {
+  display: block;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.backup-stats span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.backup-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.backup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.backup-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  font-weight: 800;
+}

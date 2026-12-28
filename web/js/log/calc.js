@@ -309,7 +309,3 @@ export function periodTotals(workouts, list, now, unit, count, metric = "volume"
   return out;
 }
 
-/** Hard sets per body group (primary muscles' group = 1) over [start, end), for the radar. */
-export function groupSets(workouts, list, start, end) {
-  return groupTotals(workouts, list, start, end, "sets");
-}

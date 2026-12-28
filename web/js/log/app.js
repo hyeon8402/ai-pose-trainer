@@ -4,7 +4,7 @@
  * (Written for the Korean fork; not part of the original project.)
  */
 import { dayKey } from "./calc.js";
-import { placeCalendar, renderCalendar } from "./calendar.js";
+import { placeCalendar, renderCalendar } from "./calendar/month.js";
 import { loadAll } from "./media.js";
 import { askToKeep } from "./store.js";
 import { $, reloadIfChanged, setScreen, persist, render, setTab, state, view } from "./core.js";

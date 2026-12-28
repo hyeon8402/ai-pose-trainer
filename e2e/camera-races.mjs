@@ -1,6 +1,6 @@
 // Camera page when things overlap: a stop, a page change or another button while the AI model is
 // still loading; a video that can't be opened; saving twice. Fake camera, recorded landmarks, slow
-// fake model.   node e2e/camera-races.mjs [web folder]     (Playwright from /opt/npm-tools, ffmpeg)
+// fake model.   node e2e/camera-races.mjs [web source folder, not a built copy]     (Playwright from /opt/npm-tools, ffmpeg)
 import { chromium } from "/opt/npm-tools/node_modules/playwright/index.mjs";
 import http from "node:http"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";

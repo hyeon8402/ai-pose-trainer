@@ -34,7 +34,7 @@ export function lineChart(rows, key, form = false) {
     .join("");
   const labelEvery = Math.ceil(pts.length / 5);
   const labels = pts
-    .map((r, i) => (i % labelEvery === 0 || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${new Date(r.date).getMonth() + 1}/${new Date(r.date).getDate()}</text>` : ""))
+    .map((r, i) => (i % labelEvery === 0 || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === pts.length - 1 ? "end" : "middle"}">${new Date(r.date).getMonth() + 1}/${new Date(r.date).getDate()}</text>` : ""))
     .join("");
   const dots = pts
     .map((r, i) => `<circle class="dot ${r[key] === top ? "best" : ""}" cx="${x(i)}" cy="${y(r[key])}" r="${r[key] === top ? 5 : 3.5}"><title>${form ? axis(r[key]) : fmt(r[key])}</title></circle>`)

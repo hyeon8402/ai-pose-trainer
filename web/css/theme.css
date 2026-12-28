@@ -396,7 +396,6 @@ details.guide-box ol { margin: 0 !important; padding: 0 16px 14px !important; }
    than its box still wraps. (overflow-wrap:anywhere was tried: it made the
    history calendar wider than the screen at 130%, so break-word it is.) */
 body { word-break: keep-all; overflow-wrap: break-word; }
-pre, code, .mono { word-break: normal; }
 
 /* P1-2 toggle switch for plain checkboxes in settings */
 input[type="checkbox"].toggle-switch {

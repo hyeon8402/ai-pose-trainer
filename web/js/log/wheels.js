@@ -4,7 +4,7 @@
 import { sheetBody, toast } from "./core.js";
 
 // ---- wheel picker (drag up/down to choose minutes and seconds) -----------------
-const WHEEL_ITEM = 40; // px, must match .wheel > div height in log.css
+const WHEEL_ITEM = 40; // px, must match .wheel > div height in css/log/
 const MINUTES = Array.from({ length: 11 }, (_, i) => i); // 0..10
 const SECONDS = Array.from({ length: 12 }, (_, i) => i * 5); // 0..55
 

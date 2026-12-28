@@ -17,18 +17,6 @@
     .result-inner { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
     .result h2 { margin: 0; font-size: 1.15rem; }
     .result h3 { margin: 4px 0 0; font-size: .9rem; color: #9aa3b2; }
-    .score-big { font-size: 3rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-    .r-good { color: #34d399; } .r-borderline { color: #fbbf24; } .r-error { color: #f87171; }
-    .r-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .r-grid div { background: #1b202c; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 8px 10px; }
-    .r-grid b { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
-    .r-grid span { font-size: .72rem; color: #9aa3b2; }
-    .fix { background: #1b202c; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
-    .fix b { font-size: .95rem; } .fix span { font-size: .85rem; color: #c3c9d5; }
-    .rep-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
-    .rep-table th { color: #9aa3b2; font-weight: 600; font-size: .72rem; padding: 4px 2px; text-align: center; }
-    .rep-table td { text-align: center; padding: 6px 2px; border-top: 1px solid #262b36; }
-    .rep-table td.r-good, .rep-table td.r-borderline, .rep-table td.r-error { font-weight: 700; }
     .save-row { display: flex; gap: 8px; align-items: center; } .save-row .btn { min-width: 0; padding-left: 6px; padding-right: 6px; }
     .save-row input { width: 90px; background: #1b202c; color: #eef0f4; border: 1px solid #2d3342; border-radius: 10px; padding: 10px; font: inherit; text-align: center; }
     .res-head { display: flex; justify-content: space-between; align-items: baseline; } .res-head span { color: #9aa3b2; font-variant-numeric: tabular-nums; }
@@ -49,14 +37,10 @@
     .legend-line { font-size: .75rem; color: #9aa3b2; margin: 0; }
     .btn.rec-on { background: #ff5b5b; border-color: #ff5b5b; color: #1c0606; }
     .guide-box { width: min(420px, 100%); text-align: left; background: rgba(255,255,255,.04); border: 1px solid #2d3342; border-radius: 14px; padding: 10px 12px; }
-    .guide-box h3 { margin: 0 0 6px; font-size: .95rem; }
     .guide-box ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .85rem; }
     .guide-box li { display: flex; gap: 8px; align-items: flex-start; }
     .guide-box li b { flex: none; width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg,#ff5a3c,#d9381e); color: #fff; font-size: .75rem; display: grid; place-items: center; }
     .splash-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-    .rep-table tr.jump { cursor: pointer; }
-    .rep-table tr.jump:active { background: #262b36; }
-    .result textarea { width: 100%; box-sizing: border-box; background: #1b202c; color: #f3f5f9; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; font: inherit; }
     .stage.file video { pointer-events: auto; }
       #result-title:focus { outline: none; }
 

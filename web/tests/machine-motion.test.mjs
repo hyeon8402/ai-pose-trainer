@@ -1,10 +1,10 @@
-// Experimental machine-path cross-check (web/js/machine-motion.js). Display only.
+// Experimental machine-path cross-check (web/tests/machine-motion.js). Display only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import { LandmarkFilter } from "../js/filter.js";
-import { rail, betterHip, timingStatus } from "../js/machine-motion.js";
+import { rail, betterHip, timingStatus } from "./machine-motion.js";
 
 const dir = new URL("../../e2e/", import.meta.url);
 const load = (model, video = "42060hack") => JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`${video}_${model}_landmarks.json.gz`, dir))).toString());

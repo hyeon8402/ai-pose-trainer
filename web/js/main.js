@@ -1,6 +1,6 @@
 /**
  * AI Pose Trainer (web): camera -> pose landmarks -> rep counting, all in the browser.
- * 
+ *
  * This file only connects the buttons; the parts are in cam/ (start with cam/state.js).
  */
 import { askConfirm } from "./ask.js";

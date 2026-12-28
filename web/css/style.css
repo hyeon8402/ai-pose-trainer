@@ -171,7 +171,6 @@ body {
 .segmented button[aria-checked="true"] { background: var(--accent); color: #07111f; }
 .segmented button:disabled { opacity: 0.5; }
 
-.actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .btn {
   min-height: 48px;
   padding: 0 16px;
@@ -271,21 +270,6 @@ body { background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) 
 }
 
 /* Action buttons hierarchy: primary row (Start + Video) + compact 3x2 utility grid */
-.actions {
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
-}
-.actions .btn {
-  grid-column: span 2;
-  min-height: 42px;
-  padding: 0 8px;
-  font-size: 0.8rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  white-space: nowrap;
-}
 #btn-start {
   grid-column: span 3;
   min-height: 50px;
@@ -316,72 +300,18 @@ body { background: radial-gradient(circle at 50% -10%, #192030 0%, #0b0d12 48%) 
 .result-inner {
   gap: 14px;
 }
-.r-grid div {
-  background: #181d28;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  padding: 10px 10px;
-}
-.r-grid b {
-  font-size: 1.08rem;
-  color: #f3f5f9;
-}
-.fix {
-  background: #181d28;
-  border-left: 3px solid #ff5a3c;
-}
-.rep-table th {
-  padding: 6px 2px;
-  background: rgba(255, 255, 255, 0.03);
-}
-.rep-table td {
-  padding: 8px 2px;
-}
 /* keep 시작 + 영상 분석 together on the first row (the file button comes last in the HTML) */
-.actions .btn { order: 2; }
 #btn-start { order: 0; }
 #btn-file { order: 1; }
 .splash-buttons .btn.big { white-space: nowrap; font-size: 0.9rem; }
 
 /* ==== UI POLISH 3 ==== */
 /* Camera Result Sheet (08-카메라결과): score badge pill, tighter 3x2 cards, cleaner rep table */
-.score-big {
-  font-size: 2.75rem;
-  letter-spacing: -0.03em;
-}
-.r-grid {
-  gap: 7px;
-}
-.r-grid div {
-  border-radius: 14px;
-  padding: 10px 8px;
-  text-align: center;
-}
-.r-grid span {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.7rem;
-  line-height: 1.25;
-}
-.rep-table {
-  border-radius: 12px;
-  overflow: hidden;
-  background: rgba(24, 29, 40, 0.65);
-}
-.rep-table th {
-  padding: 8px 4px;
-  background: #1b202c;
-}
-.rep-table td {
-  padding: 8px 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
 
 /* Big system font (Android 글자 크기): nothing may push the page wider than the phone.
    The exercise row scrolls inside itself; action buttons wrap their words. */
 .panel { min-width: 0; max-width: 100%; }
 .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .segmented::-webkit-scrollbar { display: none; }
-.actions { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); }
-.actions .btn { min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; }
 .chips { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); }
 .chips div { min-width: 0; }

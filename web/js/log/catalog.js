@@ -31,8 +31,6 @@ export const MUSCLES = {
   calves: { name: "종아리", large: false },
 };
 
-/** Body parts used to group the exercise picker. */
-export const PARTS = ["가슴", "등", "어깨", "팔", "하체", "복근", "유산소"];
 
 const ex = (id, name, part, primary, secondary = [], kind = "weight", extra = {}) => ({
   id, name, part, primary, secondary, kind, ...extra,

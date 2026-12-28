@@ -4,7 +4,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { LandmarkFilter } from "../web/js/filter.js";
 import { HackSquatCounter } from "../web/js/exercises.js";
-import { rail, betterHip, timingStatus } from "../web/js/machine-motion.js";
+import { rail, betterHip, timingStatus } from "../web/tests/machine-motion.js";
 const SIZE = { "42060hack": [1080, 620], "42066hack": [890, 1268], "42070hack": [812, 946] };
 const load = (v, m) => JSON.parse(zlib.gunzipSync(fs.readFileSync(`e2e/${v}_${m}_landmarks.json.gz`)).toString());
 function replay(v, m, patch) {
