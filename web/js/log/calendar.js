@@ -98,6 +98,7 @@ const ACTIONS = {
   "quick-save": () => {
     const q = readQuick();
     if (!normalizeQuick(q)) return app.toast("이름을 넣어 주세요");
+    if (q.end && !q.time) return app.toast("시작 시간도 골라 주세요");
     saveQuick(app.data(), q);
     done("버튼을 저장했어요", () => afterQuick(q.back));
   },
@@ -160,22 +161,22 @@ const ACTIONS = {
   },
   kind: (b) => {
     const f = readForm();
-    if (f.kind === "once" && b.dataset.kind === "week" && f.day) Object.assign(f, { from: f.day, dow: dowOf(f.day) });
-    f.kind = b.dataset.kind;
-    f.dow ??= dowOf(ui.day);
-    f.day ||= ui.day;
-    f.from ||= ui.day;
-    f.to ||= ui.day;
-    if (f.kind === "span" && f.to < f.from) f.to = f.from;
+    const next = b.dataset.kind;
+    if (next === f.kind) return;
+    // each kind keeps its own days: back to the kind it was, and nothing has changed
+    f.kept = { ...f.kept, [f.kind]: { day: f.day, from: f.from, to: f.to, dow: f.dow } };
+    const first = (f.kind === "once" ? f.day : f.kind === "span" ? f.from : ui.day) || ui.day;
+    Object.assign(f, f.kept[next] ?? { day: first, from: first, to: next === "span" ? first : undefined, dow: dowOf(first) });
+    f.kind = next;
     formSheet(f, f.back);
   },
+  "no-end": () => formSheet({ ...readForm(), to: undefined }, ui.form.back),
   dow: (b) => formSheet({ ...readForm(), dow: Number(b.dataset.dow) }, ui.form.back),
   color: (b) => formSheet({ ...readForm(), color: b.dataset.color }, ui.form.back),
   save: () => {
     const f = { ...readForm() };
     if (!f.name.trim()) return app.toast("일정 이름을 넣어 주세요");
-    // a new weekly event starts on the day it was made for, and has no last day (the form had the span's)
-    if (f.kind === "week" && !app.data().plan.items.some((i) => i.id === f.id && i.kind === "week")) delete f.to;
+    if (f.end && !f.time) return app.toast("시작 시간도 골라 주세요");
     if (!saveItem(app.data(), f)) return app.toast(f.kind === "span" ? "첫날과 마지막 날을 확인해 주세요" : "날짜를 확인해 주세요");
     done("일정을 저장했어요", f.back === "list" ? listSheet : daySheet);
   },

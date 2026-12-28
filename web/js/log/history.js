@@ -158,9 +158,10 @@ export function onBodySave(day) {
   const kg = $("body-kg").value.trim();
   const smm = $("body-smm").value.trim();
   if (!kg && !smm) return toast("체중이나 골격근량을 넣어 주세요");
+  const before = state.data.body;
   const e = setBody(state.data, day, { kg, smm });
   if (!e || (kg && e.kg === null) || (smm && e.smm === null)) {
-    if (e) setBody(state.data, day, {}); // keep nothing half-saved
+    state.data.body = before; // nothing half-saved, and what the day had stays
     return toast("숫자를 확인해 주세요 (체중 20~300, 골격근량 5~150 kg)");
   }
   persist(true);

@@ -333,7 +333,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); }
 .add-custom { background: transparent !important; border: 1px dashed var(--border-default) !important; border-radius: var(--radius-md) !important; min-height: 44px; }
 .btn.primary.body-save { background: var(--bg-surface-3) !important; box-shadow: none !important; color: var(--text-primary) !important; border: 1px solid var(--border-default) !important; }
 .pick-row.picked { background: var(--accent-soft) !important; }
-.hero-cam-btn { width: 68px; height: 68px; }
+.hero-cam-btn { width: clamp(68px, 4.4rem, 88px); height: clamp(68px, 4.4rem, 88px); text-align: center; }
+.hero-cam-btn span { line-height: 1.15; }
 
 /* =============================================================================
    Step 3 — camera (camera.html)
@@ -383,7 +384,9 @@ details.guide-box ol { margin: 0 !important; padding: 0 16px 14px !important; }
 .log-main > * { min-width: 0; }
 .hero-sub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 .sub-tile, .sub-txt { min-width: 0; }
-.sub-txt b, .sub-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.sub-tile { padding: 10px !important; }
+.sub-txt b, .sub-txt small { white-space: normal; overflow: visible; display: block; line-height: 1.3; }
+.sub-tile .chev { display: none; } /* its room goes to the words */
 .hero-copy { min-width: 0; }
 .w-more, .more { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; overflow: visible; line-height: 1; }
 /* 세트 끝 stays dark red (theme's .btn.primary rule was turning it coral) */
@@ -670,3 +673,25 @@ body.cam-live:not(.cam-running) .cam-row-quiet { display: inline-flex !important
 .map3d-legend[hidden] { display: none; }
 .map3d-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .map3d-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* =============================================================================
+   Words the user wrote (names, titles, notes): a long one without a space breaks anywhere, so it
+   never decides how wide a card or a sheet is. Only here, not on body: there the short labels
+   beside them would break too. Checked by e2e/long-words.mjs.
+   ========================================================================== */
+h2, h3, .ask-desc, .w-note, .w-sub span, .w-lines li > span:first-child, .routine-exs, .pl-row b, .pl-row small, .pl-sub, .pl-says,
+.pick-text b, .ov-row b, .ov-row small, .ex-head-txt, .gym-chip, .folder-bar b, .routine-item b, .routine-item span, .menu-row b, .toast, #toast, .note {
+  overflow-wrap: anywhere;
+}
+.sheet-inner, .ask-inner, .sheet-body { grid-template-columns: minmax(0, 1fr); }
+/* the rest bar and the rest stepper at 130 % */
+.rest-bar { gap: 6px; padding-left: 8px; padding-right: 8px; }
+.rest-bar .rest-progress { flex: 1 1 0; min-width: 0; }
+.rest-bar .btn { flex: none; padding-left: 9px !important; padding-right: 9px !important; }
+.rest-eyebrow { display: none; }
+.rest-sub { white-space: normal; line-height: 1.25; }
+.rest-stepper { flex: none; }
+.log-app.resting .toast { bottom: calc(226px + env(safe-area-inset-bottom)); } /* above the rest bar */
+/* in the calendar the rest bar stands above the + button or the tool's panel */
+.log-app.resting:has(.pl .pl-scroll) .rest-bar { bottom: calc(78px + var(--pl-foot, 0px) + env(safe-area-inset-bottom)); }
+body.log-app.resting:has(.pl .pl-scroll) .toast { bottom: calc(150px + var(--pl-foot, 0px) + env(safe-area-inset-bottom)) !important; }

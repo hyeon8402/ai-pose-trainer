@@ -71,7 +71,7 @@ export function renderCalendar(data) {
     }).join("");
   });
   return `
-  ${data.plan.turns.length ? "" : `<section class="card pl-first"><h2>이번 주는 어느 조예요?</h2>
+  ${data.plan.turns.length || ui.stamp ? "" : `<section class="card pl-first"><h2>이번 주는 어느 조예요?</h2>
     <p class="muted small-text">평일을 1주씩 번갈아 자동으로 채워요. 심야·휴무는 날짜를 눌러 바꿔요.</p>
     <div class="pl-two"><button class="btn" type="button" data-pl="turn" data-day="${today}" data-shift="day">주간</button><button class="btn" type="button" data-pl="turn" data-day="${today}" data-shift="night">야간</button></div></section>`}
   <section class="pl">
@@ -94,7 +94,7 @@ export function placeCalendar() {
   const foot = app.view.querySelector(".pl-foot");
   document.body.style.setProperty("--pl-foot", `${foot ? foot.offsetHeight + 8 : 76}px`); // messages come above it
   const below = (foot ? foot.offsetHeight + 28 : 8) + document.getElementById("tabs").offsetHeight;
-  box.style.height = `${Math.max(300, innerHeight - (box.getBoundingClientRect().top + scrollY) - below)}px`;
+  box.style.height = `${Math.max(ui.stamp ? 150 : 300, innerHeight - (box.getBoundingClientRect().top + scrollY) - below)}px`;
   const grid = box.querySelector(".pl-grid");
   const least = () => Math.min(1, box.clientWidth / GRID_WIDTH); // the whole week in the width
   const size = app.view.querySelector(".pl-size");

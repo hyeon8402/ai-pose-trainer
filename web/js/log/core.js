@@ -55,7 +55,8 @@ export const state = {
 export const esc = (text) =>
   String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const fmt = (n, digits = 1) => (n === null || n === undefined ? "-" : String(Math.round(n * 10 ** digits) / 10 ** digits));
-export const kgText = (n) => (n === null || n === undefined ? "" : fmt(n));
+/** A weight as it is kept: two places, for 61.25 (it goes into the input and is read back). */
+export const kgText = (n) => (n === null || n === undefined ? "" : fmt(n, 2));
 /** All exercises with the user's edits (see catalog.exerciseList). */
 export const exList = () => exerciseList(state.data);
 export const exName = (id) => findExercise(id, exList())?.name ?? "삭제된 운동";
@@ -99,8 +100,8 @@ function startOfMonth(ms) {
 }
 export function setText(set, kind) {
   if (kind === "time") return set.sec ? `${set.sec}초` : "-";
-  if (kind === "reps") return `${set.kg ? `+${fmt(set.kg)}kg ` : ""}${set.reps ?? "-"}회`;
-  return `${set.kg !== null ? fmt(set.kg) : "-"}kg × ${set.reps ?? "-"}`;
+  if (kind === "reps") return `${set.kg ? `+${kgText(set.kg)}kg ` : ""}${set.reps ?? "-"}회`;
+  return `${set.kg !== null ? kgText(set.kg) : "-"}kg × ${set.reps ?? "-"}`;
 }
 
 // The camera and sensor pages save into the same place. `seen` is what was stored when this page

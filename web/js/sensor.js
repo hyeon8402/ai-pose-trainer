@@ -10,7 +10,7 @@ import { dropLast, freezeSet, repsOf, undoDrop } from "./sensor-set.js";
 import { Corrector, loadCal } from "./calib.js";
 import { SensorLink, autoConnect, autoSupport } from "./sensor-link.js";
 import { exerciseList, findExercise } from "./log/catalog.js";
-import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
+import { addCameraSet, load as loadLog, plannedKg, save as saveLog } from "./log/store.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -64,16 +64,21 @@ function toast(msg, ms = 2500) {
 }
 
 // ---- exercise and direction --------------------------------------------------------
+/** The weight planned for the next set stands in the field. */
+const fillKg = () => ($("kg").value = plannedKg(loadLog(), st.exId) ?? "");
+
 function initExercise() {
   const data = loadLog();
-  const list = exerciseList(data).filter((e) => !e.hidden && !(e.mine && e.deleted) && e.kind !== "time");
+  const list = exerciseList(data).filter((e) => (!e.hidden || e.id === st.exId) && !(e.mine && e.deleted) && e.kind !== "time");
   const sel = $("ex-select");
   sel.innerHTML = list.map((e) => `<option value="${e.id}">${e.name}</option>`).join("");
   if (!st.exId || !list.some((e) => e.id === st.exId)) st.exId = list.find((e) => e.id === "bench")?.id || list[0]?.id;
   sel.value = st.exId;
+  fillKg();
   setDirection(PULL.test(st.exId) || PULL.test(findExercise(st.exId, list)?.name || "") ? -1 : 1);
   sel.addEventListener("change", () => {
     st.exId = sel.value;
+    fillKg();
     const e = findExercise(st.exId, list);
     setDirection(PULL.test(st.exId) || PULL.test(e?.name || "") ? -1 : 1);
   });
@@ -450,6 +455,7 @@ function saveSet() {
   if (!s.reps) return toast("센 반복이 없어요");
   const kgText = $("kg").value.trim();
   const kg = kgText === "" ? null : Number(kgText);
+  if (kg < 0) return toast("무게는 0 이상으로 넣어 주세요");
   const data = loadLog();
   addCameraSet(data, {
     exId: st.exId,
@@ -461,7 +467,16 @@ function saveSet() {
   if (!saveLog(data)) return toast("저장하지 못했어요 (저장 공간 확인)", 4000);
   toast(`운동 기록에 ${s.reps}회를 저장했어요${thigh ? ` (평균 깊이 ${Math.round(s.avgDepth)}°)` : ""}`);
   newSet();
+  fillKg();
 }
+
+// leaving the page (‹, settings) would lose a set that is being counted or not saved
+document.addEventListener("click", async (event) => {
+  const link = event.target.closest("a[href]");
+  if (!link || link.download || !(unsaved() || (st.phase === "count" && view()[st.mode === "thigh" ? "thigh" : "proc"].summary().reps))) return;
+  event.preventDefault();
+  if (await askConfirm("센 세트를 저장하지 않았어요. 그냥 나갈까요?", { ok: "나가기", cancel: "안 나가기", danger: true })) location.href = link.href;
+});
 
 function downloadCsv() {
   if (!st.diag.length) return;

@@ -29,10 +29,12 @@ export async function finishEdit(silent = false) {
     persist(true);
     return toast("체크된 세트가 없어서 고치기 전 기록으로 되돌렸어요", 4500);
   }
+  const all = w.exercises;
   w.exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.filter((x) => x.done) })).filter((e) => e.sets.length);
   if (!w.exercises.length) {
     if (await askConfirm("남은 세트가 없어요. 이 기록을 지울까요?")) state.data.workouts = state.data.workouts.filter((x) => x !== w);
     else {
+      w.exercises = all; // not deleted: everything stands as it did
       Object.assign(state, { editId: w.id, editBefore: before });
       return render();
     }

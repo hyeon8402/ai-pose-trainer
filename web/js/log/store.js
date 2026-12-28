@@ -220,6 +220,14 @@ function normalizeCam(cam) {
 /** Which log exercise a camera exercise is. */
 export const CAMERA_TO_LOG = { Squat: "squat", "Hack squat": "hack-squat", "Push-up": "pushup", "Bench press": "bench", "Chest press": "chest-press" };
 
+const entryFor = (w, exId) => {
+  // the same exercise may be in the plan twice: the one with sets still to do comes first
+  const same = (w?.exercises ?? []).filter((e) => e.exId === exId);
+  return same.find((e) => e.sets.some((x) => !x.done)) ?? same.at(-1);
+};
+/** The weight planned for the next set of this exercise in the running workout, or null. */
+export const plannedKg = (data, exId) => entryFor(data.workouts.find((x) => x.end === null), exId)?.sets.find((x) => !x.done)?.kg ?? null;
+
 /**
  * Add a finished camera set to the log: to today's running workout (one is started if
  * there is none, so the next sets join it). Returns the workout.
@@ -234,9 +242,7 @@ export function addCameraSet(data, { exId, kg = null, reps, startedAt, cam = {},
     delete w.planned;
     w.start = Math.min(startedAt ?? now, now);
   }
-  // the same exercise may be in the plan twice: the one with sets still to do comes first
-  const same = w.exercises.filter((e) => e.exId === exId);
-  let entry = same.find((e) => e.sets.some((x) => !x.done)) ?? same.at(-1);
+  let entry = entryFor(w, exId);
   if (!entry) {
     entry = { exId, sets: [] };
     w.exercises.push(entry);
@@ -245,8 +251,8 @@ export function addCameraSet(data, { exId, kg = null, reps, startedAt, cam = {},
   const set = normalizeSet({ kg, reps, done: true, doneAt: now, cam });
   const empty = entry.sets.findIndex((x) => !x.done);
   if (empty >= 0) {
-    const { type, grip, rest } = entry.sets[empty]; // what was planned for this set
-    entry.sets[empty] = normalizeSet({ ...set, type, grip, rest });
+    const { type, grip, rest, kg: planned } = entry.sets[empty]; // what was planned for this set
+    entry.sets[empty] = normalizeSet({ ...set, kg: set.kg ?? planned, type, grip, rest });
   }
   else entry.sets.push(set);
   return w;

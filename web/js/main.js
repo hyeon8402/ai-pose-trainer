@@ -29,6 +29,7 @@ $("result-body").addEventListener("click", async (event) => {
   if (event.target.id === "save-log") {
     const s = app.counter.summary();
     const kgValue = $("save-kg").value;
+    if (Number(kgValue) < 0) return notify("무게는 0 이상으로 넣어 주세요");
     const data = loadLog();
     addCameraSet(data, {
       exId: logExId(),
@@ -50,7 +51,9 @@ $("result-body").addEventListener("click", async (event) => {
 // ---- wiring ------------------------------------------------------------------
 buildPicker();
 el.btnCamera.addEventListener("click", enableCamera);
-el.btnStart.addEventListener("click", () => {
+/** Reps of a live set (counting, or on the result) that are not in the log yet. */
+const unsaved = () => !app.file && app.counter?.attempts.length > 0 && app.counter.summary().reps > 0 && app.savedReps !== app.counter.summary().reps;
+el.btnStart.addEventListener("click", async () => {
   if (app.file) {
     if (app.running) {
       el.video.pause();
@@ -58,7 +61,9 @@ el.btnStart.addEventListener("click", () => {
     }
     return app.counter.attempts.length ? showResult() : runFile(FILE_MODEL);
   }
-  app.running ? stopSession() : startSession();
+  if (app.running) return stopSession();
+  if (unsaved() && !(await askConfirm("지난 세트를 저장하지 않았어요. 지우고 새 세트를 시작할까요?", { ok: "새 세트 시작", cancel: "결과 보기", danger: true }))) return showResult();
+  startSession();
 });
 el.btnReset.addEventListener("click", () => closeFile());
 el.btnFile.addEventListener("click", () => {
@@ -119,9 +124,14 @@ el.settings.addEventListener("click", (e) => {
 });
 // 녹화 중에 뒤로 가면: 저장하고 나갈지 묻기
 document.querySelector(".back-link")?.addEventListener("click", async (e) => {
-  if (!app.rec) return;
+  if (!app.rec && !unsaved()) return;
   e.preventDefault();
   const href = e.currentTarget.href;
+  if (unsaved() && !(await askConfirm(`센 ${app.counter.summary().reps}회를 저장하지 않았어요. 그냥 나갈까요?`, { ok: "나가기", cancel: "안 나가기", danger: true }))) {
+    if (!app.running && !$("result").open) showResult(); // where it can be saved
+    return;
+  }
+  if (!app.rec) return (location.href = href);
   if (!(await askConfirm("녹화 중이에요. 녹화를 저장하고 나갈까요?", { cancel: "계속 촬영" }))) return;
   stopRecording();
   setTimeout(() => (location.href = href), 1500); // give the download a moment

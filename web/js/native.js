@@ -284,14 +284,14 @@ export async function saveVideo(blob, name) {
   return "shared";
 }
 
-/** A message at the bottom for a few seconds, with one button. */
+/** A message at the top (the buttons are at the bottom) for a few seconds, with one button. */
 function savedToast(text, onSend) {
   document.getElementById("saved-toast")?.remove();
   const box = document.createElement("div");
   box.id = "saved-toast";
   box.setAttribute("role", "status");
   box.style.cssText =
-    "position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;align-items:center;gap:10px;" +
+    "position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:2147483000;display:flex;align-items:center;gap:10px;" +
     "padding:12px 12px 12px 16px;border-radius:16px;background:rgba(24,28,38,.96);border:1px solid rgba(255,255,255,.12);color:#f3f5f9;" +
     "font:600 15px/1.35 system-ui,'Noto Sans KR',sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4)";
   const label = document.createElement("span");
@@ -307,7 +307,9 @@ function savedToast(text, onSend) {
   });
   box.append(label, send);
   // an open sheet covers everything outside it
-  ([...(document.querySelectorAll?.("dialog[open]") ?? [])].at(-1) ?? document.body).append(box);
+  const sheet = [...(document.querySelectorAll?.("dialog[open]") ?? [])].at(-1);
+  (sheet ?? document.body).append(box);
+  sheet?.addEventListener("close", () => box.remove(), { once: true });
   setTimeout(() => box.remove(), 8000);
 }
 

@@ -194,3 +194,19 @@ test("copying and moving an event: one day, a weekly one, several days", () => {
   assert.deepEqual(spansOn(d, "2027-01-13").map((x) => x.id), ["s"]);
   assert.equal(spansOn(d, "2027-01-01").length, 0);
 });
+
+test("copying and moving never double an event; a cancelled one stays cancelled", () => {
+  const d = base();
+  let n = 0;
+  const id = () => `n${(n += 1)}`;
+  saveItem(d, { id: "a", kind: "once", day: "2026-12-10", name: "치과", time: "09:00" });
+  saveItem(d, { id: "b", kind: "once", day: "2026-12-15", name: "치과", time: "09:00" });
+  assert.equal(moveItem(d, "a", "2026-12-10", "2026-12-15", id), null);
+  assert.equal(itemsOn(d, "2026-12-10").length, 1, "it stays where it was");
+  saveItem(d, { id: "w", kind: "week", dow: 3, name: "수영" });
+  assert.ok(copyItem(d, "w", "2026-12-17", id));
+  assert.equal(copyItem(d, "w", "2026-12-17", id), null);
+  setException(d, "2026-12-10", "a", { x: true });
+  moveItem(d, "a", "2026-12-10", "2026-12-11", id);
+  assert.deepEqual(itemsOn(d, "2026-12-11").map((e) => e.x), [true]);
+});

@@ -46,7 +46,7 @@ export function renderExerciseStats() {
   const statBoxes =
     kind === "weight"
       ? `<div class="stat"><b>${fmt(best("best1RM"))}</b><span>최고 추정 1RM (kg)</span></div>
-         <div class="stat"><b>${fmt(best("maxKg"))}</b><span>최고 무게 (kg)</span></div>`
+         <div class="stat"><b>${fmt(best("maxKg"), 2)}</b><span>최고 무게 (kg)</span></div>`
       : kind === "reps"
         ? `<div class="stat"><b>${best("maxReps")}</b><span>최고 횟수</span></div><div class="stat"><b>${fmt(best("volume"), 0)}</b><span>최고 볼륨</span></div>`
         : `<div class="stat"><b>${best("maxSec")}</b><span>최고 시간 (초)</span></div><div class="stat"><b>${hist.reduce((n, r) => n + r.sets, 0)}</b><span>총 세트</span></div>`;

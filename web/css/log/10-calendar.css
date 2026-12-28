@@ -2,7 +2,7 @@
 /* ---- 달력 tab: shifts and events ---- */
 .pl { margin: 0 -8px; }
 .pl-head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 10px; }
-.pl-title { border: 0; background: none; color: var(--text); font: inherit; font-size: 1.3rem; font-weight: 800; min-height: 44px; padding: 0 12px; }
+.pl-title { border: 0; background: none; color: var(--text); font: inherit; font-size: min(1.3rem, 5.6vw); font-weight: 800; min-height: 44px; padding: 0 4px; white-space: nowrap; }
 .pl .red { color: #ff8080; }
 .pl .sat { color: #82b4ff; }
 .pl-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -118,7 +118,7 @@ p.pl-says { padding: 12px 14px; border-radius: 12px; background: #1b202c; }
 .pl-drop[data-for="start"] { grid-column: 1; }
 .pl-drop[data-for="end"] { grid-column: 2; }
 .pl-drop[hidden] { display: none; }
-.pl-tcols { display: grid; grid-template-columns: 1.5fr 1fr; gap: 4px; }
+.pl-tcols { display: grid; grid-template-columns: 1.7fr 1fr; gap: 4px; font-size: min(1rem, 4.4vw); }
 .pl-tcol { position: relative; height: 222px; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 2px; align-content: start; scrollbar-width: none; }
 .pl-drop button { min-height: 44px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pl-drop button.on { background: #ff5a3c; color: #fff; }

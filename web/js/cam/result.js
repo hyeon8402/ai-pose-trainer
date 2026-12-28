@@ -2,7 +2,7 @@
  * The result of a set: count, slowdown, bars, last time, saving into the log.
  */
 import { exerciseList, findExercise } from "../log/catalog.js";
-import { CAMERA_TO_LOG, load as loadLog } from "../log/store.js";
+import { CAMERA_TO_LOG, load as loadLog, plannedKg } from "../log/store.js";
 import { barsSvg, compareRows, lastMeasured, repBars, setNumbers } from "../set-result.js";
 import { EXERCISE_KO } from "./text.js";
 import { $, app, fmtTime } from "./state.js";
@@ -14,7 +14,7 @@ export function showResult() {
   const logEx = findExercise(logExId(), exerciseList(loadLog()));
   const workouts = loadLog().workouts;
   const was = logEx ? lastMeasured(workouts, logEx.id, numbers.via, app.measuredFrom, numbers.clip) : null;
-  const lastKg = workouts.flatMap((w) => w.exercises.filter((e) => e.exId === logEx?.id).flatMap((e) => e.sets)).filter((x) => x.done && x.kg).at(-1)?.kg ?? "";
+  const lastKg = (logEx && plannedKg(loadLog(), logEx.id)) ?? workouts.flatMap((w) => w.exercises.filter((e) => e.exId === logEx?.id).flatMap((e) => e.sets)).filter((x) => x.done && x.kg).at(-1)?.kg ?? "";
   const loss = numbers.velocityLoss;
   const notes = [s.halfReps && `덜 내려간 ${s.halfReps}회`, s.checkReps && `확인 필요 ${s.checkReps}회`].filter(Boolean).join(" · ");
   $("result-body").innerHTML = `

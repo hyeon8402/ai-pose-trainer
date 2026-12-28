@@ -501,6 +501,17 @@ check("매주 일정은 이날만 지우고 달력으로", !/수영/.test(await 
 for (let i = 0; i < 2; i++) await t.click('[data-pl="undo"]');
 check("지운 것도 되돌림", (await items()) === first && /수영/.test(await tc("2026-12-23")));
 await t.click('[data-pl="stamp-end"]');
+const weekly = () => t.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("workout-log-v1")).plan.items.find((i) => i.id === "w")));
+const w0b = await weekly();
+for (const via of ["span", "once"]) {
+  await tt("2026-12-16");
+  await t.click("#sheet .pl-row");
+  await t.click('#sheet [data-pl="edit"]');
+  for (const k of [via, "week"]) await t.click(`#sheet [data-pl="kind"][data-kind="${k}"]`);
+  await t.click('#sheet [data-pl="save"]');
+  check(`매주 → ${via} → 매주로 눌러 봐도 그대로`, (await weekly()) === w0b, await weekly());
+  await t.click('#sheet [data-pl="close"]');
+}
 await tt("2026-12-28");
 check("끝내면 전처럼 날짜 창", await t.locator("#sheet[open]").count() === 1);
 check("오류 없음", !errors.length, errors.join(" / "));

@@ -119,7 +119,7 @@ function renderFocus(w, i) {
     <h3 class="sub">현재 기록</h3>
     <div class="rec-grid">${kind === "weight"
       ? `<div><b>${best1RM ? fmt(best1RM, 1) : "-"}<small>kg</small></b><span>1RM 추정</span></div>
-         <div><b>${maxKg ? fmt(maxKg) : "-"}<small>kg</small></b><span>최고 무게</span></div>
+         <div><b>${maxKg ? kgText(maxKg) : "-"}<small>kg</small></b><span>최고 무게</span></div>
          <div><b>${fmt(volume, 0)}<small>kg</small></b><span>총 볼륨</span></div>`
       : kind === "time"
         ? `<div><b>${work.length}</b><span>세트</span></div><div><b>${secs}<small>초</small></b><span>총 시간</span></div><div><b>${Math.max(0, ...work.map((x) => x.sec || 0))}<small>초</small></b><span>최고</span></div>`
@@ -173,7 +173,7 @@ function renderResult() {
       const pr = entry.sets.some((_, si) => prs.has(`${ei}-${si}`));
       return `<div class="res-ex">${thumb(exOf(entry.exId))}<div class="grow">
         <b>${esc(exName(entry.exId))}${pr ? ' <span class="pr">🏆 PR</span>' : ""}</b>
-        ${kind === "weight" ? `<small class="muted">최고 무게 ${fmt(top)}kg · 1RM ${fmt(rm, 1)}kg</small>` : ""}
+        ${kind === "weight" ? `<small class="muted">최고 무게 ${kgText(top)}kg · 1RM ${fmt(rm, 1)}kg</small>` : ""}
         <div class="chips-sets">${work.map((x) => `<span><b>${kind === "time" ? x.sec ?? 0 : kind === "weight" ? kgText(x.kg) : x.reps ?? 0}</b><small>${kind === "time" ? "초" : kind === "weight" ? `${x.reps}회` : "회"}</small></span>`).join("")}</div>
       </div></div>`;
     })

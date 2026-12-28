@@ -55,4 +55,6 @@ await p.click("#btn-undrop"); await p.waitForTimeout(100); console.log("되돌�
 const dl = p.waitForEvent("download"); await p.click("#btn-csv"); const d = await dl; const txt = fs.readFileSync(await d.path(), "utf8");
 console.log("CSV head:\n" + txt.split("\n").filter((l) => l.startsWith("#")).join("\n"), "\nrows:", txt.split("\n").filter((l) => /^[0-9]/.test(l)).length);
 await p.screenshot({ path: "/tmp/s_done.png", fullPage: true });
+await p.click('a[href="index.html"]'); console.log(`${(await p.innerText(".confirm-dialog h2")).includes("그냥 나갈까요") ? "OK" : "XX"} 저장 안 한 세트: 나갈 때 물어봄`);
+await p.click(".confirm-dialog .ask-cancel"); console.log(`${p.url().includes("sensor.html") && (await reps()) !== "0" ? "OK" : "XX"} 안 나가면 센 횟수가 그대로`);
 await b.close(); srv.close();

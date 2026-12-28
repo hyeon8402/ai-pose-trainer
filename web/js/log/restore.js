@@ -63,7 +63,7 @@ async function confirmReplace(now, backup) {
       <div class="set-head"><h2>전체 교체할까요?</h2><button class="sheet-close-x" type="button" data-choice="cancel" aria-label="취소">✕</button></div>
       <div class="restore-compare"><div><small>지금 (지워져요)</small><b>${now.workouts}회</b><small>루틴 ${now.routines} · 종목 ${now.custom} · 눈바디 ${now.photos}장</small></div>
         <div><small>백업</small><b>${backup.workouts}회</b><small>루틴 ${backup.routines} · 종목 ${backup.custom} · 눈바디 ${backup.photos}장</small></div></div>
-      <p class="legend">되돌릴 수 없어요. 설정(휴식 시간·키 등)도 백업 때 것으로 바뀌어요. 불안하면 지금 기록을 먼저 백업 파일로 저장해 두세요.</p>
+      <p class="legend">되돌릴 수 없어요. 달력의 근무·일정과 설정(휴식 시간·키 등)도 백업 때 것으로 바뀌어요. 불안하면 지금 기록을 먼저 백업 파일로 저장해 두세요.</p>
       <button class="btn" type="button" data-choice="backup">지금 기록 먼저 백업 저장</button>
       <div class="row"><button class="btn grow" type="button" data-choice="cancel">취소</button>
         <button class="btn grow set-danger-solid" type="button" data-choice="replace">전체 교체</button></div>`);
@@ -164,7 +164,7 @@ export async function wipeAll() {
       ${pageHead("기록 삭제")}
       <div class="settings-card">
         <b>지워지는 것</b>
-        <p class="legend" style="margin:0">운동 기록 ${n.workouts}회, 저장 루틴 ${n.routines}개, 커스텀 종목 ${n.custom}개, 몸무게·골격근량 기록, 눈바디 사진 ${n.photos}장, 즐겨찾기·폴더, 종목 편집·숨김</p>
+        <p class="legend" style="margin:0">운동 기록 ${n.workouts}회, 저장 루틴 ${n.routines}개, 커스텀 종목 ${n.custom}개, 몸무게·골격근량 기록, 눈바디 사진 ${n.photos}장, 즐겨찾기·폴더, 종목 편집·숨김, <b>달력의 근무와 일정 전부</b></p>
         <b class="setting-line">남는 것</b>
         <p class="legend" style="margin:0">설정(휴식 시간·소리·키), GitHub 연결과 저장소에 있는 백업</p>
       </div>

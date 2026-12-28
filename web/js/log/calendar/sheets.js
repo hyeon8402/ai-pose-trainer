@@ -115,6 +115,7 @@ export function formSheet(item, back) {
     ${field("이름", `<input id="pf-name" class="field" maxlength="40" value="${esc(f.name || "")}" placeholder="예: 피아노">`)}
     ${f.kind === "week" ? `<div class="pl-seg pl-days">${DOW.map((d, i) => `<button type="button" class="${f.dow === i ? "on" : ""}" data-pl="dow" data-dow="${i}" aria-pressed="${f.dow === i}">${d}</button>`).join("")}</div>` : ""}
     ${f.kind === "week" ? dateField("pf-from", "시작 날짜 (이날부터 매주)", f.from || "") : ""}
+    ${f.kind === "week" && f.to ? `<div class="pl-two">${dateField("pf-to", "마지막 날", f.to)}<button class="btn" type="button" data-pl="no-end">끝없이 계속</button></div>` : ""}
     ${f.kind === "once" ? dateField("pf-day", "날짜", f.day) : ""}
     ${f.kind === "span" ? `<div class="pl-two">${dateField("pf-from", "첫날", f.from)}${dateField("pf-to", "마지막 날", f.to)}</div>`
       : timePair("pf-time", "pf-end", f.time, f.end)}
