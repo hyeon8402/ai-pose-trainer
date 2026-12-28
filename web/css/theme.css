@@ -695,3 +695,5 @@ h2, h3, .ask-desc, .w-note, .w-sub span, .w-lines li > span:first-child, .routin
 /* in the calendar the rest bar stands above the + button or the tool's panel */
 .log-app.resting:has(.pl .pl-scroll) .rest-bar { bottom: calc(78px + var(--pl-foot, 0px) + env(safe-area-inset-bottom)); }
 body.log-app.resting:has(.pl .pl-scroll) .toast { bottom: calc(150px + var(--pl-foot, 0px) + env(safe-area-inset-bottom)) !important; }
+/* while a name is typed in, the filters do not count: they stand back */
+.sheet-inner:has(#pick-search:not(:placeholder-shown)) .filter-row, .sheet-inner:has(#manage-search:not(:placeholder-shown)) .filter-row { opacity: .4; }

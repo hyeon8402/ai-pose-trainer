@@ -87,6 +87,7 @@ async function applyBackup(text, media) {
   const lost = await importMedia(media ?? backupMedia(text));
   const kept = persist(true);
   if (!merge) await dropLoosePhotos();
+  if (!merge) stopRest();
   closeSheet();
   render();
   toast(`불러왔어요 (${state.data.workouts.filter((w) => w.end).length}회 기록${lost ? ` · 사진 ${lost}장은 못 넣었어요` : ""})`, lost ? 4500 : 2500);

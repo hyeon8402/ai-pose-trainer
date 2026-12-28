@@ -31,4 +31,30 @@ await run("기록 수정에서 다 끄고 '지울까요?'에 취소하면 세트
 await run("몸무게를 잘못 넣어도 그날 기록이 남음", { workouts: [], body: [{ day: new Date(NOW - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10), kg: 75, smm: 33.9 }] }, async ({ p, store }) => { await p.click('[data-tab="history"]'); await p.fill("#body-kg", "750"); await p.locator("[data-body-save]").click(); await p.click('[data-tab="stats"]'); await p.click('[data-tab="history"]'); const v = await p.inputValue("#body-kg"); return (v === "75" && (await store()).body[0].kg === 75) || v; });
 await run("61.25kg은 다시 건드려도 61.25kg", { workouts: [{ id: "r", start: NOW - 6e5, end: null, note: "", exercises: [{ exId: "bench", sets: [{ kg: 61.25, reps: 10, done: false }, { kg: 60, reps: 10, done: false }] }] }] }, async ({ p, store }) => { await p.click('[data-action="focus"]').catch(() => {}); const v = await p.inputValue('[data-field="kg"] >> nth=0'); for (let i = 0; i < 3; i++) { await p.click('[data-action="toggle-done"] >> nth=0'); await p.waitForTimeout(80); } await p.waitForTimeout(700); const kg = (await store()).workouts[0].exercises[0].sets[0].kg; return (v === "61.25" && kg === 61.25) || [v, kg]; });
 await run("카메라: 저장 안 한 세트는 나갈 때·새로 시작할 때 물어봄", { workouts: [] }, async ({ p }) => { await p.goto(URL_.replace("index", "camera")); await p.waitForTimeout(300); await p.evaluate(async () => { const { app } = await import("/js/cam/state.js"); app.counter = { attempts: [{}], summary: () => ({ reps: 5, attempts: [] }) }; }); await p.click(".back-link"); const q = await p.innerText(".confirm-dialog h2"); await p.click(".confirm-dialog .ask-ok"); await p.waitForURL(/index/); return q.includes("그냥 나갈까요") || q; });
+const doing = () => ({ workouts: [{ id: "r", start: NOW - 6e5, end: null, note: "", exercises: [{ exId: "bench", sets: [{ kg: 60, reps: 10, done: false }, { kg: 60, reps: 10, done: false }] }] }], settings: { restSeconds: 90 } });
+const leftOf = async (p) => { const [m, s] = (await p.innerText("#rest-time")).split(":").map(Number); return m * 60 + s; };
+await run("휴식 중에 다시 열리거나 카메라에 다녀와도 타이머가 이어짐", doing(), async ({ p }) => {
+  await p.click('[data-action="focus"]').catch(() => {}); await p.click('[data-action="toggle-done"]'); await p.click('[data-rest="15"]'); await p.waitForTimeout(1200);
+  await p.reload(); await p.waitForTimeout(300); const a = [await p.isVisible("#rest-bar"), await leftOf(p)];
+  await p.goto(URL_.replace("index", "camera")); await p.waitForTimeout(1500); await p.goto(URL_); await p.waitForTimeout(300); const z = await leftOf(p);
+  await p.click('[data-rest="skip"]'); await p.reload(); await p.waitForTimeout(300); const gone = !(await p.isVisible("#rest-bar"));
+  return (a[0] && a[1] <= 104 && a[1] >= 100 && z < a[1] && z > 90 && gone) || [a, z, gone];
+});
+await run("끝난 지 오래된 휴식, 운동이 없을 때의 휴식은 안 살아남", doing(), async ({ p }) => {
+  const put = (end) => p.evaluate((end) => localStorage.setItem("ai-pose-trainer.rest", JSON.stringify({ end: Date.now() + end, total: 90 })), end);
+  await put(-200e3); await p.reload(); await p.waitForTimeout(250); const a = await p.isVisible("#rest-bar");
+  await put(-20e3); await p.reload(); await p.waitForTimeout(400); const over = await p.innerText("#rest-time");
+  await p.goto(URL_.replace("index", "camera")); await p.evaluate((k) => { const d = JSON.parse(localStorage[k]); d.workouts = []; localStorage[k] = JSON.stringify(d); }, KEY); await p.goto(URL_); await p.waitForTimeout(250);
+  return (!a && over.startsWith("+0:2") && !(await p.isVisible("#rest-bar"))) || [a, over];
+});
+await run("이름으로 찾으면 부위·장비를 골라 놨어도 나옴", { workouts: [], hiddenExercises: ["ohp"] }, async ({ p }) => {
+  const n = (sel) => p.locator(`${sel} .pick-row`).count(); const out = [];
+  await p.evaluate(async () => (await import("/js/log/picker.js")).openPicker()); await p.click('#pick-row2 button:has-text("등")'); await p.click('#pick-row3 button:has-text("덤벨")');
+  await p.fill("#pick-search", "벤치프레스"); out.push(await n("#pick-list") > 0);
+  await p.click('#pick-row2 button:has-text("가슴")'); out.push((await p.inputValue("#pick-search")) === "");
+  await p.keyboard.press("Escape"); await p.evaluate(async () => (await import("/js/log/manage.js")).openManage(false)); await p.click('#manage-row2 button:has-text("등")');
+  await p.fill("#manage-search", "벤치프레스"); out.push(await n("#manage-list") > 0);
+  const name = await p.evaluate(async () => { const c = await import("/js/log/core.js"); return c.exName("ohp"); }); await p.fill("#manage-search", name); out.push(/숨김/.test(await p.innerText("#manage-list")));
+  return out.every(Boolean) || out;
+});
 await b.close(); srv.close(); process.exit(bad ? 1 : 0);

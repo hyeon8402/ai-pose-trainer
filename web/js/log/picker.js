@@ -107,10 +107,10 @@ export function renderPickList() {
   const mode = state.pickPart;
   let list = exList()
     .filter((e) => !e.hidden)
-    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q))
-    .filter((e) => inMuscleGroup(e, state.pickMuscle))
-    .filter((e) => state.pickEq === "전체" || (e.eq ?? "기타") === state.pickEq);
+    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q));
   if (!q) {
+    // a name typed in is looked for everywhere, whatever the rows of filters say
+    list = list.filter((e) => inMuscleGroup(e, state.pickMuscle) && (state.pickEq === "전체" || (e.eq ?? "기타") === state.pickEq));
     if (mode === "fav") list = list.filter((e) => isFavorite(e.id));
     else if (mode === "freq") list = list.filter((e) => used.get(e.id));
     else if (mode === "recent") list = list.filter((e) => recent.get(e.id));

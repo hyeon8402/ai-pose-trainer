@@ -16,6 +16,9 @@ import { isApp } from "./native.js";
 export const SITE = "https://hyeon8402.github.io/ai-pose-trainer/";
 const REPO_API = "https://api.github.com/repos/hyeon8402/ai-pose-trainer/releases?per_page=20";
 const WELCOME = "ai-pose-trainer.appWelcome";
+// for as long as the app stays open (sessionStorage):
+const OPENED = "ai-pose-trainer.opened"; // it has been started: other pages do not switch the screens
+const LATER = "ai-pose-trainer.screensLater"; // the version "나중에" was said to
 const APK_SNOOZE = "ai-pose-trainer.apkSnooze";
 const P = globalThis.Capacitor?.Plugins ?? {};
 
@@ -168,7 +171,9 @@ async function run() {
   const staged = readStaged();
   // `base`: the screens it was downloaded over. Others now = a newer app was installed since, and
   // the download is the older one.
-  if (staged && staged.version !== local?.version && (!staged.base || staged.base === local?.version)) {
+  const starting = !sessionStorage.getItem(OPENED); // not on coming back from the camera page
+  sessionStorage.setItem(OPENED, "1");
+  if (starting && staged && staged.version !== local?.version && (!staged.base || staged.base === local?.version)) {
     if (await applyScreens(staged).catch(() => false)) return; // the page reloads
   }
   if (local?.version) screens.cleanUp(local.version);
@@ -189,9 +194,9 @@ async function run() {
   // 1. newer screens: download quietly, switch next time the app opens
   try {
     const s = await screens.download();
-    if (s && !document.getElementById("app-banner")) {
+    if (s && sessionStorage.getItem(LATER) !== s.version && !document.getElementById("app-banner")) {
       banner(`<b>새 화면이 준비됐어요</b> (바뀐 파일 ${s.changed}개). 다음에 앱을 열 때 바뀌어요.`, [
-        ["나중에", null],
+        ["나중에", () => sessionStorage.setItem(LATER, s.version)],
         ["지금 바꾸기", () => applyScreens(s), true],
       ]);
     }

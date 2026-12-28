@@ -14,6 +14,7 @@ import { renderHistory } from "./history.js";
 import { renderWorkout } from "./workout-screens.js";
 import { renderExerciseStats, renderStats } from "./stats.js";
 import { finishEdit, tickElapsed } from "./workout-actions.js";
+import { resumeRest } from "./rest.js";
 // These listen as soon as they are loaded; the order is the order the listeners run in.
 import "./sheet-events.js";
 import "./calendar-tab.js";
@@ -70,4 +71,5 @@ window.addEventListener("storage", () => reloadIfChanged() && render());
 askToKeep().then((kept) => (state.persisted = kept));
 state.pickPart = state.data.settings.lastPick || null;
 setTab("workout");
+resumeRest();
 loadAll().then(render); // the user's own pictures, then draw again with them

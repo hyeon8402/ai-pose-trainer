@@ -74,14 +74,13 @@ export function renderManageList() {
   const folder = manageFolder();
   let list = exList()
     .filter((e) => !(e.mine && e.deleted))
-    .filter((e) => (mode === "hidden" ? e.hidden : !e.hidden))
-    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q))
-    .filter((e) => inMuscleGroup(e, state.pickMuscle))
-    .filter((e) => state.pickEq === "전체" || (e.eq ?? "기타") === state.pickEq);
-  if (mode === "mine") list = list.filter((e) => e.mine);
-  if (folder) {
-    const inside = new Set(folder.exIds);
-    if (state.folderOnly) list = list.filter((e) => inside.has(e.id));
+    .filter((e) => (q && !folder) || (mode === "hidden" ? e.hidden : !e.hidden))
+    .filter((e) => !q || e.name.replace(/\s/g, "").toLowerCase().includes(q));
+  if (!q) {
+    // a name typed in is looked for everywhere (hidden ones say so), whatever the filters say
+    list = list.filter((e) => inMuscleGroup(e, state.pickMuscle) && (state.pickEq === "전체" || (e.eq ?? "기타") === state.pickEq));
+    if (mode === "mine") list = list.filter((e) => e.mine);
+    if (folder && state.folderOnly) list = list.filter((e) => folder.exIds.includes(e.id));
   }
   const names = (ms) => ms.map((m) => MUSCLES[m]?.name ?? m).join(", ");
   $("manage-list").innerHTML = list.length
@@ -100,7 +99,7 @@ export function renderManageList() {
         })
         .join("")
     : `<p class="muted pick-empty">${
-        mode === "hidden" ? "숨긴 운동이 없어요." : mode === "mine" ? "'커스텀 운동 추가'로 나만의 운동을 만들어 보세요." : folder && state.folderOnly ? "이 폴더가 비어 있어요. '담은 것만'을 끄고 운동을 눌러 담아 보세요." : "해당하는 종목이 없어요."}</p>`;
+        q ? "찾는 종목이 없어요. '커스텀 운동 추가'로 만들어 보세요." : mode === "hidden" ? "숨긴 운동이 없어요." : mode === "mine" ? "'커스텀 운동 추가'로 나만의 운동을 만들어 보세요." : folder && state.folderOnly ? "이 폴더가 비어 있어요. '담은 것만'을 끄고 운동을 눌러 담아 보세요." : "해당하는 종목이 없어요."}</p>`;
 }
 
 /** Put exercise id in the chosen folder, or take it out. */

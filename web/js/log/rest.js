@@ -8,11 +8,46 @@ import { durationWheels, initWheels } from "./wheels.js";
 // ---- rest timer -----------------------------------------------------------------
 let restTimer = null;
 let audio = null;
+const REST_KEY = "ai-pose-trainer.rest"; // { end, total } of the rest going on: it outlives the page
+const FORGOTTEN = 120; // seconds past the end when it goes away by itself
+function keepRest() {
+  try {
+    if (state.rest) localStorage.setItem(REST_KEY, JSON.stringify({ end: state.rest.end, total: state.rest.total }));
+    else localStorage.removeItem(REST_KEY);
+  } catch (_error) {
+    /* storage full: only this page knows it */
+  }
+}
+
 export function startRest(seconds = state.data.settings.restSeconds) {
   if (!seconds) return;
   unlockAudio();
-  state.rest = { end: Date.now() + seconds * 1000, total: seconds, alerted: false };
-  playRestSound(seconds);
+  begin({ end: Date.now() + seconds * 1000, total: seconds, alerted: false });
+}
+
+/** The page was opened again (new screens, back from the camera or the sensor): the rest goes on. */
+export function resumeRest() {
+  let r = null;
+  try {
+    r = JSON.parse(localStorage.getItem(REST_KEY));
+  } catch (_error) {
+    /* not readable: none */
+  }
+  if (!r) return;
+  const left = (r.end - Date.now()) / 1000;
+  const resting = state.data.workouts.some((w) => w.end === null && !w.planned);
+  if (!resting || !(r.total > 0) || !(left > -FORGOTTEN) || left > 3600) return localStorage.removeItem(REST_KEY);
+  begin({ end: r.end, total: r.total, alerted: left <= 0 });
+  // Chrome plays no sound before the first tap on a page
+  document.addEventListener("pointerdown", () => {
+    if (state.rest && !state.rest.bg && !state.rest.alerted) playRestSound((state.rest.end - Date.now()) / 1000);
+  }, { once: true });
+}
+
+function begin(rest) {
+  state.rest = rest;
+  keepRest();
+  if (!rest.alerted) playRestSound((rest.end - Date.now()) / 1000);
   $("rest-bar").hidden = false;
   document.body.classList.add("resting");
   clearInterval(restTimer);
@@ -21,6 +56,7 @@ export function startRest(seconds = state.data.settings.restSeconds) {
 }
 export function stopRest() {
   state.rest = null;
+  keepRest();
   stopRestSound();
   clearInterval(restTimer);
   $("rest-bar").hidden = true;
@@ -45,7 +81,7 @@ function tickRest() {
     if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
     if (!r.bg) beep();
   }
-  if (left < -120) stopRest(); // forgotten timer: hide it after two minutes
+  if (left < -FORGOTTEN) stopRest(); // forgotten timer: hide it after two minutes
 }
 // ---- rest alarm sound -----------------------------------------------------------
 // Phones only let a page play sound after a tap, so the sound is switched on when a rest
@@ -196,6 +232,7 @@ $("rest-bar").addEventListener("click", (event) => {
   state.rest.end += delta * 1000;
   state.rest.total = Math.max(5, state.rest.total + delta);
   state.rest.alerted = state.rest.end <= Date.now();
+  keepRest();
   if (!state.rest.alerted) playRestSound((state.rest.end - Date.now()) / 1000);
   else stopRestSound();
   tickRest();

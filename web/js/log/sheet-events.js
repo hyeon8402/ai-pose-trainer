@@ -87,6 +87,8 @@ sheetBody.addEventListener("click", (event) => {
     persist();
     return renderPickList();
   }
+  // a filter tapped while a name is typed in: back to the filters
+  if (event.target.closest(".filter-row button")) for (const id of ["pick-search", "manage-search"]) if ($(id)) $(id).value = "";
   const mg = event.target.closest("[data-muscle-group]");
   if (mg) {
     state.pickMuscle = mg.dataset.muscleGroup;
