@@ -26,7 +26,9 @@
 .pl-file { position: relative; display: grid; place-items: center; }
 .pl-file input { position: absolute; inset: 0; opacity: 0; font-size: 0; }
 .pl-order summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); }
-.pl-paper { height: 52dvh; overflow: auto; border-radius: 10px; background: #fff; overscroll-behavior: contain; }
+.pl-out { display: grid; grid-template-columns: 3.2em 1fr 1fr; gap: 10px; align-items: center; }
+.pl-out .btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.pl-paper { height: clamp(200px, 100dvh - 25.5rem, 60dvh); overflow: auto; border-radius: 10px; background: #fff; overscroll-behavior: contain; }
 .pl-paper, .pl-scroll { touch-action: pan-x pan-y; }
 .pl-paper canvas { height: 135%; width: auto; max-width: none; display: block; }
 .pl-size { margin-left: 8px; }

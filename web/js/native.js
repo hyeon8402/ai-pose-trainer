@@ -10,6 +10,8 @@
 //   downloads   <a download> with a blob: → saved and handed to the share sheet
 //   videos      saveVideo(): recordings go straight into the gallery, album "AI PT"
 //               (MediaSaverPlugin, app-7 and later; older apps: the share sheet)
+//   pictures, PDFs  saveFile(): a picture into the gallery (album "AI PT"), a PDF into the
+//               Download folder (apps built since 2026-12-28; older ones: the share sheet)
 //   share       navigator.share → the app's share sheet
 //   window.open another site → opened by Android (browser, or the ChatGPT / Gemini app)
 
@@ -227,8 +229,34 @@ export async function writeCache(blob, name, { FS = P.Filesystem } = {}) {
 
 async function saveAndShare(href, name) {
   const blob = await fetch(href).then((r) => r.blob());
+  await shareUri(await writeCache(blob, name), name);
+}
+
+/** Closing the share sheet is not an error. */
+async function shareUri(uri, name) {
+  try {
+    await P.Share.share({ title: name, files: [uri], dialogTitle: "저장하거나 보낼 곳을 골라요" });
+  } catch (e) {
+    if (!/cancel/i.test(e?.message || "")) throw e;
+  }
+}
+
+/**
+ * A picture → the gallery (album "AI PT"), a PDF → the Download folder, with a "보내기" button.
+ * Resolves to "saved", "shared" (an app or Android too old for it), or null outside the app
+ * (the caller downloads it).
+ */
+export async function saveFile(blob, name) {
+  if (!isApp) return null;
   const uri = await writeCache(blob, name);
-  await P.Share.share({ title: name, files: [uri], dialogTitle: "저장하거나 보낼 곳을 골라요" });
+  try {
+    await P.MediaSaver.saveFile({ path: uri, name, mime: blob.type });
+  } catch (_e) {
+    await shareUri(uri, name);
+    return "shared";
+  }
+  savedToast(blob.type === "application/pdf" ? "다운로드 폴더에 저장했어요" : "갤러리 'AI PT' 앨범에 저장했어요", () => shareUri(uri, name));
+  return "saved";
 }
 
 let lastVideo = null; // the cache copy of the last saved video, kept for "보내기"
@@ -252,11 +280,7 @@ export async function saveVideo(blob, name) {
       /* below: the share sheet still lets it be saved */
     }
   }
-  try {
-    await P.Share.share({ title: name, files: [uri], dialogTitle: "저장하거나 보낼 곳을 골라요" });
-  } catch (e) {
-    if (!/cancel/i.test(e?.message || "")) throw e; // closing the share sheet is not an error
-  }
+  await shareUri(uri, name);
   return "shared";
 }
 
@@ -282,7 +306,8 @@ function savedToast(text, onSend) {
     Promise.resolve(onSend()).catch(() => {});
   });
   box.append(label, send);
-  document.body.append(box);
+  // an open sheet covers everything outside it
+  ([...(document.querySelectorAll?.("dialog[open]") ?? [])].at(-1) ?? document.body).append(box);
   setTimeout(() => box.remove(), 8000);
 }
 

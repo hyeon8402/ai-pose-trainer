@@ -12,7 +12,7 @@ const plugins = {
     async deleteFile({ path }) { calls.push(["delete", path]); files.delete(path); },
   },
   Share: { async share(o) { calls.push(["share", o.files[0]]); if (plugins.Share.cancel) throw new Error("Share canceled"); } },
-  MediaSaver: { async saveVideo(o) { calls.push(["gallery", o.path, o.name, o.mime]); if (plugins.MediaSaver.fail) throw new Error("FAILED"); return { uri: "content://media/1" }; } },
+  MediaSaver: { async saveVideo(o) { calls.push(["gallery", o.path, o.name, o.mime]); if (plugins.MediaSaver.fail) throw new Error("FAILED"); return { uri: "content://media/1" }; }, async saveFile(o) { calls.push(["file", o.name, o.mime]); if (plugins.MediaSaver.fail) throw new Error("UNIMPLEMENTED"); } },
 };
 const el = () => ({ style: {}, setAttribute() {}, append() {}, addEventListener() {}, remove() {} });
 globalThis.document = { getElementById: () => null, createElement: el, body: { append: () => calls.push(["toast"]) }, head: { append() {} }, documentElement: { classList: { add() {} } }, addEventListener() {} };
@@ -20,7 +20,7 @@ globalThis.HTMLAnchorElement = class { click() {} };
 globalThis.window = globalThis;
 globalThis.addEventListener ??= () => {};
 globalThis.Capacitor = { isNativePlatform: () => true, Plugins: plugins };
-const { saveVideo, writeCache } = await import("../js/native.js");
+const { saveFile, saveVideo, writeCache } = await import("../js/native.js");
 
 const video = (n) => new Blob([Uint8Array.from({ length: n }, (_, i) => i % 251)], { type: "video/mp4" });
 
@@ -59,4 +59,22 @@ test("gallery fails or an older app → the share sheet; closing it is not an er
   assert.equal(await saveVideo(video(10), "d.mp4"), "shared");
   plugins.Share.cancel = false;
   plugins.MediaSaver = saver;
+});
+
+test("a picture or a PDF: saved with a toast; an older app opens the share sheet", async () => {
+  calls.length = 0;
+  const pdf = new Blob(["%PDF-"], { type: "application/pdf" });
+  assert.equal(await saveFile(pdf, "a.pdf"), "saved");
+  assert.deepEqual(calls.map((c) => c[0]), ["write", "file", "toast"]);
+  assert.deepEqual(calls[1], ["file", "a.pdf", "application/pdf"]);
+  calls.length = 0;
+  plugins.MediaSaver.fail = true;
+  assert.equal(await saveFile(pdf, "a.pdf"), "shared");
+  plugins.MediaSaver.fail = false;
+  const { saveFile: method } = plugins.MediaSaver;
+  delete plugins.MediaSaver.saveFile;
+  plugins.Share.cancel = true;
+  assert.equal(await saveFile(pdf, "a.pdf"), "shared", "closing the share sheet is not an error");
+  plugins.Share.cancel = false;
+  plugins.MediaSaver.saveFile = method;
 });

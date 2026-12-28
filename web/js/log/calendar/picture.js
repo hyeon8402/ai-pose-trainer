@@ -1,6 +1,7 @@
 /**
  * The month as a picture or a PDF, to print or send.
  */
+import { isApp, saveFile } from "../../native.js";
 import { SHIFTS, holidayOf, isWeekend, itemsOn, monthWeeks, shiftOn, weekBars } from "../plan.js";
 import { DOW, besideText, monthText, red } from "./text.js";
 import { app, pinch, ui } from "./shared.js";
@@ -28,11 +29,11 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeou
  */
 export async function shareSheet() {
   const month = ui.month;
-  app.openSheet(`${head(monthText(month), "가족에게 보내거나 인쇄할 한 장")}
+  app.openSheet(`${head(monthText(month), "저장하거나 보낼 한 장 (A4 가로)")}
     <div class="pl-paper"><canvas role="img" aria-label="${monthText(month)} 달력" width="${PAGE.w}" height="${PAGE.h}"></canvas></div>
-    <p class="legend">한 손가락으로 밀고, 두 손가락으로 확대·축소해요. 보낼 때는 한 장 전체가 가요.</p>
-    <button class="btn primary" type="button" data-pl="send">그림으로 보내기</button>
-    <button class="btn" type="button" data-pl="pdf">인쇄용 PDF (A4 가로)</button>`);
+    <p class="legend">두 손가락으로 확대해서 볼 수 있어요.</p>
+    ${[["png", "그림"], ["pdf", "PDF"]].map(([kind, name]) => `<div class="pl-out" role="group" aria-label="${name}"><b>${name}</b>
+      <button class="btn primary" type="button" data-pl="keep" data-kind="${kind}">저장</button><button class="btn" type="button" data-pl="send" data-kind="${kind}">보내기</button></div>`).join("")}`);
   const box = app.sheetBody.querySelector(".pl-paper");
   const pic = box.querySelector("canvas");
   let zoom = 1.35; // picture height ÷ box height
@@ -54,16 +55,31 @@ export async function shareSheet() {
 const pngOf = (p) => (p.png ??= blobOf(p.canvas, "image/png"));
 const pdfOf = (p) => (p.pdf ??= monthPdf(p.canvas));
 
-/** 그림으로 보내기 / 인쇄용 PDF; the button says so while the file is being made. */
-export async function sendPage(button, kind) {
+/** In Chrome: the phone's own share sheet when it takes files, else a download. */
+async function sendFile(blob, name) {
+  const files = [new File([blob], name, { type: blob.type })];
+  if (isApp || !navigator.canShare?.({ files })) return download(blob, name);
+  try {
+    await navigator.share({ files });
+  } catch (e) {
+    if (e.name !== "AbortError") download(blob, name); // closed by hand: nothing to do
+  }
+}
+
+/** 저장 · 보내기 of the picture or the PDF; the button says so while the file is being made. */
+export async function takePage(button, how) {
+  const { kind } = button.dataset;
   const p = page;
   if (!p?.drawn || button.disabled) return;
   const label = button.textContent;
   button.disabled = true;
   button.textContent = "준비 중…";
   try {
-    if (kind === "pdf") download(await pdfOf(p), `${p.name}-달력-인쇄용.pdf`);
-    else download(await pngOf(p), `${p.name}-달력.png`);
+    const [blob, name] = kind === "pdf" ? [await pdfOf(p), `${p.name}-달력-인쇄용.pdf`] : [await pngOf(p), `${p.name}-달력.png`];
+    if (how === "send") await sendFile(blob, name);
+    else if (!(await saveFile(blob, name))) download(blob, name);
+  } catch (e) {
+    app.toast(`파일을 만들지 못했어요: ${e.message || e}`, 4000);
   } finally {
     button.disabled = false;
     button.textContent = label;
