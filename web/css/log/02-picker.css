@@ -1,7 +1,10 @@
 /* exercise picker, exercise form, first workout flow. The files in css/log/ are loaded in number order; a later one may override an earlier one. */
 /* ---- exercise picker ---- */
 .sheet.tall { height: 94vh; max-height: 94vh; }
-.sheet.tall .sheet-inner { height: 100%; grid-template-rows: auto auto auto auto auto 1fr auto; gap: 8px; }
+/* the list takes the room that is left, however many rows stand above it */
+.sheet.tall .sheet-inner { height: 100%; display: flex; flex-direction: column; gap: 8px; }
+.sheet.tall .sheet-inner > * { flex: none; }
+.sheet.tall .sheet-inner > .pick-scroll { flex: 1 1 0; }
 .picker-top { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
 .picker-top .icon { font-size: 1.4rem; min-width: 40px; }
 .filter-row { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; white-space: nowrap; }
@@ -134,4 +137,3 @@ h3.sub { margin: 8px 0 0; font-size: 1rem; }
 .filter-row button.new-folder { color: #ff5a3c; opacity: .8; }
 .folder-bar .grow { display: grid; gap: 2px; min-width: 0; }
 .folder-bar small { font-size: .75rem; }
-#manage-scroll { flex: 1; }

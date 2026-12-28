@@ -38,6 +38,12 @@ for (const [w, fz] of [[360, 100], [360, 130], [412, 130]]) {
   await p.keyboard.press("Escape");
   await run("picker", () => p.locator(".btn.free").click());
   await run("picker, three filter rows", async () => {}); // the rows are always shown now (12-20)
+  await p.click("#sheet [data-sheet=manage]");
+  await p.fill("#manage-search", "zzz"); // a list with nothing in it
+  await run("manage, short list", async () => {});
+  const add = await p.evaluate(() => document.querySelector("#sheet .add-custom").offsetHeight);
+  total++; if (add > 80) bad++;
+  console.log(`${add > 80 ? "XX" : "OK"} ${w}/${fz}% 커스텀 운동 추가 is one row · ${add}px`);
   await p.keyboard.press("Escape");
   await p.goto("http://localhost:8782/sensor.html"); await p.waitForTimeout(600);
   await run("sensor", async () => {});
