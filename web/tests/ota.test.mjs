@@ -120,3 +120,29 @@ test("the last chunk of a window lost: the app asks where the sensor is and carr
   assert.deepEqual(dev.s.flash, fw);
   assert.ok(r.resends >= 1);
 });
+
+/** The same sensor over a slow link: each write takes `write` ms, answers arrive `reply` ms later. */
+function slowLink(dev, { write = 4, reply = 40 } = {}) {
+  let line = Promise.resolve();
+  return {
+    write: (b) => (line = line.then(() => new Promise((r) => setTimeout(() => r(dev.write(b)), write)))),
+    subscribe: (f) => dev.subscribe((v) => setTimeout(() => f(v), reply)),
+  };
+}
+
+for (const reply of [10, 40, 90]) test(`one lost chunk on a slow link (${reply} ms) costs one resend, not the update`, async () => {
+  const fw = firmware(40000);
+  const dev = fakeSensor({ drop: (i) => i === 30 }); // in the middle of a window: many chunks follow it
+  const r = await sendFirmware(fw, { ...slowLink(dev, { reply }) });
+  assert.deepEqual(dev.s.flash, fw);
+  assert.equal(dev.s.switched, true);
+  assert.ok(r.resends <= 2, `${r.resends} resends`);
+});
+
+test("a window that takes longer to send than the answer timer is no failure", async () => {
+  const fw = firmware(9000);
+  const dev = fakeSensor();
+  const r = await sendFirmware(fw, { ...slowLink(dev, { write: 12 }), askMs: 150 });
+  assert.deepEqual(dev.s.flash, fw);
+  assert.equal(r.resends, 0);
+});

@@ -33,6 +33,8 @@ const ERRORS = {
   0xe4: "센서에 쓰지 못했어요 (예전 프로그램 그대로예요)",
 };
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /**
  * Sends `firmware` (Uint8Array) to the sensor.
  *   write(Uint8Array) → Promise   writes one value to the update characteristic
@@ -41,7 +43,7 @@ const ERRORS = {
  * Resolves when the sensor says it switched to the new program (it then restarts),
  * rejects with a Korean message otherwise. Aborts the sensor's update on failure.
  */
-export async function sendFirmware(firmware, { write, subscribe, onProgress = () => {}, timeoutMs = 8000, askMs = 1000 } = {}) {
+export async function sendFirmware(firmware, { write, subscribe, onProgress = () => {}, timeoutMs = 8000, askMs = 1000, quietMs = 200 } = {}) {
   const size = firmware.length;
   const waiters = [];
   const unsubscribe = subscribe((v) => {
@@ -79,29 +81,44 @@ export async function sendFirmware(firmware, { write, subscribe, onProgress = ()
       const windowEnd = Math.min(size, (Math.floor(offset / OTA_WINDOW) + 1) * OTA_WINDOW);
       // the sensor answers 0x02 once this window is in flash, or 0xE2 to resend from somewhere
       const pick = (b) => (b[0] === 0x02 ? { written: get32(b, 1) } : b[0] === 0xe2 ? { resend: get32(b, 1) } : undefined);
-      const answer = next(pick, "쓰기", askMs);
-      for (let o = offset; o < windowEnd; o += maxChunk) {
-        const chunk = firmware.subarray(o, Math.min(windowEnd, o + maxChunk));
-        const msg = new Uint8Array(5 + chunk.length);
-        msg[0] = 0x44;
-        msg.set(u32(o), 1);
-        msg.set(chunk, 5);
-        await write(msg);
+      let r = null; // the sensor's answer; it may come while still sending
+      let failed = null;
+      let heardAt = 0;
+      const listen = (b) => {
+        if (ERRORS[b[0]]) failed = ERRORS[b[0]];
+        const v = pick(b);
+        if (!v) return;
+        heardAt = performance.now();
+        if (r?.written === undefined) r = v;
+      };
+      waiters.push(listen);
+      try {
+        for (let o = offset; o < windowEnd && !r && !failed; o += maxChunk) {
+          const chunk = firmware.subarray(o, Math.min(windowEnd, o + maxChunk));
+          const msg = new Uint8Array(5 + chunk.length);
+          msg[0] = 0x44;
+          msg.set(u32(o), 1);
+          msg.set(chunk, 5);
+          await write(msg);
+        }
+        // a chunk was lost: every one already on its way gets its own "resend". Let them all
+        // arrive, or they would be taken for the answer to the next window.
+        while (r?.resend !== undefined && !failed && performance.now() - heardAt < quietMs) await sleep(quietMs / 4);
+      } finally {
+        waiters.splice(waiters.indexOf(listen), 1);
       }
-      // no answer soon: the window's last chunk may be lost — ask where the sensor is
-      let r = null;
-      for (let ask = 0; r === null; ask++) {
+      if (failed) throw new Error(failed);
+      // then ask once where the sensor is. Also when no answer comes at all: the window's last
+      // chunk may be lost
+      const lost = r?.resend !== undefined;
+      if (lost) r = null;
+      for (let waited = 0; r === null; waited += askMs) {
+        const answer = next(pick, "쓰기", askMs);
+        if (lost || waited > 0) await write(new Uint8Array([0x51]));
         try {
-          r = ask === 0 ? await answer : await next(pick, "쓰기", askMs);
+          r = await answer;
         } catch (error) {
-          if (!error.timeout || (ask + 1) * askMs >= timeoutMs) throw error;
-          const again = next(pick, "쓰기", askMs);
-          await write(new Uint8Array([0x51]));
-          try {
-            r = await again;
-          } catch (e2) {
-            if (!e2.timeout || (ask + 2) * askMs >= timeoutMs) throw e2;
-          }
+          if (!error.timeout || waited + askMs >= timeoutMs) throw error;
         }
       }
       if (r.resend !== undefined) {

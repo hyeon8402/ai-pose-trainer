@@ -34,7 +34,11 @@ export async function downloadScreens(onProgress = () => {}) {
   const p = plan(local, remote);
   if (!p) return null;
   const staged = readStaged();
-  if (staged?.version === p.version) return staged;
+  if (staged?.version === p.version) {
+    staged.base = local?.version ?? null; // still the newest, whatever app it now sits on
+    localStorage.setItem(STAGED, JSON.stringify(staged));
+    return staged;
+  }
   const dir = `web/${p.version}`;
   let done = 0;
   for (const f of p.files) {
@@ -48,7 +52,7 @@ export async function downloadScreens(onProgress = () => {}) {
   }
   await P.Filesystem.writeFile({ path: `${dir}/app-files.json`, data: bytesToBase64(new TextEncoder().encode(JSON.stringify(remote))), directory: "DATA", recursive: true });
   const { uri } = await P.Filesystem.getUri({ path: dir, directory: "DATA" });
-  const s = { version: p.version, path: decodeURI(uri.replace(/^file:\/\//, "")), changed: p.changed, at: Date.now() };
+  const s = { version: p.version, path: decodeURI(uri.replace(/^file:\/\//, "")), changed: p.changed, base: local?.version ?? null, at: Date.now() };
   localStorage.setItem(STAGED, JSON.stringify(s));
   return s;
 }
@@ -213,7 +217,9 @@ async function run() {
   // 1. a version downloaded last time: switch to it now, before anything is in use
   const local = await getJson("app-files.json");
   const staged = readStaged();
-  if (staged && staged.version !== local?.version) {
+  // `base`: the screens it was downloaded over. Others now = a newer app was installed since, and
+  // the download is the older one.
+  if (staged && staged.version !== local?.version && (!staged.base || staged.base === local?.version)) {
     if (await applyScreens(staged).catch(() => false)) return; // the page reloads
   }
   if (local?.version) cleanUp(local.version);

@@ -203,19 +203,23 @@ export class ThighProcessor {
   }
 
   summary() {
-    const r = this.reps;
-    if (!r.length) return { reps: 0, halfReps: this.attempts.filter((a) => !a.full).length };
-    const v = r.map((x) => x.upSpeed);
-    const best = Math.max(...v);
-    const depths = r.map((x) => x.depth);
-    return {
-      reps: r.length,
-      halfReps: this.attempts.filter((a) => !a.full).length,
-      avgDepth: depths.reduce((a, b) => a + b, 0) / depths.length,
-      minDepth: Math.min(...depths),
-      lastUpSpeed: v[v.length - 1],
-      bestUpSpeed: best,
-      speedLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
-    };
+    return summarizeThigh(this.reps, this.attempts);
   }
+}
+
+/** A set in numbers: `r` the counted reps, `attempts` also the shallow ones. */
+export function summarizeThigh(r, attempts) {
+  if (!r.length) return { reps: 0, halfReps: attempts.filter((a) => !a.full).length };
+  const v = r.map((x) => x.upSpeed);
+  const best = Math.max(...v);
+  const depths = r.map((x) => x.depth);
+  return {
+    reps: r.length,
+    halfReps: attempts.filter((a) => !a.full).length,
+    avgDepth: depths.reduce((a, b) => a + b, 0) / depths.length,
+    minDepth: Math.min(...depths),
+    lastUpSpeed: v[v.length - 1],
+    bestUpSpeed: best,
+    speedLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
+  };
 }

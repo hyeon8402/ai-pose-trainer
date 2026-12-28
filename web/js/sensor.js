@@ -2,10 +2,13 @@
 // measures lifting speed (js/imu.js), and saves the set to the workout log.
 
 import { askConfirm } from "./ask.js";
-import { CTRL_UUID, DATA_UUID, ImuProcessor, STATUS_UUID, SVC_UUID, parsePacket, parseStatus, samplesCsv, shallowTest } from "./imu.js";
+import { ImuProcessor, parsePacket, parseStatus, samplesCsv, shallowTest } from "./imu.js";
 import { ThighProcessor, depthWord, THIGH_DEFAULTS } from "./thigh.js";
+import { calId, openSensor, pickSensor } from "./sensor-gatt.js";
+import { drawGraph } from "./sensor-graph.js";
+import { dropLast, freezeSet, repsOf, undoDrop } from "./sensor-set.js";
 import { Corrector, loadCal } from "./calib.js";
-import { SensorLink, autoConnect, autoSupport, rememberDevice } from "./sensor-link.js";
+import { SensorLink, autoConnect, autoSupport } from "./sensor-link.js";
 import { exerciseList, findExercise } from "./log/catalog.js";
 import { addCameraSet, load as loadLog, save as saveLog } from "./log/store.js";
 
@@ -28,6 +31,7 @@ const st = {
     }
   })(),
   samples: [], // this set's raw samples
+  diagClosed: false, // the link came back after a set: its CSV stays until the next set
   diag: [], // every raw sample since connecting (last 10 min) — the CSV, so a set can be replayed
   setT: { start: null, end: null }, // the set's start/end on the sensor's clock (s)
   trace: [], // [t, v] for the graph
@@ -95,16 +99,17 @@ $("dir-seg").addEventListener("click", (e) => {
 });
 
 // ---- where the sensor is worn ---------------------------------------------------------
-function setMode(m) {
+const forLegs = () => findExercise(st.exId, exerciseList(loadLog()))?.part === "하체";
+function setMode(m, { chosen = true } = {}) {
   st.mode = m;
   try {
-    localStorage.setItem("ai-pose-trainer.sensorMode", m);
+    if (chosen) localStorage.setItem("ai-pose-trainer.sensorMode", m);
   } catch (_e) {}
   for (const b of $("mode-seg").children) b.classList.toggle("on", b.dataset.mode === m);
   $("dir-seg").hidden = m === "thigh";
   $("mode-note-wrist").hidden = m === "thigh";
   $("mode-note-thigh").hidden = m !== "thigh";
-  if (m === "thigh") {
+  if (m === "thigh" && !forLegs()) {
     const sel = $("ex-select");
     if ([...sel.options].some((o) => o.value === "squat")) sel.value = st.exId = "squat";
   }
@@ -118,7 +123,6 @@ $("mode-seg").addEventListener("click", (e) => {
 });
 
 // ---- calibration: done on the sensor settings page (sensor-setup.html), used here ----------
-const calId = () => st.device?.id || st.device?.name || "sensor";
 function renderCal() {
   $("cal-hint").hidden = !(st.device?.gatt?.connected && !st.cal);
 }
@@ -127,13 +131,12 @@ function renderCal() {
 async function connect() {
   if (!navigator.bluetooth) return toast("이 브라우저는 블루투스를 못 써요. 안드로이드 크롬에서 열어 주세요", 4000);
   try {
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC_UUID] }], optionalServices: [SVC_UUID] });
+    const device = await pickSensor();
+    if (!device) return; // closed the chooser
     st.device = device;
-    rememberDevice(device);
     device.addEventListener("gattserverdisconnected", onDisconnected);
     await openGatt();
   } catch (error) {
-    if (error && error.name === "NotFoundError") return; // closed the chooser
     toast(`연결하지 못했어요: ${error.message || error}`, 4000);
     renderConn();
   }
@@ -143,30 +146,29 @@ const onStatusEvent = (e) => onStatus(e.target.value);
 const onDataEvent = (e) => onData(e.target.value);
 async function openGatt() {
   $("dev-line").innerHTML = `<b>${st.device.name || "AI PT Sensor"}</b> <span class="muted">연결 중...</span>`;
-  const server = await st.device.gatt.connect();
-  const svc = await server.getPrimaryService(SVC_UUID);
-  const data = await svc.getCharacteristic(DATA_UUID);
-  const status = await svc.getCharacteristic(STATUS_UUID);
-  st.ctrl = await svc.getCharacteristic(CTRL_UUID);
-  status.addEventListener("characteristicvaluechanged", onStatusEvent); // the same function every time: a reconnect must not add a second listener
-  await status.startNotifications().catch(() => {});
-  onStatus(await status.readValue().catch(() => null));
-  data.addEventListener("characteristicvaluechanged", onDataEvent);
-  await data.startNotifications();
+  st.ctrl = (await openSensor(st.device, { onData: onDataEvent, onStatus: onStatusEvent })).ctrl;
   st.lastSeq = null;
-  st.diag = [];
-  st.cal = loadCal(calId());
+  st.cal = loadCal(calId(st.device));
   st.corr = new Corrector(st.cal);
   // (re)connected: a set that was being counted ends here (its numbers stay); a countdown stops
   if (st.phase === "count") {
     endSet();
     toast("연결이 다시 됐어요. 끊기기 전까지 센 걸로 세트를 끝냈어요", 4000);
   } else if (st.phase === "prep") cancelPrep();
+  if (st.frozen) st.diagClosed = true;
+  else clearDiag();
   link.connected(st.device, st.battery);
   link.keepScreenOn(true); // while measuring, a hidden page would lose the sensor
   renderConn();
   renderCal();
   if (st.phase !== "done") toast("센서가 연결됐어요. 세트 시작을 누르면 준비 시간 뒤부터 세요");
+}
+
+/** A new recording for the CSV. */
+function clearDiag() {
+  st.diag = [];
+  st.lost = 0;
+  st.diagClosed = false;
 }
 
 // why it dropped + connect back when the page is shown again (web/js/sensor-link.js); the
@@ -177,7 +179,10 @@ function onDisconnected() {
   renderConn();
   link.keepScreenOn(false);
   const why = link.disconnected();
-  st.wantDisconnect = false;
+  if (st.phase === "prep") {
+    cancelPrep(); // nothing to count with
+    if (why.kind !== "user") return toast("준비하는 동안 센서가 끊겼어요. 다시 연결되면 세트 시작을 눌러 주세요", 4000);
+  }
   if (why.kind === "user") return;
   toast(why.kind === "hidden" ? "앱을 벗어나서 연결이 끊겼어요. 돌아오면 다시 연결해요" : "센서 연결이 끊겼어요. 다시 연결하는 중...", 3500);
 }
@@ -228,7 +233,7 @@ function onData(view) {
   let changed = false;
   for (const raw of p.samples) {
     st.samples.push(raw);
-    st.diag.push(raw); // the CSV keeps what the sensor sent
+    if (!st.diagClosed) st.diag.push(raw); // the CSV keeps what the sensor sent
     if (st.diag.length > 60000) st.diag.splice(0, 6000);
     const s = st.corr.apply(raw);
     // both run all the time, so switching the mode mid-set loses nothing
@@ -261,68 +266,12 @@ function view() {
   return { proc: none, thigh: none };
 }
 
-function freeze() {
-  st.proc.finish();
-  st.thigh.finish();
-  const p = { reps: st.proc.reps, s: st.proc.summary() };
-  const t = { reps: [...st.thigh.reps], attempts: [...st.thigh.attempts], s: st.thigh.summary() }; // copies: the processors keep running
-  st.frozen = {
-    proc: { reps: p.reps, summary: () => summarize(st.frozen.proc.reps, p.s) },
-    thigh: { reps: t.reps, attempts: t.attempts, summary: () => summarizeThigh(st.frozen.thigh, t.s) },
-    removed: [], // reps taken off the end ("마지막 반복 빼기"), newest last, for 되돌리기
-  };
-}
-
-// numbers again after reps were taken off the end (same formulas as ImuProcessor / ThighProcessor)
-function summarize(reps, base) {
-  if (!reps.length) return { reps: 0 };
-  if (reps.length === base.reps) return base;
-  const v = reps.map((x) => x.meanVelocity);
-  const best = Math.max(...v);
-  return {
-    reps: reps.length,
-    meanVelocity: v.reduce((a, b) => a + b, 0) / v.length,
-    bestVelocity: best,
-    lastVelocity: v[v.length - 1],
-    velocityLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
-    avgTravelCm: reps.reduce((a, x) => a + x.travelCm, 0) / reps.length,
-  };
-}
-function summarizeThigh(th, base) {
-  if (th.reps.length === base.reps) return base;
-  const reps = th.reps;
-  if (!reps.length) return { reps: 0, halfReps: base.halfReps };
-  const up = reps.map((r) => r.upSpeed).filter(Number.isFinite);
-  const best = up.length ? Math.max(...up) : 0;
-  const depths = reps.map((r) => r.depth);
-  return { ...base, reps: reps.length, avgDepth: depths.reduce((a, b) => a + b, 0) / depths.length, minDepth: Math.min(...depths), lastUpSpeed: up.at(-1), bestUpSpeed: best, speedLoss: best > 0 ? Math.round(((best - up[up.length - 1]) / best) * 100) : 0 };
-}
-
-/** The rack, a re-grip…: take the last rep off the finished set (and put it back). */
-function dropLast(undo = false) {
-  const f = st.frozen;
-  if (!f) return;
-  const key = st.mode === "thigh" ? "thigh" : "proc";
-  if (undo) {
-    const r = f.removed.pop();
-    if (r) {
-      f[key].reps = [...f[key].reps, r];
-      if (key === "thigh") f.thigh.attempts = [...f.thigh.attempts, r];
-    }
-  } else if (f[key].reps.length) {
-    f.removed.push(f[key].reps.at(-1));
-    f[key].reps = f[key].reps.slice(0, -1);
-    if (key === "thigh") f.thigh.attempts = f.thigh.attempts.filter((a) => a.at !== f.removed.at(-1).at);
-  }
-  renderReps();
-}
-
 function renderReps() {
   const f = (x, d = 2) => (x == null || !Number.isFinite(x) ? "-" : x.toFixed(d));
   const { proc, thigh } = view();
   $("btn-csv").disabled = !st.diag.length;
   const fz = st.phase === "done" && st.frozen;
-  $("btn-drop").hidden = !fz || !(st.mode === "thigh" ? st.frozen.thigh.reps.length : st.frozen.proc.reps.length);
+  $("btn-drop").hidden = !fz || !repsOf(st.frozen, st.mode).length;
   $("btn-undrop").hidden = !fz || !st.frozen.removed.length;
   if (st.phase === "prep") return; // the count spot shows the countdown
   if (st.mode === "thigh") {
@@ -362,7 +311,7 @@ function renderReps() {
 }
 
 function unsaved() {
-  return st.frozen && (st.mode === "thigh" ? st.frozen.thigh.reps.length : st.frozen.proc.reps.length);
+  return st.frozen && repsOf(st.frozen, st.mode).length;
 }
 
 /** 세트 시작 → 준비 시간 → 세기 → 세트 끝. */
@@ -398,6 +347,7 @@ function beginCounting() {
   st.thigh.startSet();
   st.samples = [];
   st.trace = [];
+  if (st.diagClosed) clearDiag();
   st.startedAt = Date.now();
   st.setT = { start: st.diag.at(-1)?.t ?? null, end: null };
   st.phase = "count";
@@ -416,7 +366,7 @@ function cancelPrep() {
 
 function endSet() {
   st.setT.end = st.diag.at(-1)?.t ?? null;
-  freeze();
+  st.frozen = freezeSet(st.proc, st.thigh);
   st.phase = "done";
   tone(520, 0.15);
   renderSet();
@@ -475,64 +425,8 @@ function scheduleDraw() {
 
 function draw() {
   drawPending = false;
-  const c = $("graph");
-  const ctx = c.getContext("2d");
-  const W = c.width, H = c.height;
-  ctx.clearRect(0, 0, W, H);
   const thigh = st.mode === "thigh";
-  // wrist: speed -1.2..1.2 m/s around the middle; thigh: angle 0 (top) .. 120° (bottom)
-  const y = thigh ? (deg) => 12 + (Math.min(deg, 120) / 120) * (H - 24) : (v) => H / 2 - (v / 1.2) * (H / 2 - 12);
-  const lines = thigh ? [0, 45, THIGH_DEFAULTS.parallel, 120] : [-1, -0.5, 0, 0.5, 1];
-  ctx.lineWidth = 2;
-  for (const v of lines) {
-    ctx.strokeStyle = thigh && v === THIGH_DEFAULTS.parallel ? "rgba(16,185,129,.4)" : v === 0 && !thigh ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.04)";
-    ctx.beginPath();
-    ctx.moveTo(0, y(v));
-    ctx.lineTo(W, y(v));
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#8b95a5";
-  ctx.font = "22px system-ui";
-  if (thigh) {
-    ctx.fillText("서 있음 0°", 8, y(0) + 22);
-    ctx.fillText(`평행 ${THIGH_DEFAULTS.parallel}°`, 8, y(THIGH_DEFAULTS.parallel) - 6);
-  } else {
-    ctx.fillText("+1 m/s", 8, y(1) - 6);
-    ctx.fillText("0", 8, y(0) - 6);
-  }
-  const tr = st.trace;
-  if (tr.length > 1) {
-    const t1 = tr[tr.length - 1][0];
-    const x = (t) => W - ((t1 - t) / 8) * W;
-    // soft area under the curve (to the 0 line / to the top for the thigh angle), then the line
-    const base = thigh ? y(0) : y(0);
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "rgba(255,90,54,.28)");
-    grad.addColorStop(0.5, "rgba(255,90,54,.08)");
-    grad.addColorStop(1, "rgba(255,90,54,.28)");
-    ctx.beginPath();
-    tr.forEach((p, i) => {
-      const v = thigh ? p[2] : p[1];
-      return i ? ctx.lineTo(x(p[0]), y(v)) : ctx.moveTo(x(p[0]), y(v));
-    });
-    ctx.lineTo(x(tr[tr.length - 1][0]), base);
-    ctx.lineTo(x(tr[0][0]), base);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.strokeStyle = "#ff5a36";
-    ctx.lineWidth = 4;
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    tr.forEach((p, i) => {
-      const v = thigh ? p[2] : p[1];
-      return i ? ctx.lineTo(x(p[0]), y(v)) : ctx.moveTo(x(p[0]), y(v));
-    });
-    ctx.stroke();
-    // finished reps as green marks
-    ctx.fillStyle = "rgba(16,185,129,.85)";
-    for (const r of thigh ? st.thigh.reps : st.proc.reps) if (r.at > t1 - 8) ctx.fillRect(x(r.at) - 3, 6, 6, H - 12);
-  }
+  drawGraph($("graph"), { trace: st.trace, thigh, reps: thigh ? st.thigh.reps : st.proc.reps });
   const on = st.device?.gatt?.connected;
   const lost = st.lost ? ` · 끊긴 데이터 ${st.lost}` : "";
   if (!on) $("live-line").textContent = thigh ? "센서를 연결하면 허벅지 각도가 그려져요" : "센서를 연결하면 실시간 속도가 그려져요";
@@ -550,9 +444,9 @@ function draw() {
 
 // ---- save --------------------------------------------------------------------------
 function saveSet() {
-  if (st.mode === "thigh") return saveThighSet();
   if (st.phase === "count") endSet();
-  const s = view().proc.summary();
+  const thigh = st.mode === "thigh";
+  const s = view()[thigh ? "thigh" : "proc"].summary();
   if (!s.reps) return toast("센 반복이 없어요");
   const kgText = $("kg").value.trim();
   const kg = kgText === "" ? null : Number(kgText);
@@ -562,32 +456,11 @@ function saveSet() {
     kg: Number.isFinite(kg) ? kg : null,
     reps: s.reps,
     startedAt: st.startedAt,
-    cam: { meanVelocity: Math.round(s.meanVelocity * 100) / 100, velocityLoss: s.velocityLoss, reps: s.reps },
+    cam: thigh ? { reps: s.reps, velocityLoss: s.speedLoss } : { meanVelocity: Math.round(s.meanVelocity * 100) / 100, velocityLoss: s.velocityLoss, reps: s.reps },
   });
-  if (saveLog(data)) {
-    toast(`운동 기록에 ${s.reps}회를 저장했어요`);
-    newSet(false);
-  } else toast("저장하지 못했어요 (저장 공간 확인)", 4000);
-}
-
-function saveThighSet() {
-  if (st.phase === "count") endSet();
-  const s = view().thigh.summary();
-  if (!s.reps) return toast("센 반복이 없어요");
-  const kgText = $("kg").value.trim();
-  const kg = kgText === "" ? null : Number(kgText);
-  const data = loadLog();
-  addCameraSet(data, {
-    exId: st.exId,
-    kg: Number.isFinite(kg) ? kg : null,
-    reps: s.reps,
-    startedAt: st.startedAt,
-    cam: { reps: s.reps, velocityLoss: s.speedLoss },
-  });
-  if (saveLog(data)) {
-    toast(`운동 기록에 ${s.reps}회를 저장했어요 (평균 깊이 ${Math.round(s.avgDepth)}°)`);
-    newSet(false);
-  } else toast("저장하지 못했어요 (저장 공간 확인)", 4000);
+  if (!saveLog(data)) return toast("저장하지 못했어요 (저장 공간 확인)", 4000);
+  toast(`운동 기록에 ${s.reps}회를 저장했어요${thigh ? ` (평균 깊이 ${Math.round(s.avgDepth)}°)` : ""}`);
+  newSet();
 }
 
 function downloadCsv() {
@@ -604,7 +477,7 @@ function downloadCsv() {
     phase: st.phase,
     set_start_t: st.setT.start ?? "",
     set_end_t: st.setT.end ?? "",
-    reps_shown: st.frozen ? (st.mode === "thigh" ? st.frozen.thigh.reps.length : st.frozen.proc.reps.length) : st.phase === "count" ? (st.mode === "thigh" ? st.thigh.reps.length : st.proc.reps.length) : "",
+    reps_shown: st.frozen ? repsOf(st.frozen, st.mode).length : st.phase === "count" ? (st.mode === "thigh" ? st.thigh.reps.length : st.proc.reps.length) : "",
     removed_last: st.frozen?.removed.length ?? 0,
     calibration: st.cal ?? "none",
     gyro_bias_now: st.corr.gyroBias.map((x) => Math.round(x * 100) / 100),
@@ -625,14 +498,12 @@ function downloadCsv() {
 $("no-bt").hidden = Boolean(navigator.bluetooth);
 $("btn-connect").addEventListener("click", connect);
 $("btn-disconnect").addEventListener("click", () => {
-  st.wantDisconnect = true;
   link.want();
   st.device?.gatt?.disconnect();
 });
 $("btn-beep").addEventListener("click", () => sendCtrl("Z"));
 $("btn-off").addEventListener("click", async () => {
   if (!(await askConfirm("센서 전원을 끌까요?"))) return;
-  st.wantDisconnect = true;
   link.want();
   await sendCtrl("O");
 });
@@ -647,14 +518,21 @@ $("setup-bar").addEventListener("click", () => {
 for (const id of ["setup-close", "setup-done"]) $(id).addEventListener("click", () => $("setup-sheet").close());
 for (const d of [$("dev-menu"), $("setup-sheet")]) d.addEventListener("click", (e) => e.target === d && d.close());
 for (const id of ["btn-disconnect", "btn-off"]) $(id).addEventListener("click", () => $("dev-menu").close());
-$("btn-drop").addEventListener("click", () => dropLast(false));
-$("btn-undrop").addEventListener("click", () => dropLast(true));
+$("btn-drop").addEventListener("click", () => {
+  if (st.frozen) dropLast(st.frozen, st.mode);
+  renderReps();
+});
+$("btn-undrop").addEventListener("click", () => {
+  if (st.frozen) undoDrop(st.frozen);
+  renderReps();
+});
 $("prep-select").value = String(prepSeconds());
 $("prep-select").addEventListener("change", () => localStorage.setItem(PREP_KEY, $("prep-select").value));
 $("btn-csv").addEventListener("click", downloadCsv);
 $("btn-save").addEventListener("click", saveSet);
 initExercise();
-setMode(st.mode);
+// opened for a bench press: the wrist, even when the thigh was used last time
+setMode(st.mode === "thigh" && params.get("ex") && !forLegs() ? "wrist" : st.mode, { chosen: false });
 renderSetupBar();
 renderConn();
 renderSet();

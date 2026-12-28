@@ -1,14 +1,15 @@
 // Sensor settings page (sensor-setup.html): connect, six-face calibration one face at a
 // time, the usual place the sensor is worn, and the Bluetooth firmware update.
 import { askConfirm } from "./ask.js";
-import { CTRL_UUID, DATA_UUID, STATUS_UUID, SVC_UUID, parsePacket, parseStatus } from "./imu.js";
+import { parsePacket, parseStatus } from "./imu.js";
 import { FaceCalibrator, clearCal, loadCal, saveCal } from "./calib.js";
-import { OTA_UUID, sendFirmware } from "./ota.js";
-import { RESET_REASON, SensorLink, autoConnect, autoSupport, durationText, loadLog, rememberDevice } from "./sensor-link.js";
+import { sendFirmware } from "./ota.js";
+import { calId, openSensor, pickSensor } from "./sensor-gatt.js";
+import { RESET_REASON, SensorLink, autoConnect, autoSupport, durationText, loadLog } from "./sensor-link.js";
 
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = "ai-pose-trainer.sensorMode";
-const st = { device: null, ctrl: null, ota: null, status: null, cal: null, calib: null, step: 0, latest: null, updating: false, wantDisconnect: false };
+const st = { device: null, ctrl: null, ota: null, status: null, cal: null, calib: null, step: 0, latest: null, updating: false };
 
 function toast(msg, ms = 2600) {
   const t = $("toast");
@@ -37,18 +38,16 @@ const pic = (i) => `<svg viewBox="0 0 210 120" aria-hidden="true">${table}${STEP
 // why it dropped + connect back when the page is shown again (web/js/sensor-link.js)
 st.link = new SensorLink({ page: "설정", reconnect: () => openGatt(), onChange: renderLog });
 const connected = () => Boolean(st.device?.gatt?.connected);
-const calId = () => st.device?.id || st.device?.name || "sensor";
 
 async function connect() {
   if (!navigator.bluetooth) return toast("이 브라우저는 블루투스를 못 써요. 안드로이드 크롬에서 열어 주세요", 4000);
   try {
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC_UUID] }], optionalServices: [SVC_UUID] });
+    const device = await pickSensor();
+    if (!device) return; // closed the chooser
     st.device = device;
-    rememberDevice(device);
     device.addEventListener("gattserverdisconnected", onDisconnected);
     await openGatt();
   } catch (error) {
-    if (error?.name === "NotFoundError") return;
     toast(`연결하지 못했어요: ${error.message || error}`, 4000);
     render();
   }
@@ -58,19 +57,14 @@ const onStatusEvent = (e) => onStatus(e.target.value);
 const onDataEvent = (e) => onData(e.target.value);
 async function openGatt() {
   $("dev-line").innerHTML = `<b>${st.device.name || "AI PT Sensor"}</b> <span class="muted">연결 중...</span>`;
-  const server = await st.device.gatt.connect();
-  const svc = await server.getPrimaryService(SVC_UUID);
-  const data = await svc.getCharacteristic(DATA_UUID);
-  const status = await svc.getCharacteristic(STATUS_UUID);
-  st.ctrl = await svc.getCharacteristic(CTRL_UUID);
-  st.ota = await svc.getCharacteristic(OTA_UUID).catch(() => null); // version 1 has none
-  status.addEventListener("characteristicvaluechanged", onStatusEvent); // the same function every time: a reconnect must not add a second listener
-  await status.startNotifications().catch(() => {});
-  onStatus(await status.readValue().catch(() => null));
-  data.addEventListener("characteristicvaluechanged", onDataEvent);
-  await data.startNotifications();
-  st.cal = loadCal(calId());
+  Object.assign(st, await openSensor(st.device, { onData: onDataEvent, onStatus: onStatusEvent, withOta: true }));
+  st.cal = loadCal(calId(st.device));
   st.link.connected(st.device, st.status);
+  if (st.updating === "done") {
+    // back with the new program, whoever connected first (the loop below, the page, the button)
+    st.updating = false;
+    toast(`업데이트 완료! 센서 프로그램 버전 ${st.status?.fw ?? "?"}`, 4000);
+  }
   render();
 }
 
@@ -85,9 +79,6 @@ function onDisconnected() {
       if (connected() || tries++ > 8) return render();
       try {
         await openGatt();
-        st.updating = false;
-        toast(`업데이트 완료! 센서 프로그램 버전 ${st.status?.fw ?? "?"}`, 4000);
-        render();
       } catch (_e) {
         setTimeout(again, 1500);
       }
@@ -102,7 +93,6 @@ function onDisconnected() {
       toast("업데이트 중에 연결이 끊겼어요. 예전 프로그램 그대로예요. 화면을 켠 채로 다시 해 주세요", 6000);
     }
   }
-  st.wantDisconnect = false;
   render();
 }
 
@@ -150,8 +140,8 @@ function finishCal() {
     const cal = st.calib.result();
     st.calib = null;
     st.cal = cal;
-    saveCal(calId(), cal);
-    toast("캘리브레이션을 저장했어요. 이 센서는 이제 이 값으로 재요", 3500);
+    if (saveCal(calId(st.device), cal)) toast("캘리브레이션을 저장했어요. 이 센서는 이제 이 값으로 재요", 3500);
+    else toast("값을 저장하지 못했어요. 폰 저장 공간을 확인하고 다시 해 주세요", 5000);
   } catch (error) {
     st.calib = null;
     toast(error.message, 5000);
@@ -307,7 +297,6 @@ function render() {
 
 $("btn-connect").addEventListener("click", () => {
   if (connected()) {
-    st.wantDisconnect = true;
     st.link.want();
     st.device.gatt.disconnect();
   } else connect();
@@ -316,7 +305,7 @@ $("btn-beep").addEventListener("click", () => st.ctrl?.writeValue(new TextEncode
 $("btn-cal").addEventListener("click", startCal);
 $("btn-cal-clear").addEventListener("click", async () => {
   if (!(await askConfirm("저장된 캘리브레이션 값을 지울까요?"))) return;
-  clearCal(calId());
+  clearCal(calId(st.device));
   st.cal = null;
   render();
   toast("캘리브레이션을 지웠어요");

@@ -415,22 +415,26 @@ export class ImuProcessor {
 
   /** Numbers for the set so far. */
   summary() {
-    const r = this.reps;
-    if (!r.length) return { reps: 0 };
-    // speed numbers come from the full reps (a shallow one is slow by design, not by fatigue)
-    const full = r.filter((x) => !x.shallow);
-    const v = (full.length ? full : r).map((x) => x.meanVelocity);
-    const best = Math.max(...v);
-    return {
-      reps: r.length,
-      shallow: r.length - full.length,
-      meanVelocity: v.reduce((a, b) => a + b, 0) / v.length,
-      bestVelocity: best,
-      lastVelocity: v[v.length - 1],
-      velocityLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
-      avgTravelCm: r.reduce((a, x) => a + x.travelCm, 0) / r.length,
-    };
+    return summarizeReps(this.reps);
   }
+}
+
+/** A set in numbers. */
+export function summarizeReps(r) {
+  if (!r.length) return { reps: 0 };
+  // speed numbers come from the full reps (a shallow one is slow by design, not by fatigue)
+  const full = r.filter((x) => !x.shallow);
+  const v = (full.length ? full : r).map((x) => x.meanVelocity);
+  const best = Math.max(...v);
+  return {
+    reps: r.length,
+    shallow: r.length - full.length,
+    meanVelocity: v.reduce((a, b) => a + b, 0) / v.length,
+    bestVelocity: best,
+    lastVelocity: v[v.length - 1],
+    velocityLoss: best > 0 ? Math.round(((best - v[v.length - 1]) / best) * 100) : 0,
+    avgTravelCm: r.reduce((a, x) => a + x.travelCm, 0) / r.length,
+  };
 }
 
 const SHALLOW_MIN = 0.03; // m — a live-counted rep that settles shorter than minTravel but longer than this stays, marked shallow

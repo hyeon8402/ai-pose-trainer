@@ -81,6 +81,7 @@ export class SensorLink {
     this.hiddenAt = doc?.hidden ? Date.now() : null; // last time the page was hidden
     this.shownAt = null; // last time it was shown again
     this.wanted = false;
+    this.stayOff = false; // the user pressed 연결 끊기: no coming back by itself
     this.pending = null; // a drop waiting for the next connection's status to be explained
     this.wake = null;
     this.keepAwake = false;
@@ -90,19 +91,19 @@ export class SensorLink {
         this.shownAt = Date.now();
         if (this.keepAwake) this._lock();
         // came back: connect again by itself if the link dropped meanwhile
-        if (this.device && !this.device.gatt?.connected && !this.wanted) this._retry(0);
+        if (this.device && !this.device.gatt?.connected && !this.wanted && !this.stayOff) this._retry(0);
       }
     });
   }
 
   want() {
-    this.wanted = true;
+    this.wanted = this.stayOff = true;
   }
 
   connected(device, status) {
     this.device = device;
     this.since = Date.now();
-    this.wanted = false;
+    this.wanted = this.stayOff = false;
     if (this.pending) {
       // now that the sensor's uptime is known, explain the previous drop
       const p = this.pending;
@@ -150,7 +151,9 @@ export class SensorLink {
   }
 
   _retry(n) {
-    if (n > 6 || !this.device || this.device.gatt?.connected || this.retrying) return;
+    // a retry after a failure goes on even if the radio is connected: finding what the sensor
+    // offers can fail after that, and the page would show "연결됨" with no data
+    if (n > 6 || !this.device || (n === 0 && this.device.gatt?.connected) || this.retrying || this.stayOff) return;
     this.retrying = true;
     setTimeout(async () => {
       try {
@@ -204,11 +207,12 @@ const withTimeout = (p, ms, what) =>
   Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error(`${what} 시간 초과`)), ms))]);
 
 /**
+ * (The app's own Bluetooth gives up after 10 s; waiting less would leave it connected unseen.)
  * Finds the sensor this phone allowed before and connects to it, no chooser.
  * Returns { device } (GATT connected), or { reason } — "unsupported" | "never" (nothing
  * remembered/allowed) | "away" (allowed, but not answering: off or out of reach).
  */
-export async function autoConnect({ bt = globalThis.navigator?.bluetooth, storage = globalThis.localStorage, timeoutMs = 7000 } = {}) {
+export async function autoConnect({ bt = globalThis.navigator?.bluetooth, storage = globalThis.localStorage, timeoutMs = bt?.native ? 11000 : 7000 } = {}) {
   if (autoSupport(bt) !== "on") return { reason: "unsupported" };
   let saved = null;
   try {
