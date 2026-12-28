@@ -35,8 +35,8 @@ export function renderHome() {
     <div class="hero-top">
       <div class="hero-copy">
         <span class="eyebrow">AI POSE TRAINER</span>
-        <h2>실시간 자세 분석 &amp; 카운팅</h2>
-        <p>카메라로 관절 각도와 반복 횟수를 자동 기록하세요</p>
+        <h2>카메라로 횟수·속도 재기</h2>
+        <p>반복 횟수와 느려진 정도를 자동으로 재요</p>
       </div>
       <a class="hero-cam-btn" href="camera.html" aria-label="AI 카메라 실행">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
