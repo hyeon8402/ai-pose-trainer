@@ -107,8 +107,8 @@ test("a sensor program without the update feature (version 1): getCharacteristic
   assert.ok(await svc.getCharacteristic(DATA));
 });
 
-// ---- app screen updates (web/js/app-update.js)
-import { plan } from "../js/app-update.js";
+// ---- app screen updates (web/js/app-screens.js)
+import { plan } from "../js/app-screens.js";
 test("screen update plan: nothing when the same, only changed files fetched from the site", () => {
   const local = { version: "a1", files: { "index.html": "x", "js/a.js": "y", "img/1.png": "z" } };
   assert.equal(plan(local, { version: "a1", files: local.files }), null);

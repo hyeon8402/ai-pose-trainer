@@ -10,60 +10,17 @@
 //    if newer than this app, a banner offers the APK (Android asks to confirm the install).
 // 3. First run: how to bring the workout records over from Chrome (separate storage).
 
-import { bytesToBase64, isApp } from "./native.js";
+import { STAGED, createScreens } from "./app-screens.js";
+import { isApp } from "./native.js";
 
 export const SITE = "https://hyeon8402.github.io/ai-pose-trainer/";
 const REPO_API = "https://api.github.com/repos/hyeon8402/ai-pose-trainer/releases?per_page=20";
-const STAGED = "ai-pose-trainer.webStaged";
 const WELCOME = "ai-pose-trainer.appWelcome";
 const APK_SNOOZE = "ai-pose-trainer.apkSnooze";
 const P = globalThis.Capacitor?.Plugins ?? {};
 
-/** Which files to fetch for `remote`, given the files this app runs now (`local`). */
-export function plan(local, remote) {
-  if (!remote?.files || remote.version === local?.version) return null;
-  const files = Object.entries(remote.files).map(([path, sha]) => ({ path, sha, same: local?.files?.[path] === sha }));
-  return { version: remote.version, files, changed: files.filter((f) => !f.same).length };
-}
-
-const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-
-/** Downloads a newer version of the screens into the app's storage; returns it or null. */
-export async function downloadScreens(onProgress = () => {}) {
-  const [local, remote] = await Promise.all([getJson("app-files.json"), getJson(`${SITE}app-files.json?t=${Date.now()}`)]);
-  const p = plan(local, remote);
-  if (!p) return null;
-  const staged = readStaged();
-  if (staged?.version === p.version) {
-    staged.base = local?.version ?? null; // still the newest, whatever app it now sits on
-    localStorage.setItem(STAGED, JSON.stringify(staged));
-    return staged;
-  }
-  const dir = `web/${p.version}`;
-  let done = 0;
-  for (const f of p.files) {
-    // unchanged files come from the copy the app runs now; changed ones from GitHub Pages
-    const url = f.same ? f.path : `${SITE}${f.path}?v=${f.sha.slice(0, 10)}`;
-    const r = await fetch(url, { cache: f.same ? "default" : "no-store" });
-    if (!r.ok) throw new Error(`${f.path}: ${r.status}`);
-    const data = bytesToBase64(new Uint8Array(await r.arrayBuffer()));
-    await P.Filesystem.writeFile({ path: `${dir}/${f.path}`, data, directory: "DATA", recursive: true });
-    onProgress(++done, p.files.length);
-  }
-  await P.Filesystem.writeFile({ path: `${dir}/app-files.json`, data: bytesToBase64(new TextEncoder().encode(JSON.stringify(remote))), directory: "DATA", recursive: true });
-  const { uri } = await P.Filesystem.getUri({ path: dir, directory: "DATA" });
-  const s = { version: p.version, path: decodeURI(uri.replace(/^file:\/\//, "")), changed: p.changed, base: local?.version ?? null, at: Date.now() };
-  localStorage.setItem(STAGED, JSON.stringify(s));
-  return s;
-}
-
-function readStaged() {
-  try {
-    return JSON.parse(localStorage.getItem(STAGED) || "null");
-  } catch (_e) {
-    return null;
-  }
-}
+const screens = createScreens({ fs: P.Filesystem, site: SITE });
+const { getJson, readStaged } = screens;
 
 /** Switch to the downloaded screens (the WebView reloads from there, and keeps using them). */
 export async function applyScreens(s = readStaged()) {
@@ -72,17 +29,6 @@ export async function applyScreens(s = readStaged()) {
   await P.WebView.setServerBasePath({ path: s.path });
   await P.WebView.persistServerBasePath();
   return true;
-}
-
-/** Old downloaded versions that are no longer used. */
-async function cleanUp(current) {
-  try {
-    const { files } = await P.Filesystem.readdir({ path: "web", directory: "DATA" });
-    for (const f of files) {
-      const name = f.name ?? f;
-      if (name !== current && name !== readStaged()?.version) await P.Filesystem.rmdir({ path: `web/${name}`, directory: "DATA", recursive: true }).catch(() => {});
-    }
-  } catch (_e) {}
 }
 
 /** The newest "app-<number>" release on GitHub, if newer than this app. */
@@ -182,12 +128,15 @@ export async function checkApp({ quiet = false } = {}) {
     banner("화면 새 버전 확인 중...", []);
     let s = null;
     try {
-      s = await downloadScreens((done, all) => {
+      s = await screens.download((done, all) => {
         const t = document.querySelector("#app-banner div");
         if (t) t.textContent = `화면 새 버전 받는 중 ${done}/${all}`;
       });
     } catch (e) {
-      return void banner(`<b>화면을 받지 못했어요</b><br>${String(e?.message || e)}`, [["확인", null, true]]);
+      return void banner(`<b>새 화면을 다 받지 못했어요</b><br>지금 화면은 그대로 쓸 수 있어요. 다시 시도하면 이어서 받아요.<br><small style="opacity:.6">${String(e?.message || e)}</small>`, [
+        ["닫기", null],
+        ["다시 시도", () => checkApp(), true],
+      ]);
     }
     if (s) {
       banner(`<b>새 화면을 받았어요</b> (바뀐 파일 ${s.changed}개)`, [
@@ -222,7 +171,7 @@ async function run() {
   if (staged && staged.version !== local?.version && (!staged.base || staged.base === local?.version)) {
     if (await applyScreens(staged).catch(() => false)) return; // the page reloads
   }
-  if (local?.version) cleanUp(local.version);
+  if (local?.version) screens.cleanUp(local.version);
 
   // 3. first run: the records are still in Chrome
   if (!localStorage.getItem(WELCOME)) {
@@ -239,7 +188,7 @@ async function run() {
   } catch (_e) {}
   // 1. newer screens: download quietly, switch next time the app opens
   try {
-    const s = await downloadScreens();
+    const s = await screens.download();
     if (s && !document.getElementById("app-banner")) {
       banner(`<b>새 화면이 준비됐어요</b> (바뀐 파일 ${s.changed}개). 다음에 앱을 열 때 바뀌어요.`, [
         ["나중에", null],
