@@ -54,7 +54,7 @@ export const head = (title, small = "", back = "") => `
   <div class="set-head">${back ? `<button class="set-back" type="button" data-pl="${back}" aria-label="뒤로">‹</button>` : ""}<h2>${title}${small ? `<small class="pl-sub">${small}</small>` : ""}</h2>
     <button class="sheet-close-x" type="button" data-pl="close" aria-label="닫기">✕</button></div>`;
 
-const whenText = (it) => {
+export const whenText = (it) => {
   const time = it.time ? `${timeText(it.time)}${it.end ? ` ~ ${clock(it.end)}` : ""}` : "";
   const when = it.kind === "week" ? `매주 ${DOW[it.dow]}${it.to ? ` (${Number(it.to.slice(5, 7))}/${Number(it.to.slice(8))}까지)` : ""}` : it.kind === "span" ? `${dayText(it.from)} ~ ${dayText(it.to)}` : it.makeup ? "보강" : "";
   return [time, when].filter(Boolean).join(" · ");

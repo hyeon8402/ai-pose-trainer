@@ -66,6 +66,10 @@ export function pinch(box, { get, apply, min, max, end = () => {} }) {
 export const same = (kind, id) => ui.stamp?.kind === kind && ui.stamp?.id === id;
 
 export const snapshot = () => picture(app.data());
+/** Remember what just changed since `before`, for 되돌리기. */
+export const keepStep = (before) => {
+  ui.undo = [...ui.undo.slice(-29), { before, after: snapshot(), of: app.data() }];
+};
 /** Take back one step, unless a backup or another page has replaced the whole data since. */
 export const restore = (step) => step.of === app.data() && undoStep(step.of, step);
 

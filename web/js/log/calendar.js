@@ -10,8 +10,9 @@ import {
 } from "./plan.js";
 import { newId } from "./store.js";
 import { dayText, josa } from "./calendar/text.js";
-import { app, keepZoom, restore, same, setApp, ui } from "./calendar/shared.js";
+import { app, keepStep, keepZoom, restore, same, setApp, snapshot, ui } from "./calendar/shared.js";
 import { stampDay } from "./calendar/month.js";
+import { pickItem, startTool, toolDay } from "./calendar/tools.js";
 import { onDate, onTimePair } from "./calendar/fields.js";
 import {
   afterQuick, daySheet, done, formSheet, itemSheet, listSheet, newItem, quickForm, quickSheet,
@@ -20,7 +21,26 @@ import {
 import { grabRow, moveRow, swipeRow } from "./calendar/rows.js";
 import { download, monthPdf, monthPicture, shareSheet } from "./calendar/picture.js";
 
+/** Delete, then back to where it was asked: the month (삭제 from the + menu), the list or the day. */
+function wiped(change, message, back) {
+  const before = snapshot();
+  change();
+  if (ui.stamp?.tool !== "delete") return done(message, back === "list" ? listSheet : daySheet);
+  keepStep(before);
+  ui.stamp.said = "지웠어요";
+  done(message, () => app.closeSheet());
+}
+
 const ACTIONS = {
+  menu: () => app.view.querySelector(".pl-menu").showModal(),
+  tool: (b) => {
+    if (!ui.stamp) ui.undo = [];
+    startTool(b.dataset.tool);
+  },
+  "tool-pick": (b) => {
+    app.closeSheet();
+    pickItem(b.dataset.id, ui.day);
+  },
   stamp: () => {
     Object.assign(ui, { stamp: { kind: null }, undo: [] });
     app.changed(false);
@@ -46,6 +66,7 @@ const ACTIONS = {
   undo: () => {
     const last = ui.undo.pop();
     if (last) restore(last);
+    if (ui.stamp?.said) ui.stamp.said = "되돌렸어요";
     app.changed();
   },
   time: (b) => {
@@ -165,19 +186,16 @@ const ACTIONS = {
     return ACTIONS.remove(b);
   },
   "wipe-day": (b) => {
-    setException(app.data(), ui.day, b.dataset.id, { skip: true });
-    done("이날만 지웠어요");
+    wiped(() => setException(app.data(), ui.day, b.dataset.id, { skip: true }), "이날만 지웠어요");
   },
   stop: (b) => {
-    removeItem(app.data(), b.dataset.id, ui.day);
-    done(`${dayText(ui.day)}부터 지웠어요. 지난 일정은 그대로예요`, b.dataset.back === "list" ? listSheet : daySheet);
+    wiped(() => removeItem(app.data(), b.dataset.id, ui.day), `${dayText(ui.day)}부터 지웠어요. 지난 일정은 그대로예요`, b.dataset.back);
   },
   remove: async (b) => {
     const { id, back } = b.dataset;
     const it = app.data().plan.items.find((i) => i.id === id);
     if (!(await askConfirm(`'${it.name}' 일정을 지울까요?${it.kind === "week" ? " 지난 날짜에서도 모두 사라져요." : ""}`))) return;
-    removeItem(app.data(), id);
-    done("일정을 지웠어요", back === "list" ? listSheet : daySheet);
+    wiped(() => removeItem(app.data(), id), "일정을 지웠어요", back);
   },
   records: () => {
     app.closeSheet();
@@ -196,8 +214,10 @@ export function initCalendar(options) {
     if (b) ACTIONS[b.dataset.pl]?.(b);
   };
   app.view.addEventListener("click", (event) => {
+    event.target.closest(".pl-menu")?.close(); // a choice, ✕ or beside it
     run(event);
     const day = event.target.closest("[data-pl-day]");
+    if (day && ui.stamp?.tool) return toolDay(day.dataset.plDay, event);
     if (day) return ui.stamp ? stampDay(day.dataset.plDay) : daySheet(day.dataset.plDay);
     const move = event.target.closest("[data-pl-move]");
     if (!move) return;

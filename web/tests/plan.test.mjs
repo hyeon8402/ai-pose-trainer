@@ -1,7 +1,7 @@
 // The calendar's rules: shift order, days changed by hand, events, counts, files.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FIRST_QUICK, autoShift, mergePlan, moveQuick, quickList, quickOn, removeQuick, setOrder, skippedOn, saveQuick, toggleQuick, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
+import { FIRST_QUICK, autoShift, copyItem, mergePlan, moveItem, moveQuick, quickList, quickOn, removeQuick, setOrder, skippedOn, saveQuick, toggleQuick, holidayOf, itemsOn, monthWeeks, normalizePlan, planText, readPlan, removeItem, saveItem, setException, setShift, setTurn, setWeekShift, shiftOn, spansOn, weekBars } from "../js/log/plan.js";
 import { backupText, emptyData, normalize, restoreBackup } from "../js/log/store.js";
 
 const at = (d, day) => shiftOn(d, day).key;
@@ -165,4 +165,32 @@ test("a memo stays with its event, in the calendar file too, and marks its bar",
   assert.equal(other.plan.items[0].memo, "숙소 3시\n주차 됨");
   const { bars } = weekBars(d, monthWeeks("2026-12").at(-1));
   assert.deepEqual(bars.map((b) => [b.name, b.memo]), [["여행", true]]);
+});
+
+test("copying and moving an event: one day, a weekly one, several days", () => {
+  const d = base();
+  let n = 0;
+  const id = () => `n${(n += 1)}`;
+  const names = (day) => itemsOn(d, day).map((e) => e.it.name).join();
+  saveItem(d, { id: "h", kind: "once", day: "2026-12-28", name: "병원", time: "09:00", memo: "금식" });
+  saveItem(d, { id: "w", kind: "week", dow: 3, name: "수영", count: true });
+  saveItem(d, { id: "s", kind: "span", from: "2026-12-30", to: "2027-01-02", name: "여행" });
+  setException(d, "2026-12-28", "h", { note: "보험증" });
+  const c = copyItem(d, "h", "2027-01-05", id);
+  assert.deepEqual([c.day, c.time, c.memo, c.id], ["2027-01-05", "09:00", "금식", "n1"]);
+  assert.equal(copyItem(d, "h", "2026-12-28", id), null, "it is already there");
+  assert.equal(copyItem(d, "none", "2026-12-28", id), null);
+  assert.equal(copyItem(d, "w", "2026-12-30", id), null, "a weekly event is there every week");
+  assert.equal(copyItem(d, "w", "2026-12-25", id).kind, "once");
+  const long = copyItem(d, "s", "2027-02-27", id);
+  assert.deepEqual([long.from, long.to], ["2027-02-27", "2027-03-02"]);
+  moveItem(d, "h", "2026-12-28", "2026-12-31", id);
+  assert.equal(names("2026-12-28"), "");
+  assert.deepEqual(itemsOn(d, "2026-12-31").map((e) => [e.it.id, e.note]), [["h", "보험증"]]);
+  assert.equal(d.days["2026-12-28"]?.ex, undefined, "nothing of it stays behind");
+  moveItem(d, "w", "2026-12-23", "2026-12-24", id);
+  assert.deepEqual(["2026-12-16", "2026-12-23", "2026-12-24", "2026-12-30"].map(names), ["수영", "", "수영", "수영"]);
+  moveItem(d, "s", "2027-01-01", "2027-01-10", id);
+  assert.deepEqual(spansOn(d, "2027-01-13").map((x) => x.id), ["s"]);
+  assert.equal(spansOn(d, "2027-01-01").length, 0);
 });

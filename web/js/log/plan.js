@@ -321,6 +321,38 @@ export function removeItem(data, id, from = null) {
 
 // ---- a calendar as a file ----------------------------------------------------------
 const KIND = "ai-pt-calendar";
+/** The same event on another day: a weekly one becomes a single day, a long one keeps its length. */
+const placed = (data, it, day, id) => {
+  const { name, color, short, time, end, memo } = it;
+  const same = { id, name, color, short, time, end, memo };
+  if (it.kind !== "span") return { ...same, kind: "once", day, quick: it.quick && !quickOn(data, day, it.quick) ? it.quick : undefined };
+  const length = Math.round((dateOf(it.to) - dateOf(it.from)) / 864e5);
+  return { ...same, kind: "span", from: day, to: addDays(day, length) };
+};
+/** Is this event already on that day (a long one: does it start there)? */
+const already = (data, it, day) => (it.kind === "span" ? it.from === day : itemsOn(data, day).some((e) => e.it.id === it.id));
+
+/** Put a copy on `day`; gives it back, or null when the event is gone or already there. */
+export function copyItem(data, id, day, newId) {
+  const it = (data.plan?.items || []).find((i) => i.id === id);
+  const twin = (e) => e.kind === it.kind && e.name === it.name && e.color === it.color && e.time === it.time && e.end === it.end;
+  if (!it || already(data, it, day) || data.plan.items.some((e) => twin(e) && already(data, e, day))) return null;
+  return saveItem(data, placed(data, it, day, newId()));
+}
+
+/** Move it from the day `from` to `day`; of a weekly event only that one week moves. */
+export function moveItem(data, id, from, day, newId) {
+  const it = (data.plan?.items || []).find((i) => i.id === id);
+  if (!it || already(data, it, day)) return null;
+  const { note = "" } = exOf(data, from, id);
+  const next = placed(data, it, day, it.kind === "week" ? newId() : id);
+  if (it.kind === "week") setException(data, from, id, { x: false, note: "", skip: true });
+  else removeItem(data, id);
+  const saved = saveItem(data, { ...next, makeup: it.makeup });
+  if (note) setException(data, day, saved.id, { note });
+  return saved;
+}
+
 export function planText(data) {
   const days = {};
   for (const [day, d] of Object.entries(data.days || {})) if (d.shift || d.ex || d.order) days[day] = { ...(d.order ? { order: d.order } : {}), ...(d.shift ? { shift: d.shift } : {}), ...(d.ex ? { ex: d.ex } : {}) };

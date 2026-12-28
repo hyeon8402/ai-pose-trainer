@@ -77,11 +77,13 @@ p.pl-says { padding: 12px 14px; border-radius: 12px; background: #1b202c; }
 .pl-grid.small .pl-hol { position: static; max-width: 100%; letter-spacing: -.04em; line-height: 1.2; font-size: .9em; }
 
 /* quick buttons and 빠른 입력 */
-.pl-three { display: grid; grid-template-columns: 1.1fr 1.1fr 1fr; gap: 8px; }
-.pl-three .btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
-.pl-stamp { display: grid; gap: 9px; padding: 12px; border-radius: 18px; background: #151924; border: 1px solid #ff5a3c; }
+.pl-stamp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 12px; border-radius: 18px; background: #151924; border: 1px solid #ff5a3c; }
 .pl-stamp-top { display: flex; align-items: center; gap: 8px; }
-.pl-stamp-top b { flex: 1; min-width: 0; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-stamp-top b { flex: 1; min-width: 0; font-size: .95rem; overflow-wrap: anywhere; line-height: 1.35; }
+.pl-stamp-top small { display: block; color: var(--muted); font-size: .82rem; font-weight: 500; }
+.pl-stamp-top .btn { flex: none; }
+.pl-undo { display: grid; place-items: center; width: 46px; padding: 0; }
+.pl-undo svg { width: 23px; height: 23px; }
 .pl-chips { display: flex; gap: 8px; min-width: 0; }
 .pl-chips.wrap { flex-wrap: wrap; }
 .pl-chips.scroll { overflow-x: auto; padding-bottom: 2px; }
@@ -125,3 +127,22 @@ p.pl-says { padding: 12px 14px; border-radius: 12px; background: #1b202c; }
 .pl-date { position: relative; }
 .pl-date:focus-within { border-color: #ff5a3c; }
 .pl-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; }
+
+/* the + button and what it opens: 빠른 입력, 복사, 옮기기, 삭제, 보내기·인쇄, 일정·설정 */
+.pl-fab { --at: max(16px, calc(50vw - 304px)); position: fixed; z-index: 5; right: var(--at); bottom: calc(80px + env(safe-area-inset-bottom)); width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #ff5a3c; color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .55); }
+.pl-fab svg { width: 28px; height: 28px; }
+.pl-scroll.free { padding-bottom: 76px; } /* so the last week can be moved out from under it */
+.pl-menu { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--text); }
+.pl-menu::backdrop { background: rgba(0, 0, 0, .62); }
+.pl-menu > div { position: absolute; right: max(16px, calc(50vw - 304px)); bottom: calc(152px + env(safe-area-inset-bottom)); min-width: 210px; max-height: calc(100% - 170px - env(safe-area-inset-bottom)); overflow-y: auto; box-sizing: border-box; padding: 8px; border: 1px solid #343b4c; border-radius: 20px; background: #1b202c; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); }
+.pl-menu > div button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 16px 0 14px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; white-space: nowrap; }
+.pl-menu > div button:active { background: #2a3142; }
+.pl-menu > div svg { flex: none; width: 22px; height: 22px; }
+.pl-menu [data-tool="delete"] { color: #ff7b7b; }
+.pl-menu [data-pl="share"] { margin-top: 13px; }
+.pl-menu [data-pl="share"]::before { content: ""; position: absolute; left: 18px; right: 18px; margin-top: -66px; border-top: 1px solid #343b4c; }
+/* a tool is on: events to pick, the picked one, those just put there */
+.pl-grid.pick .pl-item, .pl-grid.pick .pl-bar { outline: calc(1.5px / var(--z, 1)) dashed #fff; outline-offset: -1px; }
+.pl-item.picked, .pl-bar.picked { outline: calc(2px / var(--z, 1)) dashed #ffc24b; opacity: .6; }
+.pl-item.fresh, .pl-bar.fresh { box-shadow: 0 0 0 calc(2px / var(--z, 1)) #ffc24b; }
+body.log-app:has(.pl .pl-scroll) .toast { bottom: calc(78px + var(--pl-foot, 0px) + env(safe-area-inset-bottom)); }
