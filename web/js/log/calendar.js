@@ -19,7 +19,7 @@ import {
   readForm, readQuick, timeSheet, wipeSheet,
 } from "./calendar/sheets.js";
 import { grabRow, moveRow, swipeRow } from "./calendar/rows.js";
-import { download, monthPdf, monthPicture, shareSheet } from "./calendar/picture.js";
+import { download, sendPage, shareSheet } from "./calendar/picture.js";
 
 /** Delete, then back to where it was asked: the month (삭제 from the + menu), the list or the day. */
 function wiped(change, message, back) {
@@ -203,8 +203,8 @@ const ACTIONS = {
   },
   export: () => download(new Blob([planText(app.data())], { type: "application/json" }), `AI-PT-달력-${keyOf(new Date())}.json`),
   share: () => shareSheet(),
-  send: async () => download(await monthPicture(app.data(), ui.month), `${ui.month}-달력.png`),
-  pdf: async () => download(await monthPdf(app.data(), ui.month), `${ui.month}-달력-인쇄용.pdf`),
+  send: (b) => sendPage(b, "png"),
+  pdf: (b) => sendPage(b, "pdf"),
 };
 
 export function initCalendar(options) {

@@ -18,36 +18,67 @@ export function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 
+/** The page on the open sheet: drawn once, then sent, printed or looked at from here. */
+let page = null; // { name, canvas, png, pdf } (png and pdf are promises, made once)
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+
+/**
+ * The sheet opens at once and the drawn page itself is the preview. Packing it as a PNG takes
+ * several times longer than drawing it, so that is done afterwards, while the page is looked at.
+ */
 export async function shareSheet() {
-  const url = URL.createObjectURL(await monthPicture(app.data(), ui.month));
-  app.openSheet(`${head(monthText(ui.month), "가족에게 보내거나 인쇄할 한 장")}
-    <div class="pl-paper"><img src="${url}" alt="${monthText(ui.month)} 달력"></div>
+  const month = ui.month;
+  app.openSheet(`${head(monthText(month), "가족에게 보내거나 인쇄할 한 장")}
+    <div class="pl-paper"><canvas role="img" aria-label="${monthText(month)} 달력" width="${PAGE.w}" height="${PAGE.h}"></canvas></div>
     <p class="legend">한 손가락으로 밀고, 두 손가락으로 확대·축소해요. 보낼 때는 한 장 전체가 가요.</p>
     <button class="btn primary" type="button" data-pl="send">그림으로 보내기</button>
     <button class="btn" type="button" data-pl="pdf">인쇄용 PDF (A4 가로)</button>`);
   const box = app.sheetBody.querySelector(".pl-paper");
-  const pic = box.querySelector("img");
-  await pic.decode().catch(() => {});
-  const ratio = pic.naturalWidth / pic.naturalHeight;
+  const pic = box.querySelector("canvas");
   let zoom = 1.35; // picture height ÷ box height
   const apply = (z) => {
     zoom = z;
     pic.style.height = `${box.clientHeight * z}px`;
   };
   apply(zoom);
-  pinch(box, { get: () => zoom, apply, min: () => box.clientWidth / (box.clientHeight * ratio), max: 4 });
+  pinch(box, { get: () => zoom, apply, min: () => box.clientWidth / (box.clientHeight * (PAGE.w / PAGE.h)), max: 4 });
+  page = { name: month, canvas: pic };
+  const mine = page;
+  await nextFrame(); // the sheet is on the screen first
+  drawMonth(app.data(), month, pic);
+  mine.drawn = true;
+  await nextFrame();
+  if (page === mine && pic.isConnected) pngOf(mine);
+}
+
+const pngOf = (p) => (p.png ??= blobOf(p.canvas, "image/png"));
+const pdfOf = (p) => (p.pdf ??= monthPdf(p.canvas));
+
+/** 그림으로 보내기 / 인쇄용 PDF; the button says so while the file is being made. */
+export async function sendPage(button, kind) {
+  const p = page;
+  if (!p?.drawn || button.disabled) return;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "준비 중…";
+  try {
+    if (kind === "pdf") download(await pdfOf(p), `${p.name}-달력-인쇄용.pdf`);
+    else download(await pngOf(p), `${p.name}-달력.png`);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
 }
 
 const mix = (hex, k) => `rgb(${[1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(hex.slice(i, i + 2), 16)) * k)).join(",")})`;
 
-/** The month on a white A4 page, sideways, at 250 dpi. */
-function drawMonth(data, month) {
+const PAGE = { w: 2925, h: 2068 }; // A4 lying sideways at 250 dpi
+
+/** The month on a white page of that size. */
+function drawMonth(data, month, c) {
   const W = 2340; // drawn on this size, kept 1.25 times as fine
   const H = 1654;
   const M = 60;
-  const c = document.createElement("canvas");
-  c.width = W * 1.25;
-  c.height = Math.round(H * 1.25);
   const g = c.getContext("2d");
   g.scale(1.25, 1.25);
   const font = (px, w = 600) => (g.font = `${w} ${px}px "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif`);
@@ -154,15 +185,12 @@ function drawMonth(data, month) {
     font(24, 700);
     text(b.name, x + 10, b.y + 18, { max: w - 20 });
   }
-  return c;
 }
 
 const blobOf = (canvas, type, quality) => new Promise((r) => canvas.toBlob(r, type, quality));
-export const monthPicture = (data, month) => blobOf(drawMonth(data, month), "image/png");
 
 /** The same page as a PDF of one A4 sheet lying sideways, so a printer app cannot turn or shrink it. */
-export async function monthPdf(data, month) {
-  const c = drawMonth(data, month);
+async function monthPdf(c) {
   const jpeg = new Uint8Array(await (await blobOf(c, "image/jpeg", 0.95)).arrayBuffer());
   const [w, h] = [841.89, 595.28];
   const draw = `q ${w} 0 0 ${h} 0 0 cm /I Do Q`;
