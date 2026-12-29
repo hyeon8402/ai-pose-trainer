@@ -5,7 +5,7 @@
  */
 import { askConfirm } from "../ask.js";
 import { bodyKgAt, setAssistRule } from "./calc.js";
-import { exerciseList, findExercise } from "./catalog.js";
+import { exerciseList, findExercise, helpersOf } from "./catalog.js";
 import { mediaUrl } from "./media.js";
 import { STORAGE_KEY, dayPart, load, save } from "./store.js";
 
@@ -205,7 +205,7 @@ export function targetMap(w) {
   for (const entry of w.exercises) {
     const e = exOf(entry.exId);
     if (!e) continue;
-    e.secondary.forEach((m) => (map[m] = { percent: Math.max(map[m]?.percent ?? 0, 45) }));
+    helpersOf(e, entry).forEach((m) => (map[m] = { percent: Math.max(map[m]?.percent ?? 0, 45) }));
     e.primary.forEach((m) => (map[m] = { percent: 95 }));
   }
   return map;

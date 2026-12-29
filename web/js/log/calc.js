@@ -8,7 +8,7 @@
  * (Written for the Korean fork; not part of the original project.)
  */
 
-import { MUSCLES, findExercise } from "./catalog.js";
+import { MUSCLES, findExercise, helpersOf } from "./catalog.js";
 
 const HOUR = 3600 * 1000;
 
@@ -107,6 +107,12 @@ export function previousSets(workouts, exId, beforeId = null, gymId = null) {
   if (gymId) done = done.filter((w) => w.gymId === gymId).concat(done.filter((w) => w.gymId !== gymId));
   if (!done.length) return [];
   return done[0].exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter((s) => s.done);
+}
+
+/** Were straps used the last time this exercise was done? (so they need not be ticked again) */
+export function lastStrap(workouts, exId) {
+  const last = workouts.filter((w) => w.end && w.exercises.some((e) => e.exId === exId)).sort((a, b) => b.start - a.start)[0];
+  return Boolean(last?.exercises.some((e) => e.exId === exId && e.strap));
 }
 
 /**
@@ -237,7 +243,7 @@ export function muscleFatigue(workouts, now, custom = []) {
       if (!exercise) continue;
       // a muscle listed as both primary and secondary (custom exercises) counts once, as primary
       const shares = new Map();
-      for (const m of exercise.secondary || []) shares.set(m, 0.5);
+      for (const m of helpersOf(exercise, entry)) shares.set(m, 0.5);
       for (const m of exercise.primary || []) shares.set(m, 1);
       let lifted = null; // what the sets really were, only worked out when needed
       for (const [si, s] of (entry.sets || []).entries()) {

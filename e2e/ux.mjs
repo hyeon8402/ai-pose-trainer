@@ -134,6 +134,26 @@ await p.click('[data-sheet="finish-ok"]');
 await p.waitForSelector(".res-hero");
 check("결과 화면에서는 아래 칸이 없고 제목이 돌아옴", !(await p.locator("#dock").count()) && (await p.locator(".app-header").isVisible()));
 
+await tab("workout");
+await p.click('[data-routine-start="r2"]');
+await p.click('[data-action="begin"]');
+await p.click('[data-action="focus"] >> nth=1');
+await p.click('[data-action="strap"]');
+check("스트랩: 켜지고 저장됨", (await p.getAttribute('[data-action="strap"]', "aria-pressed")) === "true" && (await live()).exercises.at(-1).strap === true, JSON.stringify(await live()));
+await shot("스트랩");
+await p.fill('.set-row[data-si="0"] input[data-field="kg"]', "50");
+await p.fill('.set-row[data-si="0"] input[data-field="reps"]', "10");
+await p.click('.set-row[data-si="0"] .check');
+await p.click('[data-action="overview"]');
+await p.click('[data-action="finish"]');
+await p.click('[data-sheet="finish-ok"]');
+await p.click('[data-action="result-home"]');
+await p.click('[data-routine-start="r2"]');
+check("스트랩: 다음 운동에도 켜져 있음", (await live()).exercises.at(-1).strap === true);
+await p.click('[data-action="workout-menu"]');
+await p.click('[data-sheet="cancel-workout"]');
+await p.click(".confirm-dialog .ask-ok");
+
 // ---- records
 await tab("history");
 await p.click(".calendar button.has >> nth=0");
@@ -158,7 +178,7 @@ check("쓰던 몸무게가 남아 있음", (await p.inputValue("#body-kg")) === 
 // ---- exercises
 await tab("exercise");
 await shot("종목");
-check("종목: 최근 한 순서 목록", /벤치프레스/.test(await text(".ex-line")) && /보조 37.5kg/.test(await text(".ex-index")));
+check("종목: 최근 한 순서 목록", /랫풀다운/.test(await text(".ex-line")) && /보조 37.5kg/.test(await text(".ex-index")));
 await p.click('[data-exstat="bench"]');
 await shot("종목-하나");
 await p.click(".ex-back");

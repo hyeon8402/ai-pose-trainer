@@ -2,7 +2,7 @@
  * Pieces used by several workout screens: one exercise's card with its set rows, last sessions.
  */
 import { previousSets } from "./calc.js";
-import { MUSCLES } from "./catalog.js";
+import { MUSCLES, canStrap } from "./catalog.js";
 import { TYPE_LABEL, TYPE_NAME, clock, esc, exName, exOf, fmt, kgText, state, thumb } from "./core.js";
 import { gymFor, gymOf } from "./gyms.js";
 
@@ -31,6 +31,10 @@ export function recentSessions(exId, beforeId, gymId = null) {
     })
     .join("");
 }
+
+/** 스트랩 on / off, for exercises where the grip only helps. */
+export const strapButton = (e, entry) =>
+  canStrap(e) ? `<button class="btn small cam-inline-btn info-inline-btn strap-btn" type="button" data-action="strap" aria-pressed="${Boolean(entry.strap)}"><span>${entry.strap ? "✓ " : ""}스트랩</span></button>` : "";
 
 /** One exercise full-screen: picture, sets, this session's numbers, recent sessions. */
 /**
@@ -103,6 +107,7 @@ export function renderExerciseCard(w, entry, ei, prs, bare = false) {
     <div class="sets">${header}${rows}</div>
     <div class="ex-card-actions">
       <button class="btn small ex-set-btn add" type="button" data-action="add-set">＋ 세트 추가</button>
+      ${strapButton(exercise, entry)}
     </div>
   </section>`;
 }

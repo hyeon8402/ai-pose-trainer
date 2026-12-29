@@ -57,6 +57,12 @@ export function onWorkoutClick(target) {
       return window.scrollTo(0, 0);
     case "manage":
       return openManage(false);
+    case "strap":
+      if (entry.strap) delete entry.strap;
+      else entry.strap = true;
+      persist(true);
+      render();
+      return toast(entry.strap ? "스트랩 사용: 전완 피로도에서 빼요. 다음에도 켜져 있어요" : "스트랩 안 씀: 전완 피로도에 넣어요", 3000);
     case "memo": {
       const memo = $("focus-memo");
       memo.hidden = !memo.hidden;

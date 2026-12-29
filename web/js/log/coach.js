@@ -2,7 +2,7 @@
 // top, so the user can hand it to any chat AI (GPT, Claude, Gemini) and get trainer-style advice:
 // per exercise, add weight / keep / deload / add an accessory. No AI is called from the app.
 import { estimate1RM, isWorkSet, liftedSets, dayKey, GYM_SCOPED_EQ } from "./calc.js";
-import { MUSCLES, GEAR_GROUPS, findExercise } from "./catalog.js";
+import { MUSCLES, GEAR_GROUPS, findExercise, helpersOf } from "./catalog.js";
 
 export const COACH_GOALS = {
   hypertrophy: "근비대 (근육 키우기)",
@@ -155,7 +155,7 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
       const rows = byEx.get(e.exId);
       const last = rows[rows.length - 1];
       if (last?.w === w) last.sets.push(...sets);
-      else rows.push({ w, sets: [...sets] });
+      else rows.push({ w, strap: e.strap, sets: [...sets] });
     }
   }
   L.push("## 종목별 기록");
@@ -224,11 +224,12 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
   for (const [exId, rows] of byEx) {
     const e = ex(exId);
     if (!e) continue;
-    const n = rows.reduce((a, r) => a + r.sets.length, 0);
-    const shares = new Map();
-    for (const m of e.secondary || []) shares.set(m, 0.5);
-    for (const m of e.primary || []) shares.set(m, 1);
-    for (const [m, k] of shares) load[m] = (load[m] || 0) + n * k;
+    for (const r of rows) {
+      const shares = new Map();
+      for (const m of helpersOf(e, r)) shares.set(m, 0.5);
+      for (const m of e.primary || []) shares.set(m, 1);
+      for (const [m, k] of shares) load[m] = (load[m] || 0) + r.sets.length * k;
+    }
   }
   const loads = Object.entries(load).filter(([m]) => MUSCLES[m]).sort((a, b) => b[1] - a[1]);
   L.push("## 부위별 주당 세트");

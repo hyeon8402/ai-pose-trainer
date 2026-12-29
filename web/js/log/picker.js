@@ -2,7 +2,7 @@
  * Exercise picker: filters, list, ticking several, and putting the choice into the workout.
  */
 import { josa } from "./calendar/text.js";
-import { previousSets } from "./calc.js";
+import { lastStrap, previousSets } from "./calc.js";
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, inMuscleGroup } from "./catalog.js";
 import { newId, normalizeSet } from "./store.js";
 import {
@@ -23,7 +23,7 @@ function freshSets(exId, beforeId, gymId = null) {
 export function addExercise(exId, finish = true) {
   const w = cur();
   if (!w) return;
-  w.exercises.push({ exId, sets: freshSets(exId, w.id, gymFor(w, exId)) });
+  w.exercises.push({ exId, ...(lastStrap(state.data.workouts, exId) ? { strap: true } : {}), sets: freshSets(exId, w.id, gymFor(w, exId)) });
   persist(true);
   if (!finish) return;
   closeSheet();

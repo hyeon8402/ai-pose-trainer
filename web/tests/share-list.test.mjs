@@ -53,7 +53,7 @@ test("an answer with talk around it: add, edit, folder", () => {
 더 필요하면 {말씀}해 주세요.`;
   const { changes, problems } = planChanges(d, readText(answer));
   assert.deepEqual(changes.map((c) => [c.type, c.title]), [["add", "암풀다운"], ["edit", "어시스트 풀업"], ["folder-edit", "회사 헬스장"]]);
-  assert.deepEqual(changes[1].lines, ["기록 방식: 무게 × 횟수 → 보조 무게 × 횟수", "보조 근육: 전완, 이두, 승모 → 이두, 등 위쪽, 전완"]);
+  assert.deepEqual(changes[1].lines, ["기록 방식: 무게 × 횟수 → 보조 무게 × 횟수", "보조 근육: 전완, 이두, 승모 위쪽 → 이두, 등 가운데, 전완"]);
   assert.deepEqual(problems, ["회사 헬스장 폴더: 모르는 이름이라 뺐어요 (없는운동)"]);
   const before = partOf(d);
   const records = JSON.stringify([d.workouts, d.body]);
@@ -222,4 +222,10 @@ test("strange values do not get in", () => {
   const t = Date.now();
   assert.throws(() => readText("[".repeat(9000) + "가".repeat(200000)));
   assert.ok(Date.now() - t < 3000);
+});
+
+test("the old names of the muscles are still read", () => {
+  const p = planChanges(emptyData(), readText('{"운동":[{"이름":"A","주근육":["승모"],"보조근육":["등 위쪽","외전근"]},{"이름":"B","주근육":["승모 위쪽"],"보조근육":["등 가운데","엉덩이 옆"]}]}'));
+  assert.deepEqual(p.problems, []);
+  for (const c of p.changes) assert.deepEqual([c.values.primary, c.values.secondary], [["traps"], ["upperBack", "abductors"]]);
 });

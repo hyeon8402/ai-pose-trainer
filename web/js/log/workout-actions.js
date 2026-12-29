@@ -149,6 +149,7 @@ export function repeatWorkout(id) {
     exercises: old.exercises.map((e) => ({
       exId: e.exId,
       ...(e.rest ? { rest: e.rest } : {}),
+      ...(e.strap ? { strap: true } : {}),
       sets: e.sets.filter((x) => x.done).map((x) => normalizeSet({ ...x, done: false, doneAt: undefined, cam: undefined })),
     })),
   });

@@ -48,6 +48,7 @@ export function normalize(raw) {
         exId: String(e.exId),
         ...(typeof e.note === "string" && e.note ? { note: e.note } : {}),
         ...(Number.isFinite(e.rest) && e.rest >= 0 && e.rest <= 600 ? { rest: e.rest } : {}),
+        ...(e.strap === true ? { strap: true } : {}), // done with lifting straps
         sets: (Array.isArray(e.sets) ? e.sets : []).map(normalizeSet),
       })),
     }));

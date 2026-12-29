@@ -12,7 +12,7 @@ import {
 } from "./core.js";
 import { dock } from "./dock.js";
 import { gymChip, gymFor, gymOf, gymScoped, machineFor } from "./gyms.js";
-import { dupTag, recentSessions, renderExerciseCard, volumeLine } from "./workout-parts.js";
+import { dupTag, recentSessions, renderExerciseCard, strapButton, volumeLine } from "./workout-parts.js";
 import { renderHome } from "./home.js";
 
 export function renderWorkout() {
@@ -112,7 +112,7 @@ function renderFocus(w, i) {
       <div class="focus-name"><h2>${esc(exName(entry.exId))}${dupTag(w, i)}</h2>
         ${kind === "time" || noBody ? "" : volumeLine(volume, last)}</div>
     </div>
-    <div class="focus-tools">${camera}${sensorBtn}<button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="info" aria-label="운동 정보"><b aria-hidden="true">ⓘ</b><span>정보</span></button>
+    <div class="focus-tools">${camera}${sensorBtn}${strapButton(e, entry)}<button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="info" aria-label="운동 정보"><b aria-hidden="true">ⓘ</b><span>정보</span></button>
       <button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="memo" aria-expanded="${Boolean(entry.note)}"><span>메모</span></button></div>
     ${machine ? `<div class="machine-line">${machine.photo ? `<img src="${machine.photo}" alt="">` : ""}<span><small>${esc(gymOf(w).name)} 기계</small>${esc(machine.name || "사진만 등록됨")}</span></div>` : ""}
     ${noBody ? `<p class="muted small-text">기록 탭에 몸무게를 적으면 든 무게(몸무게 − 보조)와 볼륨도 계산해요.</p>` : ""}

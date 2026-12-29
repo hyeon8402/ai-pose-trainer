@@ -442,3 +442,18 @@ test("AI coach report: dumbbell ranges, sections, gym split, period, goal", asyn
     assert.ok(h > 0 && Math.abs(muscleFatigue([mixed], now + h * H).chest.percent - FATIGUE.recoveredBelow) < 0.1);
   });
 }
+
+test("straps: the forearms are left out, kept in the store and remembered", async () => {
+  const { lastStrap } = await import("../js/log/calc.js");
+  const now = Date.parse("2026-12-29T12:00:00Z");
+  const w = (exId, strap) => ({ id: "s", start: now, end: now, exercises: [{ exId, ...(strap ? { strap } : {}), sets: Array.from({ length: 4 }, () => ({ kg: 60, reps: 10, done: true, type: "normal", rir: 2 })) }] });
+  const f = (exId, strap) => muscleFatigue([w(exId, strap)], now);
+  assert.ok(f("lat-pulldown").forearms.percent > 20);
+  assert.equal(f("lat-pulldown", true).forearms.percent, 0);
+  assert.equal(f("lat-pulldown", true).biceps.percent, f("lat-pulldown").biceps.percent);
+  assert.ok(f("barbell-curl", true).forearms.percent > 20, "no straps for curls");
+  const kept = normalize({ workouts: [w("db-row", true)] });
+  assert.equal(kept.workouts[0].exercises[0].strap, true);
+  assert.equal(lastStrap(kept.workouts, "db-row"), true);
+  assert.equal(lastStrap(kept.workouts, "bench"), false);
+});

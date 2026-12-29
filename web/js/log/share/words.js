@@ -18,12 +18,12 @@ export const MUSCLE_ID = byName(Object.fromEntries(Object.entries({
   rearDelt: "후면 삼각근|삼각근 후면|후면 어깨|어깨 후면|뒷 어깨|rear delt|rear delts|posterior deltoid",
   biceps: "이두근|상완이두|상완이두근|biceps", triceps: "삼두근|상완삼두|상완삼두근|triceps", forearms: "전완근|팔뚝|forearm|forearms",
   abs: "복직근|코어|코어 근육|abs|core", obliques: "복사근|외복사근|내복사근|obliques",
-  traps: "승모근|상부 승모|상부 승모근|승모근 상부|승모 상부|traps|upper traps",
-  upperBack: "능형근|등 상부|상부 등|윗등|등 중앙|중부 승모근|하부 승모근|승모근 중부|승모근 하부|승모 중부|승모 하부|upper back|rhomboids|mid back",
+  traps: "승모|승모근|위쪽 승모|상부 승모|상부 승모근|승모근 상부|승모 상부|traps|upper traps",
+  upperBack: "등 위쪽|능형근|등 상부|상부 등|윗등|등 중앙|중부 승모근|하부 승모근|승모근 중부|승모근 하부|승모 중부|승모 하부|upper back|rhomboids|mid back",
   lats: "광배근|활배근|lats|lat", lowerBack: "척추기립근|기립근|하부 등|등 하부|요추|lower back|erectors",
   glutes: "엉덩이|대둔근|둔부|힙|glutes|glute", quads: "대퇴사두근|사두근|사두|앞 허벅지|허벅지 앞|앞벅지|quads|quadriceps",
   hamstrings: "햄스트링근|대퇴이두|대퇴이두근|뒷 허벅지|허벅지 뒤|뒷벅지|hamstring|hamstrings",
-  adductors: "내전근군|안쪽 허벅지|허벅지 안쪽|adductor|adductors", abductors: "중둔근|외전근군|abductor|abductors", calves: "비복근|가자미근|calf|calves",
+  adductors: "내전근군|안쪽 허벅지|허벅지 안쪽|adductor|adductors", abductors: "외전근|엉덩이 옆쪽|중둔근|외전근군|abductor|abductors", calves: "비복근|가자미근|calf|calves",
 }).map(([id, more]) => [id, `${MUSCLES[id].name}|${more}`])));
 /** "무게 x 횟수", "무게*횟수", "중량과 횟수" are the same thing. */
 export const kindKey = (s) => plain(s).replace(/[×x*+&/,]|와|과|및/g, "");

@@ -20,15 +20,15 @@ export const MUSCLES = {
   forearms: { name: "전완", large: false },
   abs: { name: "복근", large: false },
   obliques: { name: "옆구리", large: false },
-  traps: { name: "승모", large: false },
-  upperBack: { name: "등 위쪽", large: true },
+  traps: { name: "승모 위쪽", large: false },
+  upperBack: { name: "등 가운데", large: true }, // middle and lower trapezius, rhomboids
   lats: { name: "광배", large: true },
   lowerBack: { name: "허리", large: true },
   glutes: { name: "둔근", large: true },
   quads: { name: "대퇴사두", large: true },
   hamstrings: { name: "햄스트링", large: true },
   adductors: { name: "내전근", large: false },
-  abductors: { name: "외전근", large: false },
+  abductors: { name: "엉덩이 옆", large: false },
   calves: { name: "종아리", large: false },
 };
 
@@ -50,11 +50,11 @@ export const EXERCISES = [
   ex("pushup", "푸시업", "가슴", ["chest"], ["frontDelt", "triceps", "abs"], "reps", { camera: "Push-up" }),
   // 등
   ex("pullup", "풀업", "등", ["lats"], ["biceps", "upperBack", "forearms"], "reps"),
-  ex("lat-pulldown", "랫풀다운", "등", ["lats"], ["biceps", "upperBack"]),
-  ex("barbell-row", "바벨 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt", "lowerBack"]),
-  ex("db-row", "원암 덤벨 로우", "등", ["lats", "upperBack"], ["biceps", "rearDelt"]),
-  ex("cable-row", "시티드 케이블 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt"]),
-  ex("machine-row", "머신 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt"]),
+  ex("lat-pulldown", "랫풀다운", "등", ["lats"], ["biceps", "upperBack", "forearms"]),
+  ex("barbell-row", "바벨 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt", "lowerBack", "forearms"]),
+  ex("db-row", "원암 덤벨 로우", "등", ["lats", "upperBack"], ["biceps", "rearDelt", "forearms"]),
+  ex("cable-row", "시티드 케이블 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt", "forearms"]),
+  ex("machine-row", "머신 로우", "등", ["upperBack", "lats"], ["biceps", "rearDelt", "forearms"]),
   ex("deadlift", "데드리프트", "등", ["lowerBack", "glutes", "hamstrings"], ["quads", "traps", "forearms", "upperBack"]),
   ex("rdl", "루마니안 데드리프트", "하체", ["hamstrings", "glutes"], ["lowerBack", "forearms"]),
   ex("back-ext", "백 익스텐션", "등", ["lowerBack"], ["glutes", "hamstrings"], "reps"),
@@ -74,10 +74,10 @@ export const EXERCISES = [
   ex("overhead-ext", "오버헤드 익스텐션", "팔", ["triceps"]),
   ex("skull-crusher", "라잉 트라이셉스 익스텐션", "팔", ["triceps"]),
   // 하체
-  ex("squat", "스쿼트", "하체", ["quads", "glutes"], ["adductors", "lowerBack", "hamstrings"], "weight", { camera: "Squat" }),
-  ex("front-squat", "프론트 스쿼트", "하체", ["quads"], ["glutes", "abs", "upperBack"], "weight", { camera: "Squat" }),
+  ex("squat", "스쿼트", "하체", ["quads", "glutes"], ["adductors", "lowerBack"], "weight", { camera: "Squat" }),
+  ex("front-squat", "프론트 스쿼트", "하체", ["quads"], ["glutes", "adductors", "abs", "upperBack"], "weight", { camera: "Squat" }),
   ex("leg-press", "레그 프레스", "하체", ["quads"], ["glutes", "adductors"]),
-  ex("hack-squat", "핵 스쿼트", "하체", ["quads"], ["glutes"]),
+  ex("hack-squat", "핵 스쿼트", "하체", ["quads"], ["glutes", "adductors"]),
   ex("lunge", "런지", "하체", ["quads", "glutes"], ["adductors", "hamstrings"]),
   ex("split-squat", "불가리안 스플릿 스쿼트", "하체", ["quads", "glutes"], ["adductors"]),
   ex("leg-ext", "레그 익스텐션", "하체", ["quads"]),
@@ -103,6 +103,11 @@ export const EXERCISES = [
 // shown one after the other like a GIF. Source: free-exercise-db (public domain),
 // see img/ex/SOURCES.md.
 for (const e of EXERCISES) e.img = `img/ex/${e.id}`;
+
+/** Lifting straps make sense here: the grip only helps (and it is no curl). */
+export const canStrap = (e) => Boolean(e?.secondary?.includes("forearms") && !e.primary.includes("biceps"));
+/** The helping muscles of an exercise as it was done: with straps the forearms had little to do. */
+export const helpersOf = (e, entry) => (entry?.strap && canStrap(e) ? e.secondary.filter((m) => m !== "forearms") : e.secondary ?? []);
 
 /** Equipment, for the picker's third filter row. */
 export const EQUIPMENT = ["맨몸", "중량맨몸", "유산소", "스트레칭", "덤벨", "바벨", "스미스머신", "밴드", "머신", "케이블", "케틀벨", "기타"];
