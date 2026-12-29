@@ -2,7 +2,7 @@
  * Connects the calendar tab (calendar.js) to the log's data, sheet and backup.
  */
 import { initCalendar } from "./calendar.js";
-import { closeSheet, openSheet, persist, render, setTab, sheetBody, state, toast, view } from "./core.js";
+import { closeSheet, guardSheet, leaveSheet, openSheet, persist, render, setTab, sheetBody, state, toast, view } from "./core.js";
 import { calendarBackup } from "./github-ui.js";
 
 initCalendar({
@@ -11,6 +11,8 @@ initCalendar({
   openSheet,
   closeSheet,
   toast,
+  guard: guardSheet,
+  leave: leaveSheet,
   data: () => state.data,
   changed(saved = true) {
     if (saved) {

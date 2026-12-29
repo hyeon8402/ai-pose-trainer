@@ -3,6 +3,7 @@
  * small text helpers. Imports no other screen. `render` and `setTab` belong to app.js, which hands
  * them over with setScreen(), so a screen can ask for a redraw without importing app.js.
  */
+import { askConfirm } from "../ask.js";
 import { bodyKgAt, setAssistRule } from "./calc.js";
 import { exerciseList, findExercise } from "./catalog.js";
 import { mediaUrl } from "./media.js";
@@ -49,6 +50,8 @@ export const state = {
   editId: null, // finished workout being edited (기록 수정)
   editBefore: null, // that workout as it was before the editing
   resultId: null, // finished workout whose result page is shown
+  resultFrom: null, // "history" when it was opened from there
+  bodyDraft: null, // { day, kg, smm } typed in the history tab and not saved yet
   persisted: false,
 };
 
@@ -208,7 +211,22 @@ export function targetMap(w) {
   return map;
 }
 
+let guard = null;
+/** For the sheet that is open now: `fn` says whether closing it would lose something written. */
+export const guardSheet = (fn) => {
+  guard = fn;
+};
+/** Closed by the person (✕, ‹, beside it, back): ask first when something written would be lost. */
+export async function leaveSheet(go = closeSheet) {
+  if (sheet.open && guard?.()) {
+    const leave = await askConfirm("쓰던 내용이 있어요", { desc: "저장하지 않고 닫으면 사라져요.", ok: "그냥 닫기", cancel: "계속 쓰기", stay: true });
+    if (!leave) return;
+  }
+  go();
+}
+
 export function openSheet(html, size = "") {
+  guard = null;
   if (!html.includes("filter-row")) sheetBody.classList.remove("filters-open");
   sheetBody.innerHTML = html;
   sheet.classList.toggle("tall", size === "tall");

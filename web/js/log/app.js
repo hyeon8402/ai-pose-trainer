@@ -14,6 +14,7 @@ import { renderHistory } from "./history.js";
 import { renderWorkout } from "./workout-screens.js";
 import { renderExerciseStats, renderStats } from "./stats.js";
 import { finishEdit, tickElapsed } from "./workout-actions.js";
+import { keepFocus, restoreFocus } from "./dock.js";
 import { resumeRest } from "./rest.js";
 // These listen as soon as they are loaded; the order is the order the listeners run in.
 import "./sheet-events.js";
@@ -25,6 +26,7 @@ const TITLES = { workout: "홈", history: "기록", calendar: "달력", stats: "
 
 function showTab(tab) {
   if (state.editId) finishEdit(true);
+  if (tab === "exercise" && state.tab === tab) state.statsEx = null; // tapped again: back to the list
   state.resultId = null;
   state.tab = tab;
   for (const b of $("tabs").children) {
@@ -40,7 +42,9 @@ let drawnDay = null;
 function draw() {
   drawnDay = dayKey(Date.now());
   const renderers = { workout: renderWorkout, history: renderHistory, calendar: () => renderCalendar(state.data), stats: renderStats, exercise: renderExerciseStats };
-  view.innerHTML = renderers[state.tab]();
+  view.innerHTML = state.resultId ? renderWorkout() : renderers[state.tab]();
+  document.body.classList.toggle("focusing", Boolean($("dock")));
+  keepFocus();
   if (state.tab === "workout") tickElapsed();
   if (state.tab === "calendar") placeCalendar();
 }
@@ -70,6 +74,7 @@ window.addEventListener("storage", () => reloadIfChanged() && render());
 
 askToKeep().then((kept) => (state.persisted = kept));
 state.pickPart = state.data.settings.lastPick || null;
+restoreFocus();
 setTab("workout");
 resumeRest();
 loadAll().then(render); // the user's own pictures, then draw again with them

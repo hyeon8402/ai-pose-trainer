@@ -9,14 +9,14 @@ import {
   setWeekShift, shiftOn, skippedOn, toggleQuick,
 } from "./plan.js";
 import { newId } from "./store.js";
-import { dayText, josa } from "./calendar/text.js";
+import { DOW, dayText, josa } from "./calendar/text.js";
 import { app, keepStep, keepZoom, restore, same, setApp, snapshot, ui } from "./calendar/shared.js";
 import { stampDay } from "./calendar/month.js";
 import { pickItem, startTool, toolDay } from "./calendar/tools.js";
 import { onDate, onTimePair } from "./calendar/fields.js";
 import {
-  afterQuick, daySheet, done, formSheet, itemSheet, listSheet, newItem, quickForm, quickSheet,
-  readForm, readQuick, timeSheet, wipeSheet,
+  afterQuick, daySheet, done, formSheet, itemSheet, listSheet, newItem, openForm, openQuick,
+  quickForm, quickSheet, readForm, readQuick, saveLabel, timeSheet, wipeSheet,
 } from "./calendar/sheets.js";
 import { grabRow, moveRow, swipeRow } from "./calendar/rows.js";
 import { download, shareSheet, takePage } from "./calendar/picture.js";
@@ -25,7 +25,12 @@ import { download, shareSheet, takePage } from "./calendar/picture.js";
 function wiped(change, message, back) {
   const before = snapshot();
   change();
-  if (ui.stamp?.tool !== "delete") return done(message, back === "list" ? listSheet : daySheet);
+  if (ui.stamp?.tool !== "delete") {
+    // the sheet stays open, and a toast over it cannot be tapped: the way back is a line in the list
+    const list = back === "list" ? "all" : "day";
+    ui.gone = { list, at: 0, text: message, before, after: snapshot(), of: app.data() };
+    return done("", list === "all" ? listSheet : daySheet);
+  }
   keepStep(before);
   ui.stamp.said = "지웠어요";
   done(message, () => app.closeSheet());
@@ -87,12 +92,12 @@ const ACTIONS = {
   "quick-list": () => quickSheet(),
   "quick-new": (b) => {
     const used = new Set(quickList(app.data()).map((q) => q.color));
-    quickForm({ id: newId(), name: "", color: COLORS.find((c) => !used.has(c)) || COLORS[0] }, b.dataset.back);
+    openQuick({ id: newId(), name: "", color: COLORS.find((c) => !used.has(c)) || COLORS[0] }, b.dataset.back);
   },
-  "quick-edit": (b) => quickForm(quickList(app.data()).find((q) => q.id === b.dataset.id)),
+  "quick-edit": (b) => openQuick(quickList(app.data()).find((q) => q.id === b.dataset.id)),
   "quick-from": (b) => {
     const { name, color, time, end } = app.data().plan.items.find((i) => i.id === b.dataset.id);
-    quickForm({ id: newId(), name, color, time, end }, "day");
+    openQuick({ id: newId(), name, color, time, end }, "day");
   },
   "quick-color": (b) => quickForm({ ...readQuick(), color: b.dataset.color }, ui.quickForm.back),
   "quick-save": () => {
@@ -105,7 +110,7 @@ const ACTIONS = {
   "gone-back": () => {
     const step = ui.back;
     restore(step);
-    done("", step.list === "quick" ? quickSheet : daySheet);
+    done("", { quick: quickSheet, all: listSheet }[step.list] ?? daySheet);
   },
   unskip: () => {
     for (const it of skippedOn(app.data(), ui.day)) setException(app.data(), ui.day, it.id, { skip: false });
@@ -144,8 +149,8 @@ const ACTIONS = {
     done(`${dayText(mondayOf(b.dataset.day))} 주부터 ${SHIFTS[b.dataset.shift].name}으로 시작해요`, () => app.closeSheet());
   },
   item: (b) => itemSheet(b.dataset.id),
-  add: (b) => formSheet(newItem(ui.day), b.dataset.back || "day"),
-  edit: (b) => formSheet(app.data().plan.items.find((i) => i.id === b.dataset.id), b.dataset.back || "day"),
+  add: (b) => openForm(newItem(ui.day), b.dataset.back || "day"),
+  edit: (b) => openForm(app.data().plan.items.find((i) => i.id === b.dataset.id), b.dataset.back || "day"),
   cancel: (b) => {
     const e = itemsOn(app.data(), ui.day).find((x) => x.it.id === b.dataset.id);
     setException(app.data(), ui.day, b.dataset.id, { x: !e.x });
@@ -157,7 +162,7 @@ const ACTIONS = {
   },
   makeup: (b) => {
     const { name, color, time, end } = app.data().plan.items.find((i) => i.id === b.dataset.id);
-    formSheet({ id: newId(), kind: "once", makeup: true, name: name.endsWith("보강") ? name : `${name} 보강`, color, time, end, day: ui.day }, "day");
+    openForm({ id: newId(), kind: "once", makeup: true, name: name.endsWith("보강") ? name : `${name} 보강`, color, time, end, day: ui.day }, "day");
   },
   kind: (b) => {
     const f = readForm();
@@ -170,6 +175,10 @@ const ACTIONS = {
     f.kind = next;
     formSheet(f, f.back);
   },
+  reuse: (b) => {
+    const { name, time, end, color } = app.data().plan.items.find((i) => i.id === b.dataset.id);
+    formSheet({ ...readForm(), name, time, end, color }, ui.form.back);
+  },
   "no-end": () => formSheet({ ...readForm(), to: undefined }, ui.form.back),
   dow: (b) => formSheet({ ...readForm(), dow: Number(b.dataset.dow) }, ui.form.back),
   color: (b) => formSheet({ ...readForm(), color: b.dataset.color }, ui.form.back),
@@ -178,7 +187,7 @@ const ACTIONS = {
     if (!f.name.trim()) return app.toast("일정 이름을 넣어 주세요");
     if (f.end && !f.time) return app.toast("시작 시간도 골라 주세요");
     if (!saveItem(app.data(), f)) return app.toast(f.kind === "span" ? "첫날과 마지막 날을 확인해 주세요" : "날짜를 확인해 주세요");
-    done("일정을 저장했어요", f.back === "list" ? listSheet : daySheet);
+    done(f.kind === "week" ? `매주 ${DOW[f.dow]}요일에 넣었어요` : "일정을 저장했어요", f.back === "list" ? listSheet : daySheet);
   },
   wipe: (b) => {
     const it = app.data().plan.items.find((i) => i.id === b.dataset.id);
@@ -212,7 +221,10 @@ export function initCalendar(options) {
   setApp(options);
   const run = (event) => {
     const b = event.target.closest("[data-pl]");
-    if (b) ACTIONS[b.dataset.pl]?.(b);
+    if (!b) return;
+    const go = () => ACTIONS[b.dataset.pl]?.(b);
+    if (b.matches(".set-back, .sheet-close-x")) app.leave(go); // leaving a form: asks when something was written
+    else go();
   };
   app.view.addEventListener("click", (event) => {
     event.target.closest(".pl-menu")?.close(); // a choice, ✕ or beside it
@@ -253,7 +265,12 @@ export function initCalendar(options) {
     app.sheetBody.querySelector(`[data-grab="${id}"]`).focus();
   });
   app.sheetBody.addEventListener("change", async (event) => {
-    if (event.target.closest(".pl-date")) return onDate(event.target);
+    if (event.target.closest(".pl-date")) {
+      onDate(event.target);
+      const save = document.getElementById("pf-save");
+      if (save) save.textContent = saveLabel(readForm());
+      return;
+    }
     if (event.target.id === "pq-ask") document.getElementById("pq-times").hidden = event.target.checked;
     if (event.target.id !== "pl-import" || !event.target.files[0]) return;
     try {

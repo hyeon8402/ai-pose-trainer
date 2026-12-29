@@ -2,28 +2,34 @@
  * Sheet buttons (data-sheet="…") of the exercise picker, the exercise form and the folders.
  */
 import { askConfirm } from "../ask.js";
-import { $, closeSheet, render, sheetBody, state } from "./core.js";
+import { $, closeSheet, leaveSheet, render, sheetBody, state } from "./core.js";
 import {
   backFromForm, deleteExercise, keepFormName, openExerciseForm, restoreDefault, saveExercise,
   setHidden,
 } from "./exercise-form.js";
 import {
-  deleteFolder, folderGear, newFolder, openManage, renameFolder, renderManageFilters,
+  folderGear, newFolder, openManage, renameFolder, renderManageFilters,
   renderManageList,
 } from "./manage.js";
 import { deleteMedia, mediaUrl } from "./media.js";
 import { addSelected, openPicker, renderPickList } from "./picker.js";
+import { copyFolder } from "./share/sheet.js";
+import { openSettings } from "./settings.js";
 import { openRoutineEditor } from "./routines.js";
 
 export const exerciseSheetActions = {
-  close: () => (state.pickTarget === "routine" && $("pick-list") ? openRoutineEditor() : closeSheet()),
+  close: () => (state.pickTarget === "routine" && $("pick-list") ? openRoutineEditor() : leaveSheet()),
   picker: openPicker,
-  manage: () => openManage(Boolean($("pick-list"))),
+  manage: () => {
+    const settings = Boolean(sheetBody.querySelector(".set-list"));
+    openManage(Boolean($("pick-list")));
+    state.manageFromSettings = settings;
+  },
   "pick-filters": () => {
     const open = sheetBody.classList.toggle("filters-open");
     sheetBody.querySelector(".filter-toggle")?.setAttribute("aria-expanded", String(open));
   },
-  "manage-back": () => (state.manageFromPicker ? openPicker(state.pickTarget, state.pickSelected ?? []) : closeSheet()),
+  "manage-back": () => (state.manageFromPicker ? openPicker(state.pickTarget, state.pickSelected ?? []) : state.manageFromSettings ? openSettings("list") : closeSheet()),
   "rename-folder": renameFolder,
   new: () => openExerciseForm(null, "manage"),
   "new-from-picker": () => {
@@ -39,7 +45,7 @@ export const exerciseSheetActions = {
       f.panel = null;
       return openExerciseForm();
     }
-    backFromForm();
+    leaveSheet(() => backFromForm());
   },
   "motion-list": () => {
     keepFormName();
@@ -70,7 +76,7 @@ export const exerciseSheetActions = {
   },
   "new-folder": newFolder,
   "folder-gear": folderGear,
-  "delete-folder": deleteFolder,
+  "folder-ai": () => copyFolder(state.managePart.slice(2)),
   "folder-only": () => {
     state.folderOnly = !state.folderOnly;
     renderManageFilters();

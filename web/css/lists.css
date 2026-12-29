@@ -1,0 +1,37 @@
+/* home, the exercise list, a day of the records, and small things on other screens; after theme.css */
+.home-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 14px; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-surface-1, #11141c); color: inherit; font: inherit; text-align: left; }
+.home-row b { flex: none; font-size: .95rem; }
+.home-row span { flex: 1; min-width: 0; font-size: .85rem; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; word-break: keep-all; }
+.home-row em { font-style: normal; white-space: nowrap; }
+.home-row .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.home-row .chev, .ex-line .chev { flex: none; font-style: normal; font-size: 1.2rem; color: var(--text-muted); }
+.section-head .text-action, .day-head .text-action { min-height: 44px; }
+.card.routine { display: flex; align-items: center; gap: 8px; padding: 12px 4px 12px 14px !important; }
+.card.routine .grow { min-width: 0; display: grid; gap: 2px; }
+.card.routine h3 { margin: 0; }
+.routine-title-row { flex-wrap: wrap; }
+.today-pill { padding: 2px 9px; border-radius: 9999px; background: rgba(52, 211, 153, .14); color: #34d399; font-size: .74rem; font-weight: 700; white-space: nowrap; }
+.btn.routine-go { flex: none; width: auto !important; min-height: 46px; margin: 0; padding: 0 14px; border-radius: 9999px; white-space: nowrap; }
+.routine-more { flex: none; width: 40px; height: 46px; border: 0; background: none; color: var(--text-secondary); font-size: 1.3rem; }
+a.btn.add-routine { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.day-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; min-height: 44px; }
+.day-head h3 { margin: 0; font-size: 1.05rem; }
+.ex-index { padding: 4px 14px !important; gap: 0 !important; }
+.ex-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 62px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.ex-line + .ex-line { border-top: 1px solid var(--border-subtle); }
+.ex-line .grow { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.ex-line small { font-size: .8rem; color: var(--text-secondary); }
+.ex-top { flex: none; white-space: nowrap; font-weight: 700; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.ex-back { justify-self: start; min-height: 44px; }
+.map-box { position: relative; }
+.map-bubble { position: absolute; z-index: 3; left: 0; top: 8px; display: grid; gap: 1px; max-width: 42%; padding: 8px 12px; border-radius: 14px; border: 1px solid var(--border-default); background: rgba(20, 23, 32, .94); pointer-events: none; }
+.map-box:not(:has(.map3d)) .map-bubble { left: 50%; translate: -50%; } /* front and back side by side: between the heads */
+.map-bubble[hidden] { display: none; }
+.map-bubble b { font-size: .98rem; }
+.map-bubble span { font-size: .8rem; color: var(--text-secondary); word-break: keep-all; }
+.confirm-dialog .ask-actions .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.ask-remove { justify-self: center; min-height: 44px; padding: 0 16px; border: 0; background: none; color: #f87171; font: inherit; font-weight: 700; }
+.pl-reuse { margin-top: -4px; }
+/* choosing muscles: two columns, and 완료 always in sight */
+.bottom-panel:has([data-opt="primary"], [data-opt="secondary"]) .opts { grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.bottom-panel > .btn.primary { position: sticky; bottom: 0; }

@@ -6,11 +6,11 @@ import { previousSets } from "./calc.js";
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, inMuscleGroup } from "./catalog.js";
 import { newId, normalizeSet } from "./store.js";
 import {
-  $, closeSheet, cur, esc, exList, exName, folderIcon, folders, openSheet, persist, render,
+  $, closeSheet, cur, esc, exList, exName, folderIcon, folders, guardSheet, openSheet, persist, render,
   sheetBody, state, thumb, toast, view,
 } from "./core.js";
 import { gymFor, gymInit, machineFor } from "./gyms.js";
-import { openRoutineEditor } from "./routines.js";
+import { openRoutineEditor, routineChanged } from "./routines.js";
 
 /** Sets for an exercise newly added to a workout: last time's, or three empty ones. */
 function freshSets(exId, beforeId, gymId = null) {
@@ -63,6 +63,7 @@ export function openPicker(target = "workout", keep = []) {
       <button class="btn pick-undo" type="button" data-sheet="pick-undo" id="pick-undo" hidden aria-label="마지막 선택 취소">↺</button></div>`, "tall");
   renderPickFilters();
   renderPickList();
+  if (target === "routine") guardSheet(() => state.pickSelected.length > 0 || routineChanged());
   $("pick-scroll").addEventListener("scroll", (e) => ($("pick-top").hidden = e.target.scrollTop < 400));
 }
 

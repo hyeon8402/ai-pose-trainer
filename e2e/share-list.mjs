@@ -177,7 +177,7 @@ await q.click('[data-sheet="share-list"]');
 await shot(q, "7-list");
 await q.keyboard.press("Escape");
 await q.evaluate(async () => (await import("/js/log/settings.js")).openSettings("data"));
-await q.click('[data-sheet="share-open-set"]');
+await q.click('[data-sheet="share-open-data"]');
 await q.click('[data-sheet="share-back"]');
 check("설정에서 열면 설정으로 돌아감", /백업과 복원/.test(await q.innerText("#sheet-body")));
 console.log(bad ? `${bad} XX` : "모두 통과");

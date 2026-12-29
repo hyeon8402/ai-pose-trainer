@@ -7,9 +7,10 @@ import {
 } from "./calc.js";
 import { MUSCLES } from "./catalog.js";
 import {
-  active, dateText, esc, exList, exName, exOf, fmt, kgText, restOf, state, targetMap, thumb,
+  active, dateText, esc, exList, exName, exOf, fmt, kgText, state, targetMap, thumb,
   workoutTitle,
 } from "./core.js";
+import { dock } from "./dock.js";
 import { gymChip, gymFor, gymOf, gymScoped, machineFor } from "./gyms.js";
 import { dupTag, recentSessions, renderExerciseCard, volumeLine } from "./workout-parts.js";
 import { renderHome } from "./home.js";
@@ -91,6 +92,7 @@ function renderFocus(w, i) {
     })
     .join("");
   const recent = recentSessions(entry.exId, w.id, gym);
+  const noBody = kind === "assist" && !(state.data.body || []).some((b) => b.kg > 0);
   const camera = e?.camera
     ? `<a class="btn small cam-inline-btn" href="camera.html?exercise=${encodeURIComponent(e.camera)}&ex=${encodeURIComponent(e.id)}" title="카메라로 횟수 세기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>AI 카운트</span></a>`
     : "";
@@ -102,15 +104,19 @@ function renderFocus(w, i) {
     <button class="btn small icon" type="button" data-action="overview" aria-label="운동 목록">‹</button>
     <b class="rest-time" id="elapsed">0:00</b>
     <div class="dashes">${dashes}</div>
+    <span class="dash-n">${i + 1}/${w.exercises.length}</span>
   </div>
   <section class="focus" data-ei="${i}">
-    <button type="button" class="focus-pic" data-action="info">${thumb(e, "thumb focus-img")}</button>
-    <div class="focus-name"><h2>${esc(exName(entry.exId))}${dupTag(w, i)}</h2></div>
-    <div class="focus-tools">${camera}${sensorBtn}<button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="info" aria-label="운동 정보"><b aria-hidden="true">ⓘ</b><span>정보</span></button></div>
+    <div class="focus-head">
+      <button type="button" class="focus-pic" data-action="info" aria-label="운동 모습과 정보 보기">${thumb(e, "thumb focus-img")}</button>
+      <div class="focus-name"><h2>${esc(exName(entry.exId))}${dupTag(w, i)}</h2>
+        ${kind === "time" || noBody ? "" : volumeLine(volume, last)}</div>
+    </div>
+    <div class="focus-tools">${camera}${sensorBtn}<button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="info" aria-label="운동 정보"><b aria-hidden="true">ⓘ</b><span>정보</span></button>
+      <button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="memo" aria-expanded="${Boolean(entry.note)}"><span>메모</span></button></div>
     ${machine ? `<div class="machine-line">${machine.photo ? `<img src="${machine.photo}" alt="">` : ""}<span><small>${esc(gymOf(w).name)} 기계</small>${esc(machine.name || "사진만 등록됨")}</span></div>` : ""}
-    ${kind === "time" ? "" : kind === "assist" && !(state.data.body || []).some((b) => b.kg > 0) ? `<p class="muted small-text">기록 탭에 몸무게를 적으면 든 무게(몸무게 − 보조)와 볼륨도 계산해요.</p>` : volumeLine(volume, last)}
-    <details class="memo" ${entry.note ? "open" : ""}><summary>메모</summary>
-      <textarea data-note="${i}" rows="2" maxlength="300" placeholder="이 운동 메모 (예: 의자 높이 4, 그립 넓게)">${esc(entry.note ?? "")}</textarea></details>
+    ${noBody ? `<p class="muted small-text">기록 탭에 몸무게를 적으면 든 무게(몸무게 − 보조)와 볼륨도 계산해요.</p>` : ""}
+    <textarea class="focus-memo" id="focus-memo" data-note="${i}" rows="2" maxlength="300" aria-label="이 운동 메모" placeholder="이 운동 메모 (예: 의자 높이 4, 그립 넓게)" ${entry.note ? "" : "hidden"}>${esc(entry.note ?? "")}</textarea>
     ${renderExerciseCard(w, entry, i, prs, true)}
     <div class="focus-btns">
       <button type="button" class="link-btn red add-wide" data-action="add-set">＋ 세트 추가</button>
@@ -133,25 +139,7 @@ function renderFocus(w, i) {
     ${recent ? `<div class="recent">${recent}</div>` : `<p class="muted small-text">이 운동은 처음이에요.</p>`}
     <a class="btn small yt" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${exName(entry.exId)} 자세`)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾기</a>
   </section>
-  <div class="bottom-action rest-ctl">
-    <div class="rest-info">
-      <span class="rest-eyebrow">REST TIMER</span>
-      <span class="rest-sub">세트 간 휴식</span>
-    </div>
-    <div class="rest-stepper" role="group" aria-label="휴식 시간 조절">
-      <button class="round step-btn" type="button" data-action="rest-minus" aria-label="10초 줄이기">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-      <b class="rest-val">${restOf(entry)}<small>초</small></b>
-      <button class="round step-btn" type="button" data-action="rest-plus" aria-label="10초 늘리기">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-    </div>
-    <button class="round go rest-start-btn" type="button" data-action="rest-go" aria-label="지금 휴식 시작">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-      <span>시작</span>
-    </button>
-  </div>`;
+  ${dock(w, i)}`;
 }
 
 /** After 운동 완료: what was done, then a rating and a note. */
@@ -213,7 +201,7 @@ function renderResult() {
     <textarea id="w-note" rows="3" maxlength="500" placeholder="운동을 마치며 느낀 점을 메모해 보세요.">${esc(w.note ?? "")}</textarea>
   </section>
   <div class="bottom-action two main-last">
-    <button class="btn add-routine" type="button" data-goto="history">기록 보기</button>
-    <button class="btn free" type="button" data-action="result-home">→ 홈으로</button>
+    ${state.resultFrom === "history" ? "" : `<button class="btn add-routine" type="button" data-goto="history">기록 보기</button>`}
+    <button class="btn free" type="button" data-action="result-home">→ ${state.resultFrom === "history" ? "기록으로" : "홈으로"}</button>
   </div>`;
 }

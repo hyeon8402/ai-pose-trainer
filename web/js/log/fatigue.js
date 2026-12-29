@@ -30,12 +30,14 @@ function attach3d(fatigue) {
           const at = Date.now() + state.st.fatigueAt * 3600 * 1000;
           const el = $("fatigue-detail");
           if (el && f[m]) el.innerHTML = muscleDetail(m, f[m], at);
+          showBubble(m, f[m], at);
           mod.recolor3d(f, m);
         },
         onClear: () => {
           state.pickedMuscle = null;
           const el = $("fatigue-detail");
           if (el) el.innerHTML = fatigueHint();
+          showBubble(null);
           mod.recolor3d(fatigueNow(), null);
         },
       });
@@ -54,6 +56,15 @@ function attach3d(fatigue) {
   });
 }
 
+/** The answer next to the picture: the details under it are below the screen's edge on a phone. */
+const bubble = (m, f, at) => `<b>${MUSCLES[m].name} ${Math.round(f.percent)}%</b><span>${recoverText(f, at)}</span>`;
+function showBubble(m, f, at) {
+  const el = $("map-bubble");
+  if (!el) return;
+  el.hidden = !m || !f;
+  if (m && f) el.innerHTML = bubble(m, f, at);
+}
+
 const fatigueHint = () =>
   `<span class="muted small-text">${state.data.workouts.length ? "그림에서 부위를 누르면 자세히 볼 수 있어요" : "운동 기록을 쌓으면 부위별 부하가 색으로 표시돼요"}</span>`;
 
@@ -69,7 +80,8 @@ export function fatigueCard() {
   return `
   <section class="card">
     <h2>근육 피로도</h2>
-    ${is3d() ? `<div id="fatigue-map" class="map3d"><div class="map3d-host" id="map3d-host">${bodyMapSvg(fatigue, "photo")}<span class="map3d-loading">3D 불러오는 중…</span></div><p class="map3d-hint">옆으로 밀어 돌리기 · 두 번 탭하면 그 부위 확대 · 부위를 누르면 자세히</p></div>` : `<div id="fatigue-map">${bodyMapSvg(fatigue, state.data.settings.bodyStyle)}</div>`}
+    <div class="map-box"><div class="map-bubble" id="map-bubble" role="status" ${picked ? "" : "hidden"}>${picked ? bubble(state.pickedMuscle, picked, at) : ""}</div>
+    ${is3d() ? `<div id="fatigue-map" class="map3d"><div class="map3d-host" id="map3d-host">${bodyMapSvg(fatigue, "photo")}<span class="map3d-loading">3D 불러오는 중…</span></div><p class="map3d-hint">옆으로 밀어 돌리기 · 두 번 탭하면 그 부위 확대 · 부위를 누르면 자세히</p></div>` : `<div id="fatigue-map">${bodyMapSvg(fatigue, state.data.settings.bodyStyle)}</div>`}</div>
     <div class="fatigue-legend">${[["낮음", 10], ["보통", 40], ["높음", 70], ["매우 높음", 95]]
       .map(([t, p]) => `<span><i style="background:${fatigueColor(p)}"></i>${t}</span>`)
       .join("")}<span><i class="none"></i>색 없음 · 5% 미만</span></div>
@@ -113,6 +125,7 @@ export function onFatigueTime(hours) {
   $("fatigue-bars").innerHTML = fatigueBars(Object.entries(fatigue).sort((a, b) => b[1].percent - a[1].percent));
   const picked = state.pickedMuscle && fatigue[state.pickedMuscle];
   if (picked) $("fatigue-detail").innerHTML = muscleDetail(state.pickedMuscle, picked, at);
+  showBubble(picked ? state.pickedMuscle : null, picked, at);
 }
 
 function recoverText(f, at = Date.now()) {

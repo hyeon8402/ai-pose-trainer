@@ -78,7 +78,7 @@ export async function chooseGym(w) {
  * Ask for a short text in an app-styled dialog. Resolves { text, color } or null (취소, back, outside tap).
  * `colors` adds a colour row (folders).
  */
-export function askText({ title, desc = "", value = "", placeholder = "", max = 15, ok = "확인", allowEmpty = false, colors = null, color = null, icon = "" }) {
+export function askText({ title, desc = "", value = "", placeholder = "", max = 15, ok = "확인", allowEmpty = false, colors = null, color = null, icon = "", remove = "" }) {
   return new Promise((resolve) => {
     const d = document.createElement("dialog");
     d.className = "ask-dialog";
@@ -91,6 +91,7 @@ export function askText({ title, desc = "", value = "", placeholder = "", max = 
       <div class="ask-count"><span>0</span> / ${max}자</div>
       ${colors ? `<div class="ask-colors"><span>폴더 색상</span><div>${colors.map((c) => `<button type="button" class="ask-color${c === picked ? " on" : ""}" data-c="${c}" style="--c:${c}" aria-label="색 ${c}">${FOLDER_SVG}</button>`).join("")}</div></div>` : ""}
       <div class="ask-actions"><button type="button" class="btn ask-cancel">취소</button><button type="submit" class="btn primary ask-ok">${esc(ok)}</button></div>
+      ${remove ? `<button type="button" class="ask-remove">${esc(remove)}</button>` : ""}
     </form>`;
     document.body.append(d);
     const input = d.querySelector("input"), okBtn = d.querySelector(".ask-ok"), count = d.querySelector(".ask-count span");
@@ -103,6 +104,7 @@ export function askText({ title, desc = "", value = "", placeholder = "", max = 
     input.addEventListener("input", sync);
     d.querySelector(".ask-clear").addEventListener("click", () => { input.value = ""; sync(); input.focus(); });
     d.querySelector(".ask-cancel").addEventListener("click", () => d.close());
+    d.querySelector(".ask-remove")?.addEventListener("click", () => { result = { remove: true }; d.close(); });
     d.querySelectorAll(".ask-color").forEach((b) => b.addEventListener("click", () => {
       picked = b.dataset.c;
       d.querySelectorAll(".ask-color").forEach((x) => x.classList.toggle("on", x === b));

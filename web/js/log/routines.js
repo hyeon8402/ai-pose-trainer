@@ -3,13 +3,20 @@
  */
 import { MUSCLES } from "./catalog.js";
 import { newId } from "./store.js";
-import { $, closeSheet, esc, exName, exOf, openSheet, persist, render, state, thumb, toast } from "./core.js";
+import { $, closeSheet, esc, exName, exOf, guardSheet, openSheet, persist, render, state, thumb, toast } from "./core.js";
+
+/** Anything in the routine being made or changed that is not saved? */
+export const routineChanged = () => {
+  const d = state.routineDraft;
+  return Boolean(d) && JSON.stringify([$("routine-name")?.value ?? d.name, d.exIds]) !== state.routineBefore;
+};
 
 // ---- routines -----------------------------------------------------------------
 export function openRoutineEditor(id) {
   if (id !== undefined) {
     const r = id ? state.data.routines.find((x) => x.id === id) : null;
     state.routineDraft = r ? { id: r.id, name: r.name, exIds: [...r.exIds] } : { id: null, name: "", exIds: [] };
+    state.routineBefore = JSON.stringify([state.routineDraft.name, state.routineDraft.exIds]);
   }
   const d = state.routineDraft;
   openSheet(`
@@ -56,6 +63,7 @@ export function openRoutineEditor(id) {
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>루틴 삭제</span>
     </button>` : ""}`);
+  guardSheet(routineChanged);
 }
 
 export function saveRoutine() {

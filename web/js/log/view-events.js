@@ -6,12 +6,13 @@ import { openCompare, openPhoto } from "./photos.js";
 import { bodyOn, setBody } from "./store.js";
 import { cur, mmdd, openSheet, persist, render, setTab, state, toast, view, workoutTitle } from "./core.js";
 import { ghAutoBackup } from "./github-ui.js";
-import { onBodySave } from "./history.js";
+import { keepBodyDraft, onBodySave } from "./history.js";
 import { onFatigueTime } from "./fatigue.js";
 import { onWorkoutInput, startRoutine } from "./workout-actions.js";
 import { openRoutineEditor } from "./routines.js";
 import { showExercise } from "./exercise-info.js";
 import { onPhotoAdd } from "./photo-add.js";
+import { openWeightPad } from "./weight-pad.js";
 import { onWorkoutClick } from "./workout-click.js";
 
 view.addEventListener("click", (event) => {
@@ -24,6 +25,14 @@ view.addEventListener("click", (event) => {
   if (re) return openRoutineEditor(re.dataset.routineEdit);
   const show = t.closest("[data-show]");
   if (show) return showExercise(show.dataset.show);
+  const kg = t.closest('.set-row input[data-field="kg"]');
+  if (kg) return openWeightPad(Number(kg.closest("[data-si]").dataset.ei), Number(kg.closest("[data-si]").dataset.si));
+  const one = t.closest("[data-exstat]");
+  if (one) {
+    state.statsEx = one.dataset.exstat || null;
+    render();
+    return window.scrollTo(0, 0);
+  }
   const action = t.closest("[data-action]");
   if (action) return onWorkoutClick(action);
   const bsave = t.closest("[data-body-save]");
@@ -44,6 +53,7 @@ view.addEventListener("click", (event) => {
     const day = bdel.dataset.bodyDel;
     const old = bodyOn(state.data, day).entry;
     setBody(state.data, day, {});
+    state.bodyDraft = null;
     persist(true);
     render();
     toast(`${mmdd(day)} 몸 기록을 지웠어요 · 여기를 누르면 되돌려요`, 4500);
@@ -137,7 +147,15 @@ view.addEventListener("click", (event) => {
     view.querySelectorAll(`[data-muscle="${state.pickedMuscle}"]`).forEach((n) => n.classList.add("picked"));
   }
 });
+// a tap on a weight opens the − / ＋ sheet, not the keyboard; the other numbers are chosen whole, so typing replaces them
+view.addEventListener("mousedown", (event) => {
+  if (event.target.matches('.set-row input[data-field="kg"]')) event.preventDefault();
+});
+view.addEventListener("focusin", (event) => {
+  if (event.target.matches(".set-row input, .unit-field input")) event.target.select();
+});
 view.addEventListener("input", (event) => {
+  if (event.target.id === "body-kg" || event.target.id === "body-smm") keepBodyDraft();
   if (event.target.closest("[data-si]")) onWorkoutInput(event.target);
   if (event.target.dataset.note !== undefined) {
     const entry = cur()?.exercises[Number(event.target.dataset.note)];

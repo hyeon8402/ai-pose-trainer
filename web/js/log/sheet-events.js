@@ -2,7 +2,7 @@
  * Taps, typing and files in the bottom sheet, passed on to the screen they belong to.
  */
 import {
-  $, active, closeSheet, cur, folders, persist, render, sheet, sheetBody, state, toast,
+  $, active, closeSheet, cur, folders, leaveSheet, persist, render, sheet, sheetBody, state, toast,
 } from "./core.js";
 import { keepFormName, motionRows, onFormOption, onMediaChosen, openExerciseForm } from "./exercise-form.js";
 import { setGym } from "./gyms.js";
@@ -16,10 +16,16 @@ import { openSettings } from "./settings.js";
 import { workoutSheetActions } from "./sheet-workout.js";
 import { exerciseSheetActions } from "./sheet-exercise.js";
 import { settingsSheetActions } from "./sheet-settings.js";
+import { weightPadActions } from "./weight-pad.js";
 import { shareSheetActions } from "./share/sheet.js";
 
 sheet.addEventListener("click", (event) => {
-  if (event.target === sheet) closeSheet(); // tap outside
+  if (event.target === sheet) leaveSheet(); // tap outside
+});
+sheet.addEventListener("cancel", (event) => {
+  if (event.target !== sheet) return;
+  event.preventDefault(); // the phone's back button, Esc
+  leaveSheet();
 });
 // closing the picker of a fresh 자유운동 with nothing picked: drop the empty plan
 sheet.addEventListener("close", () => {
@@ -32,7 +38,7 @@ sheet.addEventListener("close", () => {
 });
 
 // data-sheet="…" buttons by name
-const ACTIONS = { ...workoutSheetActions, ...exerciseSheetActions, ...settingsSheetActions, ...shareSheetActions };
+const ACTIONS = { ...workoutSheetActions, ...exerciseSheetActions, ...settingsSheetActions, ...shareSheetActions, ...weightPadActions };
 sheetBody.addEventListener("click", (event) => {
   const gh = event.target.closest("[data-ghsha]");
   if (gh) return ghRestore(gh.dataset.ghsha);

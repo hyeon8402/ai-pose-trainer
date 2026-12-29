@@ -61,9 +61,19 @@ function lines(list) {
 }
 
 
-/** The whole text: what the reader has to know first, then the list. */
-export function listText(data, photoOf) {
-  const list = listOf(data, photoOf);
+/** One folder with its exercises, and the names of all the others (they can be put in it). */
+function folderPart(list, id) {
+  const folder = list.폴더.find((f) => f.id === id);
+  if (!folder) return null;
+  const inside = list.운동.filter((e) => folder.운동.includes(e.이름));
+  return { ...list, 운동: inside, 폴더: [folder], 밖: list.운동.filter((e) => !inside.includes(e) && !e.숨김).map((e) => e.이름) };
+}
+
+/** The whole text: what the reader has to know first, then the list. `folderId`: that folder alone, with a request. */
+export function listText(data, photoOf, folderId = null) {
+  const whole = listOf(data, photoOf);
+  const part = folderId ? folderPart(whole, folderId) : null;
+  const list = part ?? whole;
   return `# AI PT 운동 목록
 
 이 글은 개인 운동 기록 앱 "AI PT"의 운동 종류와 폴더(헬스장) 목록이야. 운동 기록과 개인 정보는 들어 있지 않아.
@@ -97,7 +107,13 @@ ${EXAMPLE}
 \`\`\`json
 ${lines(list)}
 \`\`\`
-`;
+${part ? `
+앱에 이미 있지만 이 폴더에는 없는 운동 (새로 만들지 말고, 폴더의 "운동"에 이름만 쓰면 담겨): ${part.밖.join(", ") || "없음"}
+
+## 부탁
+
+'${part.폴더[0].이름}' 폴더에 적힌 기구로 할 수 있는 운동 중에 빠진 것을 이 폴더에 더해 줘. 앱에 없는 운동은 새로 만들어 줘.
+` : ""}`;
 }
 
 // ---- reading --------------------------------------------------------------------------------

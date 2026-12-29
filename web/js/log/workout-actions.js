@@ -10,6 +10,7 @@ import {
 import { askText, gymInit } from "./gyms.js";
 import { stopRest } from "./rest.js";
 import { ghAutoBackup } from "./github-ui.js";
+import { refreshDock } from "./dock.js";
 import { addExercise, openPicker } from "./picker.js";
 
 /** Leave 기록 수정: drop unchecked sets and empty exercises. */
@@ -130,7 +131,7 @@ export function finishWorkout(makeRoutine = false) {
   }
   stopRest();
   state.focus = null;
-  state.resultId = w.id;
+  Object.assign(state, { resultId: w.id, resultFrom: null });
   persist(true);
   render();
   window.scrollTo(0, 0);
@@ -185,6 +186,7 @@ export function onWorkoutInput(target) {
   if (!s) return;
   readRow(row, s);
   persist();
+  refreshDock();
 }
 
 let elapsedTimer = null;

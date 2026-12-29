@@ -126,10 +126,12 @@ export function setMenuAction(key) {
     case "sm-insert":
       entry.sets.splice(m.si, 0, normalizeSet({ ...s, done: false, doneAt: undefined, cam: undefined }));
       break;
-    case "sm-delete":
-      entry.sets.splice(m.si, 1);
-      toast("세트를 지웠어요");
+    case "sm-delete": {
+      const [set] = entry.sets.splice(m.si, 1);
+      toast(`${m.si + 1}번째 세트를 지웠어요 · 여기를 누르면 되돌려요`, 4500);
+      state.undoSet = { entry, si: m.si, set };
       break;
+    }
   }
   state.setMenu = null;
   closeSheet();

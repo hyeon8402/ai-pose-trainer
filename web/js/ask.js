@@ -23,13 +23,16 @@ export function askConfirm(message, opts = {}) {
   const ok = opts.ok ?? verb?.[1] ?? "확인";
   const danger = opts.danger ?? verb?.[2] ?? false;
   const cancel = opts.cancel ?? "취소";
+  // `stay`: the safe answer is the big one on the right (leaving would lose something)
+  const no = `<button type="button" class="btn ${opts.stay ? "primary " : ""}ask-cancel">${cancel}</button>`;
+  const yes = `<button type="submit" class="btn ${opts.stay ? "" : danger ? "danger " : "primary "}ask-ok">${ok}</button>`;
   return new Promise((resolve) => {
     const d = document.createElement("dialog");
     d.className = "ask-dialog confirm-dialog";
     const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     d.innerHTML = `<form method="dialog" class="ask-inner">
       <h2>${esc(title)}</h2>${desc ? `<p class="ask-desc">${esc(desc).replace(/\n/g, "<br>")}</p>` : ""}
-      <div class="ask-actions"><button type="button" class="btn ask-cancel">${esc(cancel)}</button><button type="submit" class="btn ${danger ? "danger" : "primary"} ask-ok">${esc(ok)}</button></div>
+      <div class="ask-actions">${opts.stay ? yes + no : no + yes}</div>
     </form>`;
     document.body.append(d);
     let result = false;

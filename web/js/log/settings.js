@@ -5,10 +5,22 @@ import { COACH_GOALS, COACH_WEEKS, coachReport } from "./coach.js";
 import { ghConfig, ghReady } from "./ghbackup.js";
 import { deleteMedia, mediaIds } from "./media.js";
 import { allPhotos } from "./store.js";
-import { $, IN_APP, chev, exList, openSheet, persist, restText, state } from "./core.js";
+import { $, IN_APP, chev, dateText, exList, openSheet, persist, restText, state } from "./core.js";
 import { durationWheels, initWheels } from "./wheels.js";
 import { agoText, counts, renderGhBox } from "./github-ui.js";
 
+const FILE_KEY = "ai-pose-trainer.fileBackup"; // when a backup file was last made on this phone
+export function markFileBackup() {
+  try {
+    localStorage.setItem(FILE_KEY, String(Date.now()));
+  } catch (_error) {
+    /* only the date is not kept */
+  }
+}
+function lastFileBackup() {
+  const at = Number(localStorage.getItem(FILE_KEY));
+  return at ? `${agoText(at)} (${dateText(at)})` : "아직 없음";
+}
 const WHERE = () => (IN_APP() ? "이 앱에 저장" : "이 브라우저에 저장");
 const SOUND_NAME = { off: "소리 끔", low: "소리 작게", mid: "소리 보통", high: "소리 크게" };
 const soundKey = () => (state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : "off");
@@ -23,8 +35,8 @@ function ghSummary() {
   if (c.pending) return "자동 백업 실패 · 다시 시도 대기";
   return c.lastAt ? `자동 백업 ${agoText(c.lastAt)}` : "자동 백업 켜짐";
 }
-export const pageHead = (title) => `
-  <div class="set-head"><button class="set-back" type="button" data-sheet="settings" aria-label="설정으로">‹</button><h2>${title}</h2>
+export const pageHead = (title, back = "settings") => `
+  <div class="set-head"><button class="set-back" type="button" data-sheet="${back}" aria-label="뒤로">‹</button><h2>${title}</h2>
     <button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">✕</button></div>`;
 
 export function openSettings(page = "list") {
@@ -65,11 +77,22 @@ export function openSettings(page = "list") {
     </div>`);
     return;
   }
+  const row = (attrs, title, sub, id = "") =>
+    `<${attrs.startsWith("href") ? "a" : "button type=\"button\""} class="menu-row" ${attrs}><span class="grow"><b>${title}</b><small ${id ? `id="${id}"` : ""}>${sub}</small></span>${chev}</${attrs.startsWith("href") ? "a" : "button"}>`;
+  if (page === "ai") {
+    openSheet(`${pageHead("AI에게 부탁하기")}
+    <p class="legend">Gemini·ChatGPT·Claude에 붙여넣을 글을 만들어요. 보내는 것은 직접 해요.</p>
+    <div class="set-list">
+      ${row('data-sheet="set-coach"', "운동 코치 받기", "내 기록을 보내고 증량·유지·보강 추천받기")}
+      ${row('data-sheet="share-open-set"', "운동과 폴더 추가 부탁하기", "운동 목록을 보내고, 받은 답을 앱에 넣기")}
+    </div>`);
+    return;
+  }
   if (page === "coach") {
     const weeks = COACH_WEEKS.includes(st.coachWeeks) ? st.coachWeeks : 4;
     const goal = COACH_GOALS[st.coachGoal] ? st.coachGoal : "hypertrophy";
     const seg = (key, list, cur) => `<div class="seg coach-seg">${list.map(([v, t]) => `<button type="button" class="${v === cur ? "on" : ""}" data-sheet="coach-set" data-k="${key}" data-v="${v}">${t}</button>`).join("")}</div>`;
-    openSheet(`${pageHead("AI 코치용 기록")}
+    openSheet(`${pageHead("운동 코치 받기", "set-ai")}
     <div class="settings-card coach-card">
       <p class="coach-lead">내 운동 기록을 정리한 .md 파일을 만들어요. GPT·Claude·Gemini에 올리면 트레이너처럼 종목마다 <b>증량 / 유지 / 디로드 / 보강</b>을 골라 줘요.</p>
       <b class="coach-label">기간</b>${seg("coachWeeks", COACH_WEEKS.map((w) => [w, `${w}주`]), weeks)}
@@ -85,7 +108,7 @@ export function openSettings(page = "list") {
     <section class="backup-card">
       <div class="backup-head">
         <span class="backup-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-        <div class="grow"><h3>${WHERE()}</h3><span class="muted small-text">${ghSummary()}</span></div>
+        <div class="grow"><h3>${WHERE()}</h3><span class="muted small-text">${ghSummary()}<br>마지막 파일 백업: ${lastFileBackup()}</span></div>
       </div>
       <div class="backup-stats">
         <div><b>${n.workouts}회</b><span>완료 운동</span></div>
@@ -108,7 +131,7 @@ export function openSettings(page = "list") {
       <input type="file" id="import-file" accept="application/json,.json" hidden>
       <div class="gh-box" id="gh-box"></div>
     </section>
-    <div class="set-list"><button class="menu-row" type="button" data-sheet="share-open-set"><span class="grow"><b>운동 목록 한꺼번에</b><small>운동 종류·폴더만 내보내고 불러오기 · AI와 함께 정리하기</small></span>${chev}</button></div>
+    <div class="set-list"><button class="menu-row" type="button" data-sheet="share-open-data"><span class="grow"><b>운동과 폴더만 내보내기·불러오기</b><small>글이나 사진과 함께 · AI에게 부탁할 때도 써요</small></span>${chev}</button></div>
     <div class="set-danger">
       <button class="btn set-danger-btn" type="button" data-sheet="wipe">기록 삭제 관리…</button>
     </div>`);
@@ -134,8 +157,6 @@ export function openSettings(page = "list") {
     return;
   }
   // the list
-  const row = (attrs, title, sub, id = "") =>
-    `<${attrs.startsWith("href") ? "a" : "button type=\"button\""} class="menu-row" ${attrs}><span class="grow"><b>${title}</b><small ${id ? `id="${id}"` : ""}>${sub}</small></span>${chev}</${attrs.startsWith("href") ? "a" : "button"}>`;
   openSheet(`
     <div class="set-head"><h2>설정</h2><button class="sheet-close-x" type="button" data-sheet="close" aria-label="닫기">✕</button></div>
     <div class="set-list">
@@ -143,7 +164,7 @@ export function openSettings(page = "list") {
       ${row('href="sensor-setup.html"', "센서 설정", `${sensorBadge.text || "연결"} · 보정 · 센서 업데이트`, "set-sensor-sub")}
       ${row('data-sheet="manage"', "운동 종류와 폴더", "종목 편집과 폴더 관리")}
       ${row('data-sheet="set-me"', "내 정보와 표시", `키 ${st.heightCm ? st.heightCm + "cm" : "미입력"} · 피로도 ${{ drawing: "단순 그림", photo: "실사" }[st.bodyStyle] ?? "3D"}`)}
-      ${row('data-sheet="set-coach"', "AI 코치용 기록", `.md 파일 · ${COACH_WEEKS.includes(st.coachWeeks) ? st.coachWeeks : 4}주 · ${(COACH_GOALS[st.coachGoal] ?? COACH_GOALS.hypertrophy).split(" (")[0]}`)}
+      ${row('data-sheet="set-ai"', "AI에게 부탁하기", "운동 코치 받기 · 운동과 폴더 추가")}
       ${row('data-sheet="set-data"', "백업과 복원", `${WHERE()} · ${ghSummary()}`)}
       ${row('data-sheet="set-app"', "앱 정보", IN_APP() ? "AI PT 앱 업데이트 확인" : "웹으로 쓰는 중 · 안드로이드 앱")}
     </div>`);

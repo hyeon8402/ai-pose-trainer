@@ -28,6 +28,7 @@ export const settingsSheetActions = {
   "set-rest": () => openSettings("rest"),
   "set-me": () => openSettings("me"),
   "set-data": () => openSettings("data"),
+  "set-ai": () => openSettings("ai"),
   "set-coach": () => openSettings("coach"),
   "coach-export": () => {
     const text = coachText();

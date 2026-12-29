@@ -1,0 +1,77 @@
+/* the exercise screen while working out: small picture beside the name, and the bar (dock.js) at the bottom; after theme.css */
+body.focusing .app-header { display: none; }
+.focus-top { padding: 8px 0; }
+.focus-top .btn.icon { min-width: 44px; min-height: 44px; justify-content: center; }
+.dashes { gap: 6px; }
+.dashes button { position: relative; }
+.dashes button::after { content: ""; position: absolute; inset: -19px -3px; } /* a finger's height, the line stays thin */
+.dash-n { flex: none; font-size: .85rem; font-weight: 700; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.focus-head { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: center; }
+.focus-head .thumb.focus-img { display: block; width: 72px; height: 72px; border-radius: 16px; box-shadow: none; }
+.focus-head .thumb.focus-img.none { display: grid; font-size: 2rem; }
+.focus-head h2 { font-size: 1.3rem !important; }
+.focus-head .vol { margin-top: 5px; font-size: .85rem; }
+.focus-head .vol-progress { gap: 5px; }
+.focus-head .vol-txt { gap: 0 8px; }
+.focus-head .vol-txt b { font-size: 1rem; }
+.focus-head .vol-txt > small { display: none; } /* "남음": the bar says it */
+.focus-tools { margin-top: 2px; }
+.focus-tools .cam-inline-btn { min-height: 44px; }
+.focus-memo { width: 100%; font: inherit; font-size: .95rem; padding: 10px 12px; }
+.set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 50px 38px; }
+.set-row.time { grid-template-columns: 36px minmax(0, 2fr) 50px 38px; }
+.set-row:not(.header) :is(input, .check, .set-type) { height: 42px; }
+.set-row .set-more { width: 100%; height: 42px; }
+.set-row.next :is(input, .check) { border: 1px solid var(--accent-primary) !important; }
+.focus-btns .link-btn.add-wide { min-height: 44px; font-size: .9rem; color: var(--text-primary); opacity: 1; }
+.focus-btns .link-btn.green, .focus-btns .link-btn.next-ex { min-height: 40px; background: none; border-color: transparent; color: var(--text-secondary); font-size: .85rem; font-weight: 600; }
+
+/* nothing shows between the bar and the tabs */
+.log-app.focusing::after { content: ""; position: fixed; z-index: 18; left: 0; right: 0; bottom: 0; height: calc(108px + env(safe-area-inset-bottom)); background: var(--bg-base); pointer-events: none; }
+
+/* the bar: rest on top, the next step under it */
+.dock, .log-app.focusing .rest-bar { --go: 54px; --rest: calc(34px + .6rem); }
+.dock {
+  position: fixed; z-index: 19; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)); max-width: 616px; margin: 0 auto;
+  display: grid; gap: 8px; padding: 10px; border-radius: 24px; background: #161a24; border: 1px solid var(--border-default); box-shadow: 0 12px 28px rgba(0, 0, 0, .5);
+}
+.dock-rest { height: var(--rest); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.log-app.resting .dock-rest { visibility: hidden; }
+.dock-lbl { font-size: .85rem; font-weight: 700; color: var(--text-secondary); word-break: keep-all; line-height: 1.2; }
+.dock .rest-stepper { display: flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; }
+.dock .step-btn { width: 44px; height: 40px; border: 0; border-radius: 12px; background: var(--bg-surface-3); color: inherit; display: grid; place-items: center; }
+.dock .rest-val { min-width: 3.4rem; text-align: center; font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dock .rest-val small { font-size: .75rem; color: var(--text-secondary); margin-left: 1px; }
+.dock-start { flex: none; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border-default); background: var(--bg-surface-2); color: inherit; font: inherit; font-size: .88rem; font-weight: 700; white-space: nowrap; }
+.btn.dock-go {
+  width: 100%; min-height: var(--go); display: flex; align-items: center; justify-content: center; gap: 0 10px; padding: 4px 16px;
+  border: 0; border-radius: 9999px; background: var(--accent-primary); color: #fff; font-size: 1.12rem; font-weight: 800;
+}
+.dock-go span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; overflow-wrap: anywhere; }
+.dock-go small { flex: none; font-size: .88rem; font-weight: 600; opacity: .9; white-space: nowrap; }
+.dock-go[data-action="focus"], .dock-go[data-action="finish"] { background: var(--status-success, #22c55e); color: #06160c; }
+/* a rest that runs lies on the bar's first row */
+.log-app.focusing.resting .rest-bar {
+  left: 22px; right: 22px; bottom: calc(74px + 10px + var(--go) + 8px + env(safe-area-inset-bottom)); max-width: 596px; margin: 0 auto;
+  height: var(--rest); padding: 0 4px; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.log-app.focusing .rest-bar .btn { min-height: 40px; }
+.log-app.focusing .log-main { padding-bottom: calc(230px + env(safe-area-inset-bottom)); }
+.log-app.focusing .toast, .log-app.focusing.resting .toast { bottom: calc(216px + env(safe-area-inset-bottom)); }
+
+/* − / ＋ for a weight */
+.wp-head { display: grid; gap: 2px; text-align: center; }
+.wp-head h2 { margin: 0; }
+.wp-step { display: grid; grid-template-columns: 84px minmax(0, 1fr) 84px; gap: 10px; align-items: center; margin-top: 6px; }
+.wp-step > button { height: 76px; border: 0; border-radius: 22px; background: var(--bg-surface-3); color: inherit; font: inherit; font-size: 2.1rem; font-weight: 600; touch-action: manipulation; }
+.wp-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; height: 76px; border-radius: 22px; border: 1px dashed var(--border-default); }
+.wp-num input#wp-kg { flex: 0 1 auto; min-width: 0; height: 74px; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: inherit; font: inherit; font-size: min(2.3rem, 42px); font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.wp-num:focus-within { border: 1px solid var(--accent-primary); }
+.wp-num i { font-style: normal; color: var(--text-secondary); font-weight: 700; }
+.wp-tip { margin: 0; text-align: center; font-size: .8rem; color: var(--text-secondary); word-break: keep-all; }
+.wp-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.wp-chips button { min-width: 64px; min-height: 44px; padding: 0 14px; border-radius: 9999px; border: 1px solid var(--border-default); background: var(--bg-surface-2); color: inherit; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wp-chips button.on { border-color: var(--accent-primary); color: var(--accent-primary); }
+.wp-all { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; font-weight: 600; }
+.wp-all input { width: 24px; height: 24px; accent-color: var(--accent-primary); }
+.btn.wp-ok { min-height: 54px; border-radius: 9999px; font-size: 1.1rem; font-weight: 800; }

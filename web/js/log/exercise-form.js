@@ -8,7 +8,7 @@ import { EQUIPMENT, MUSCLES, builtInExercise, partFor } from "./catalog.js";
 import { mediaUrl, putMedia } from "./media.js";
 import { newId } from "./store.js";
 import {
-  $, ICON, esc, exList, exOf, folders, openSheet, persist, render, state, thumb, toast,
+  $, ICON, esc, exList, exOf, folders, guardSheet, openSheet, persist, render, state, thumb, toast,
 } from "./core.js";
 import { openPicker, usage } from "./picker.js";
 import { openManage } from "./manage.js";
@@ -37,6 +37,7 @@ export function openExerciseForm(id, from = "manage") {
       },
     };
   }
+  if (id !== undefined) state.form.before = JSON.stringify(state.form.values);
   const { id: fid, values: v, panel } = state.form;
   const e = fid ? exOf(fid) : null;
   const original = fid ? builtInExercise(fid) : null;
@@ -95,6 +96,10 @@ export function openExerciseForm(id, from = "manage") {
     ${hideBtn}
     ${panel ? `<div class="panel-backdrop" data-panel-close></div><div class="bottom-panel"><div class="grip"></div><h3>${panels[panel][0]}</h3><div class="opts">${panels[panel][1]}</div>
       ${["primary", "secondary", "folders"].includes(panel) ? `<button class="btn primary" type="button" data-panel-close>완료</button>` : ""}</div>` : ""}`, "tall");
+  guardSheet(() => {
+    keepFormName();
+    return Boolean(state.form?.pendingMedia) || JSON.stringify(state.form?.values) !== state.form?.before;
+  });
 }
 
 /** Built-in exercises that have photos, for "비슷한 운동 모션". */

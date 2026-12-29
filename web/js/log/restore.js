@@ -1,6 +1,7 @@
 /**
  * Backup files, restoring them (merge or replace) and wiping everything.
  */
+import { sendFile } from "../native.js";
 import { dayKey } from "./calc.js";
 import { DATA_PATH, MEDIA_PATH, fetchFile, fetchPhoto, ghConfig, listBackups } from "./ghbackup.js";
 import { exportMedia, importMedia, mediaUrl, putMedia } from "./media.js";
@@ -8,19 +9,36 @@ import { allPhotos, backupMedia, backupText, load, restoreBackup } from "./store
 import { chev, closeSheet, esc, openSheet, persist, render, sheet, sheetBody, state, toast } from "./core.js";
 import { stopRest } from "./rest.js";
 import { counts } from "./github-ui.js";
-import { dropLoosePhotos, openSettings, pageHead } from "./settings.js";
+import { dropLoosePhotos, markFileBackup, openSettings, pageHead } from "./settings.js";
 
+/** @returns false when it was not saved (the phone's share sheet was closed) */
 export async function exportBackup() {
-  const blob = new Blob([backupText(state.data, await exportMedia())], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `운동기록-백업-${dayKey(Date.now())}.json`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  toast("백업 파일을 저장했어요 (다운로드 폴더)");
+  const name = `운동기록-백업-${dayKey(Date.now())}.json`;
+  let sent = false;
+  try {
+    const blob = new Blob([backupText(state.data, await exportMedia())], { type: "application/json" });
+    sent = await sendFile(blob, name); // null outside the app
+    if (sent === null) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    }
+  } catch (error) {
+    toast(`백업하지 못했어요: ${error.message || error}`, 5000);
+    return false;
+  }
+  if (sent === false) {
+    toast("백업하지 않았어요. 다시 누르면 저장할 곳을 고를 수 있어요", 4000);
+    return false;
+  }
+  markFileBackup();
+  if (sheet.open && state.settingsPage === "data" && sheetBody.querySelector(".backup-card")) openSettings("data"); // the date
+  toast(sent ? "백업 파일을 보냈어요" : "백업 파일을 저장했어요 (다운로드 폴더)");
+  return true;
 }
 
 /**

@@ -19,10 +19,11 @@ function keepRest() {
   }
 }
 
-export function startRest(seconds = state.data.settings.restSeconds) {
+/** `set`: the set this rest follows; unticking it stops the rest again. */
+export function startRest(seconds = state.data.settings.restSeconds, set = null) {
   if (!seconds) return;
   unlockAudio();
-  begin({ end: Date.now() + seconds * 1000, total: seconds, alerted: false });
+  begin({ end: Date.now() + seconds * 1000, total: seconds, alerted: false, set });
 }
 
 /** The page was opened again (new screens, back from the camera or the sensor): the rest goes on. */

@@ -91,8 +91,13 @@ async function exportFile(button) {
   }
 }
 
-async function copyText() {
-  const text = listText(state.data);
+/** 폴더 → "AI에게 부탁": that gym alone, with the request already written. */
+export function copyFolder(id) {
+  const f = state.data.folders.find((x) => x.id === id);
+  if (f) copyText(listText(state.data, undefined, f.id), `'${f.name}' 폴더와 부탁할 말을 복사했어요. AI에게 붙여넣고, 받은 답은 'AI로 추가'에 넣으세요`);
+}
+
+async function copyText(text = listText(state.data), said = "복사했어요. AI에게 붙여넣고 부탁할 말을 덧붙이세요") {
   try {
     await navigator.clipboard.writeText(text);
   } catch (_error) {
@@ -106,7 +111,7 @@ async function copyText() {
     t.remove();
     if (!ok) return toast("복사하지 못했어요. '파일로 보내기'를 써 주세요", 3500);
   }
-  toast("복사했어요. AI에게 붙여넣고 부탁할 말을 덧붙이세요", 3500);
+  toast(said, 5000);
 }
 
 const hideToast = () => ($("toast").matches(":popover-open") ? $("toast").hidePopover() : ($("toast").hidden = true));
@@ -376,9 +381,9 @@ export function openShare(from) {
   const n = ownPhotos().length;
   if (!n) share.photos = false;
   const opt = (on, value, title, small, off = "") => `<button type="button" class="sh-opt${on ? " on" : ""}" role="radio" aria-checked="${on}" data-photos="${value}" ${off}><b>${title}</b><small>${small}</small></button>`;
-  openSheet(`${head("운동 목록 한꺼번에", "share-back")}
+  openSheet(`${head("AI로 운동 추가·정리", "share-back")}
     <p class="legend">운동 종류와 폴더만 담아요. 운동 기록·몸무게·달력은 들어가지 않아요.</p>
-    <section class="sh-card"><h3>내보내기</h3>
+    <section class="sh-card"><h3>1. AI에게 보내기</h3>
       <div class="sh-opts" role="radiogroup" aria-label="사진을 넣을지">
         ${opt(!share.photos, "", "글만", "AI 부탁용")}
         ${opt(share.photos, "1", "사진도 함께", n ? `사진 ${n}장 (zip)` : "넣은 사진이 없어요", n ? "" : "disabled")}
@@ -386,7 +391,7 @@ export function openShare(from) {
       <div class="sh-btns"><button class="btn primary" type="button" data-sheet="share-file">파일로 보내기</button>
         ${share.photos ? "" : `<button class="btn" type="button" data-sheet="share-copy">글 복사하기</button>`}</div>
     </section>
-    <section class="sh-card"><h3>불러오기</h3>
+    <section class="sh-card"><h3>2. 받은 답 넣기</h3>
       <textarea id="share-text" class="field" rows="4" placeholder="AI가 준 답을 여기에 붙여넣으세요" aria-label="AI가 준 답"></textarea>
       <div class="sh-btns"><button class="btn primary" type="button" data-sheet="share-read">글 확인</button>
         <button class="btn" type="button" data-sheet="share-pick">파일 고르기</button></div>
@@ -440,10 +445,11 @@ export const shareSheetActions = {
   share: () => openShare(),
   "share-open": () => openShare("manage"),
   "share-open-set": () => openShare("settings"),
-  "share-back": () => (share.from === "settings" ? openSettings("data") : openManage()),
-  "share-list": () => openManage(share.from === "settings" ? false : undefined),
+  "share-open-data": () => openShare("data"),
+  "share-back": () => (share.from === "settings" ? openSettings("ai") : share.from === "data" ? openSettings("data") : openManage()),
+  "share-list": () => openManage(share.from === "manage" ? undefined : false),
   "share-file": () => exportFile(pressed("share-file")),
-  "share-copy": copyText,
+  "share-copy": () => copyText(),
   "share-read": () => read(null),
   "share-pick": () => $("share-files").click(),
   "share-apply": () => apply(pressed("share-apply")),

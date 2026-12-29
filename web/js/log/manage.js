@@ -20,7 +20,7 @@ import { askGear, saveMachines } from "./gear.js";
  * puts it in or takes it out of that folder right away.
  */
 export function openManage(fromPicker) {
-  if (fromPicker !== undefined) state.manageFromPicker = fromPicker;
+  if (fromPicker !== undefined) Object.assign(state, { manageFromPicker: fromPicker, manageFromSettings: false });
   openSheet(`
     <div class="picker-top two">
       <button class="btn small icon" type="button" data-sheet="manage-back" aria-label="뒤로">‹</button>
@@ -32,7 +32,7 @@ export function openManage(fromPicker) {
     <div class="filter-row r3" id="manage-row3"></div>
     <div id="folder-bar"></div>
     <div class="add-row"><button class="add-custom" type="button" data-sheet="new"><span>+</span> 커스텀 운동 추가</button>
-      <button class="add-many" type="button" data-sheet="share-open" aria-label="운동 목록 한꺼번에 내보내기·불러오기">⇅ 한꺼번에</button></div>
+      <button class="add-many" type="button" data-sheet="share-open" aria-label="AI에게 부탁해서 운동 추가·정리하기">AI로 추가</button></div>
     <div class="pick-scroll" id="manage-scroll"><div class="pick-rows" id="manage-list"></div></div>`, "tall");
   renderManageFilters();
   renderManageList();
@@ -61,8 +61,8 @@ export function renderManageFilters() {
         <div class="folder-acts">
           <button type="button" class="chip folder-filter-btn" data-sheet="folder-gear">기구</button>
           <button type="button" class="chip folder-filter-btn ${state.folderOnly ? "on" : ""}" data-sheet="folder-only">담은 것만</button>
-          <button class="btn small icon folder-ic-btn" type="button" data-sheet="rename-folder" aria-label="폴더 이름 바꾸기">✎</button>
-          <button class="btn small icon danger folder-ic-btn" type="button" data-sheet="delete-folder" aria-label="폴더 삭제">🗑</button>
+          <button type="button" class="chip folder-filter-btn" data-sheet="folder-ai">AI에게 부탁</button>
+          <button class="btn small icon folder-ic-btn" type="button" data-sheet="rename-folder" aria-label="폴더 이름·색 바꾸기, 지우기">✎</button>
         </div>
       </div>`
     : "";
@@ -160,7 +160,8 @@ export async function folderGear() {
 export async function renameFolder() {
   const f = manageFolder();
   if (!f) return;
-  const res = await askText({ title: "폴더 바꾸기", value: f.name, placeholder: "폴더 이름", max: 15, ok: "저장", colors: FOLDER_COLORS, color: folderColor(f), icon: FOLDER_SVG });
+  const res = await askText({ title: "폴더 바꾸기", value: f.name, placeholder: "폴더 이름", max: 15, ok: "저장", colors: FOLDER_COLORS, color: folderColor(f), icon: FOLDER_SVG, remove: "폴더 지우기" });
+  if (res?.remove) return deleteFolder();
   if (!res?.text) return;
   f.name = res.text.slice(0, 30);
   f.color = res.color;
@@ -168,9 +169,9 @@ export async function renameFolder() {
   renderManageFilters();
 }
 
-export async function deleteFolder() {
+async function deleteFolder() {
   const f = manageFolder();
-  if (!f || !(await askConfirm(`'${f.name}' 폴더를 지울까요? 안에 담긴 운동과 기록은 그대로예요.`))) return;
+  if (!f || !(await askConfirm(`'${f.name}' 폴더를 지울까요? 운동과 기록은 그대로 있어요.${f.gear?.length || f.dumbbells?.length || Object.keys(f.machines ?? {}).length ? " 이 헬스장에 적은 기구, 기계 이름·사진, 덤벨 무게는 함께 지워져요." : ""}`))) return;
   state.data.folders = folders().filter((x) => x !== f);
   for (const g of Object.keys(f.machines ?? {})) deleteMedia(`m:${f.id}:${g}`).catch(() => {});
   if (state.data.settings.lastGym === f.id) state.data.settings.lastGym = null;

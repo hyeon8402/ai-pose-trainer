@@ -4,7 +4,7 @@
 import { GROUPS } from "./calc.js";
 import { fmt, state } from "./core.js";
 
-/** `form`: camera/sensor numbers, where 0 and below are real values and no day is "the best". */
+/** `form`: camera/sensor and body numbers, where 0 and below are real values and no day is "the best". */
 export function lineChart(rows, key, form = false) {
   const pts = rows.filter((r) => r[key] !== null && (form || r[key] > 0));
   if (pts.length < 2) return `<p class="muted small-text">두 번 이상 기록하면 그래프가 그려져요.</p>`;
@@ -25,7 +25,7 @@ export function lineChart(rows, key, form = false) {
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const path = pts.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(r[key]).toFixed(1)}`).join("");
   const top = form ? null : Math.max(...values);
-  const axis = (v) => fmt(v, key === "lower" ? 1 : 0);
+  const axis = (v) => fmt(v, hi - lo < 10 ? 1 : 0); // 77.5 is not 78
   const grid = [0, 0.5, 1]
     .map((f) => {
       const v = lo + f * (hi - lo);
@@ -118,9 +118,9 @@ export function periodChart(series, average, week) {
   const label = (p) => {
     const d = new Date(p.start);
     if (!week) return [`${d.getMonth() + 1}월`, ""];
-    // week of the month by its Thursday (ISO style), e.g. "12월 3W"
+    // week of the month by its Thursday (ISO style), e.g. "12월 3주"
     const thu = new Date(p.start + 3 * 86400000);
-    return [`${thu.getMonth() + 1}월`, `${Math.ceil(thu.getDate() / 7)}W`];
+    return [`${thu.getMonth() + 1}월`, `${Math.ceil(thu.getDate() / 7)}주`];
   };
   const bars = series.map((p, i) => {
     const x = i * step + step / 2;

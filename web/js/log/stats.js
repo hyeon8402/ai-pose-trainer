@@ -2,20 +2,47 @@
  * Statistics tab and the per-exercise records tab.
  */
 import {
-  GROUPS, METRICS, cumulativeByDay, exerciseHistory, groupTotals, periodRange, periodTotals,
+  GROUPS, METRICS, cumulativeByDay, estimate1RM, exerciseHistory, groupTotals, isWorkSet, periodRange, periodTotals,
 } from "./calc.js";
-import { esc, exList, exName, exOf, fmt, folders, state } from "./core.js";
+import { MUSCLES } from "./catalog.js";
+import { dateText, esc, exList, exName, exOf, fmt, folders, setText, state } from "./core.js";
 import { gymScoped } from "./gyms.js";
 import { bodyStatsCard } from "./history.js";
 import { amount, groupBars, lineChart, moreLess, periodChart, runChart, seg, than, verb } from "./charts.js";
 import { fatigueCard } from "./fatigue.js";
 
+const MANAGE_ROW = `<button type="button" class="home-row" data-action="manage"><b>운동 종류·폴더 관리</b><span>추가 · 고치기 · 헬스장 폴더</span><i class="chev" aria-hidden="true">›</i></button>`;
+
+/** "오늘", "어제", else the date. */
+function dayAgo(ms) {
+  const mid = (t) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((mid(Date.now()) - mid(ms)) / 86400000);
+  return days === 0 ? "오늘" : days === 1 ? "어제" : dateText(ms);
+}
+
+/** Every exercise done so far, the latest first, with the best set of that day. */
+function exerciseIndex(finished, ids) {
+  const last = new Map();
+  for (const w of [...finished].sort((a, b) => a.start - b.start)) for (const e of w.exercises) if (e.sets.some(isWorkSet)) last.set(e.exId, { at: w.start, sets: e.sets.filter(isWorkSet) });
+  const rows = ids.filter((id) => last.has(id)).sort((a, b) => last.get(b).at - last.get(a).at).map((id) => {
+    const e = exOf(id);
+    const kind = e?.kind ?? "weight";
+    const { at, sets } = last.get(id);
+    const rate = (x) => (kind === "assist" ? -(x.kg ?? 0) : kind === "time" ? x.sec ?? 0 : kind === "reps" ? x.reps ?? 0 : estimate1RM(x.kg, x.reps, x.rir) ?? 0);
+    const top = [...sets].sort((a, b) => rate(b) - rate(a))[0];
+    return `<button type="button" class="ex-line" data-exstat="${esc(id)}"><span class="grow"><b>${esc(exName(id))}</b><small>${dayAgo(at)}${e?.primary.length ? ` · ${e.primary.map((m) => MUSCLES[m]?.name).filter(Boolean).join(", ")}` : ""}</small></span><span class="ex-top">${setText(top, kind)}</span><i class="chev" aria-hidden="true">›</i></button>`;
+  });
+  return `${MANAGE_ROW}
+  <div class="section-head"><h2 class="section-title">최근 한 운동</h2></div>
+  <section class="card ex-index">${rows.join("")}</section>`;
+}
+
 // ---- stats tab ------------------------------------------------------------------
 export function renderExerciseStats() {
   const finished = state.data.workouts.filter((w) => w.end);
   const usedIds = [...new Set(finished.flatMap((w) => w.exercises.map((e) => e.exId)))];
-  if (!usedIds.length) return `<section class="card empty">운동을 기록하면 종목별 그래프가 여기에 나와요.</section>`;
-  if (!state.statsEx || !usedIds.includes(state.statsEx)) state.statsEx = usedIds[0];
+  if (!usedIds.length) return `${MANAGE_ROW}<section class="card empty">운동을 기록하면 종목별 그래프가 여기에 나와요.</section>`;
+  if (!state.statsEx || !usedIds.includes(state.statsEx)) return exerciseIndex(finished, usedIds);
   const exercise = exOf(state.statsEx);
   const kind = exercise?.kind ?? "weight";
   const scoped = gymScoped(state.statsEx);
@@ -58,7 +85,7 @@ export function renderExerciseStats() {
         : `<div class="stat"><b>${best("maxSec")}</b><span>최고 시간 (초)</span></div><div class="stat"><b>${hist.reduce((n, r) => n + r.sets, 0)}</b><span>총 세트</span></div>`;
   return `
   <section class="card ex-stat-card">
-    <span class="eyebrow">EXERCISE PROGRESS</span>
+    <button type="button" class="text-action ex-back" data-exstat="">‹ 운동 목록</button>
     <select id="stats-ex" class="field">${usedIds
       .map((id) => `<option value="${esc(id)}" ${id === state.statsEx ? "selected" : ""}>${esc(exName(id))}</option>`)
       .join("")}</select>
@@ -121,7 +148,7 @@ export function renderStats() {
     <div class="chart-legend"><span><i class="c-cur"></i>이번 ${unitName}</span><span><i class="c-prev"></i>지난${unitName}</span></div>
   </section>
   <section class="card">
-    <span class="eyebrow">CUMULATIVE TREND</span>
+    <h2>이번 ${unitName} 누적</h2>
     <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(curRun[today])}</b> ${verb[st.metric]}<br>
       <span class="muted">지난${unitName} ${dayName}${than(curRun[today] - sameDayPrev)} ${moreLess(curRun[today] - sameDayPrev)}</span></p>
     ${runChart(curRun, prevRun, today, week, prevDays)}

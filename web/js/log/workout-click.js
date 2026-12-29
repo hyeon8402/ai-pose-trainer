@@ -7,17 +7,19 @@ import { personalRecords } from "./calc.js";
 import { MUSCLES } from "./catalog.js";
 import { normalizeSet } from "./store.js";
 import {
-  SET_TYPE_LIST, cur, esc, exName, exOf, openSheet, persist, render, restAfter, restOf, state,
-  thumb, toast, workoutTitle, setFilled,
+  $, SET_TYPE_LIST, cur, esc, exName, exOf, openSheet, persist, render, restAfter, restOf, state,
+  thumb, toast, workoutTitle, setFilled, setTab, view,
 } from "./core.js";
 import { chooseGym, gymScoped } from "./gyms.js";
-import { startRest } from "./rest.js";
+import { startRest, stopRest } from "./rest.js";
 import { openSetMenu, openSetRest } from "./set-menu.js";
 import {
-  askFinish, beginWorkout, finishEdit, readRow, renameWorkout, startWorkout,
+  askFinish, beginWorkout, finishEdit, readRow, renameWorkout, repeatWorkout, startWorkout,
 } from "./workout-actions.js";
 import { openRoutineEditor } from "./routines.js";
 import { openPicker } from "./picker.js";
+import { nextSet, showNextSet } from "./dock.js";
+import { openManage } from "./manage.js";
 import { showExercise } from "./exercise-info.js";
 
 /** When a set ticked now was done: in an old record that is being edited, back then. */
@@ -53,6 +55,20 @@ export function onWorkoutClick(target) {
       state.focus = null;
       render();
       return window.scrollTo(0, 0);
+    case "manage":
+      return openManage(false);
+    case "memo": {
+      const memo = $("focus-memo");
+      memo.hidden = !memo.hidden;
+      target.setAttribute("aria-expanded", String(!memo.hidden));
+      return memo.hidden ? undefined : memo.focus();
+    }
+    case "do-set": {
+      const i = nextSet(w.exercises[state.focus]);
+      return onWorkoutClick(view.querySelector(`.focus-sets .set-row[data-si="${i}"] .check`));
+    }
+    case "repeat-last":
+      return repeatWorkout(target.dataset.id);
     case "info":
       return entry && showExercise(entry.exId);
     case "next":
@@ -67,7 +83,7 @@ export function onWorkoutClick(target) {
       const kind = exOf(entry.exId)?.kind ?? "weight";
       let skipped = 0;
       let changed = 0;
-      let lastDone = null;
+      const ticked = [];
       for (const x of entry.sets) {
         if (x.done) continue;
         if (!setFilled(x, kind)) {
@@ -77,12 +93,22 @@ export function onWorkoutClick(target) {
         x.done = true;
         x.doneAt = doneTime(w);
         changed += 1;
-        lastDone = x;
+        ticked.push(x);
       }
-      if (changed && !state.editId) startRest(restAfter(entry, lastDone));
-      if (skipped) toast(`${skipped}세트는 무게·횟수가 비어 있어서 남겨 뒀어요`);
+      if (changed && !state.editId) startRest(restAfter(entry, ticked.at(-1)), ticked.at(-1));
       persist(true);
-      return render();
+      render();
+      if (changed) {
+        toast(`${changed}세트를 완료했어요${skipped ? ` (빈 ${skipped}세트는 남김)` : ""} · 여기를 누르면 되돌려요`, 4500);
+        state.undoFn = () => {
+          if (state.rest?.set === ticked.at(-1)) stopRest();
+          for (const x of ticked) {
+            x.done = false;
+            delete x.doneAt;
+          }
+        };
+      } else if (skipped) toast(`${skipped}세트는 무게·횟수가 비어 있어서 남겨 뒀어요`);
+      return;
     }
     case "rest-minus":
     case "rest-plus":
@@ -164,7 +190,7 @@ export function onWorkoutClick(target) {
     }
     case "result-home":
       state.resultId = null;
-      return render();
+      return setTab(state.resultFrom === "history" ? "history" : "workout");
     case "edit-done":
       return finishEdit();
     case "remove-exercise":
@@ -181,10 +207,6 @@ export function onWorkoutClick(target) {
       persist(true);
       return render();
     }
-    case "remove-set":
-      entry.sets.pop();
-      persist(true);
-      return render();
     case "cycle-type": {
       const s = entry.sets[si];
       readRow(row, s); // keep what was typed in the row
@@ -213,14 +235,16 @@ export function onWorkoutClick(target) {
         }
         s.done = true;
         s.doneAt = doneTime(w);
-        if (s.type !== "warmup" && !state.editId) startRest(restAfter(entry, s));
+        if (s.type !== "warmup" && !state.editId) startRest(restAfter(entry, s), s);
         if (navigator.vibrate) navigator.vibrate(20);
       } else {
         s.done = false;
         delete s.doneAt;
+        if (state.rest?.set === s) stopRest(); // the rest it had started
       }
       persist(true);
       render();
+      if (s.done) showNextSet();
       if (s.done && personalRecords(state.data.workouts, w, gymScoped).has(`${ei}-${si}`)) toast(`🏆 개인 기록 달성!${kind === "assist" ? "" : " (추정 1RM)"}`);
       return;
     }

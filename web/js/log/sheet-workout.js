@@ -51,10 +51,9 @@ export const workoutSheetActions = {
   },
   "w-result": () => {
     closeSheet();
-    state.tab = "workout";
-    setTab("workout");
-    state.resultId = state.menuWid;
+    Object.assign(state, { resultId: state.menuWid, resultFrom: "history" });
     render();
+    window.scrollTo(0, 0);
   },
   "w-delete": async () => {
     if (!(await askConfirm("이 운동 기록을 지울까요? 되돌릴 수 없어요."))) return;

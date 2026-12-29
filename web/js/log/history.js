@@ -111,6 +111,11 @@ export function renderHistory() {
   }
   const monthCount = finished.filter((w) => new Date(w.start).getMonth() === month.getMonth() && new Date(w.start).getFullYear() === month.getFullYear()).length;
   const shown = state.calDay ? byDay.get(state.calDay) || [] : finished.slice(0, 20);
+  const records = `
+  <div class="day-head"><h3>${state.calDay ? dateText(new Date(state.calDay + "T00:00").getTime()) : "최근 기록"}</h3>${state.calDay ? `<button class="text-action" type="button" data-day="">전체 보기</button>` : ""}</div>
+  ${shown.length
+    ? shown.map((w) => `<section class="card w-card"><button class="more w-more" type="button" data-wmenu="${esc(w.id)}" aria-label="기록 메뉴">⋯</button>${workoutCardBody(w)}</section>`).join("")
+    : `<section class="card empty">${state.calDay ? "이날은 운동 기록이 없어요" : "아직 기록이 없어요"}</section>`}`;
   return `
   <section class="card">
     <div class="row between">
@@ -121,12 +126,10 @@ export function renderHistory() {
     <div class="calendar">${DOW.map((d) => `<span class="dow">${d}</span>`).join("")}${cells.join("")}</div>
     <div class="cal-legend small-text muted"><span><i class="c-work"></i>운동</span><span><i class="c-body"></i>체중·골격근량</span><span><i class="c-photo"></i>눈바디</span></div>
   </section>
+  ${state.calDay ? records : ""}
   ${bodyCard(state.calDay || today)}
   ${photoCard(state.data, state.calDay || today, today, !state.calDay || state.calDay === today ? "오늘" : dateText(new Date(state.calDay + "T00:00").getTime()))}
-  <h3 class="muted small-text">${state.calDay ? `${dateText(new Date(state.calDay + "T00:00").getTime())} 기록 <button class="btn small" type="button" data-day="">전체 보기</button>` : "최근 기록"}</h3>
-  ${shown.length
-    ? shown.map((w) => `<section class="card w-card"><button class="more w-more" type="button" data-wmenu="${esc(w.id)}" aria-label="기록 메뉴">⋯</button>${workoutCardBody(w)}</section>`).join("")
-    : `<section class="card empty">${state.calDay ? "이날은 기록이 없어요" : "아직 기록이 없어요"}</section>`}`;
+  ${state.calDay ? "" : records}`;
 }
 function bodyChange(v, prev, key) {
   if (v == null || !prev || prev[key] == null) return "";
@@ -142,16 +145,23 @@ function bodyCard(day) {
   const { entry, prevKg, prevSmm } = bodyOn(state.data, day);
   const label = day === today ? "오늘" : dateText(new Date(day + "T00:00").getTime());
   const ratio = entry?.kg && entry?.smm ? (entry.smm / entry.kg) * 100 : null;
+  const typed = state.bodyDraft?.day === day ? state.bodyDraft : null; // written but not saved yet
   return `
   <section class="card body-card">
     <div class="row between"><h2>몸 기록 <span class="muted small-text">${label}</span></h2>${entry ? `<button class="btn small" type="button" data-body-del="${day}">지우기</button>` : ""}</div>
     <div class="body-inputs">
-      <label><span>체중</span><div class="unit-field"><input id="body-kg" class="field" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="${prevKg ? fmt(prevKg.kg, 1) : "75.0"}" value="${entry?.kg ?? ""}"><i>kg</i></div>${bodyChange(entry?.kg, prevKg, "kg")}</label>
-      <label><span>골격근량</span><div class="unit-field"><input id="body-smm" class="field" type="number" inputmode="decimal" step="0.1" min="5" max="150" placeholder="${prevSmm ? fmt(prevSmm.smm, 1) : "33.0"}" value="${entry?.smm ?? ""}"><i>kg</i></div>${bodyChange(entry?.smm, prevSmm, "smm")}</label>
+      <label><span>체중</span><div class="unit-field"><input id="body-kg" class="field" type="number" inputmode="decimal" step="0.1" min="20" max="300" placeholder="${prevKg ? fmt(prevKg.kg, 1) : "75.0"}" value="${esc(typed?.kg ?? entry?.kg ?? "")}"><i>kg</i></div>${bodyChange(entry?.kg, prevKg, "kg")}</label>
+      <label><span>골격근량</span><div class="unit-field"><input id="body-smm" class="field" type="number" inputmode="decimal" step="0.1" min="5" max="150" placeholder="${prevSmm ? fmt(prevSmm.smm, 1) : "33.0"}" value="${esc(typed?.smm ?? entry?.smm ?? "")}"><i>kg</i></div>${bodyChange(entry?.smm, prevSmm, "smm")}</label>
       <button class="btn primary body-save" type="button" data-body-save="${day}">${entry ? "수정" : "기록"}</button>
     </div>
     ${ratio ? `<p class="muted small-text">골격근 비율 ${fmt(ratio, 1)}% (골격근량 ÷ 체중)</p>` : ""}
   </section>`;
+}
+
+/** What is in the two boxes stays when the screen is drawn again or left for another tab. */
+export function keepBodyDraft() {
+  const day = document.querySelector("[data-body-save]")?.dataset.bodySave;
+  state.bodyDraft = day ? { day, kg: $("body-kg").value, smm: $("body-smm").value } : null;
 }
 
 export function onBodySave(day) {
@@ -164,6 +174,7 @@ export function onBodySave(day) {
     state.data.body = before; // nothing half-saved, and what the day had stays
     return toast("숫자를 확인해 주세요 (체중 20~300, 골격근량 5~150 kg)");
   }
+  state.bodyDraft = null;
   persist(true);
   toast(`${mmdd(day)} 몸 기록을 저장했어요`);
   render();
@@ -189,7 +200,7 @@ export function bodyStatsCard() {
           <div class="stat"><b>${change == null ? "-" : `${change > 0 ? "+" : change < 0 ? "−" : "±"}${fmt(Math.abs(change), 1)}`}</b><span>${base && base !== last ? `${mmdd(base.day)} 대비` : "변화"}</span></div>
         </div>
         <div class="chips-line">${Object.entries(metrics).map(([k, t]) => `<button type="button" class="chip ${k === key ? "on" : ""}" data-bmetric="${k}">${t}</button>`).join("")}</div>
-        ${lineChart(has, key)}
+        ${lineChart(has, key, true)}
         <p class="legend">기록 탭 달력에서 날짜를 눌러 넣거나 고칠 수 있어요. 골격근량은 인바디 같은 체성분 측정기 값을 넣어요 (기계마다 값이 조금씩 달라서 같은 기계로 재는 게 좋아요).</p>`
       : `<p class="muted small-text">기록 탭 달력 아래 <b>몸 기록</b>에서 체중과 골격근량을 넣으면 여기에 변화 그래프가 나와요.</p>`}
   </section>`;

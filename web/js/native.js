@@ -236,10 +236,15 @@ async function saveAndShare(href, name) {
 async function shareUri(uri, name) {
   try {
     await P.Share.share({ title: name, files: [uri], dialogTitle: "저장하거나 보낼 곳을 골라요" });
+    return true;
   } catch (e) {
     if (!/cancel/i.test(e?.message || "")) throw e;
+    return false;
   }
 }
+
+/** Any file → the share sheet: true when a place was chosen, false when it was closed, null outside the app. */
+export const sendFile = async (blob, name) => (isApp ? shareUri(await writeCache(blob, name), name) : null);
 
 /**
  * A picture → the gallery (album "AI PT"), a PDF → the Download folder, with a "보내기" button.

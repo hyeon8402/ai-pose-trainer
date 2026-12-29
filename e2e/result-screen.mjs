@@ -52,7 +52,7 @@ if (await p.locator(".res-main").count()) {
   ok("막대 누르면 그 장면으로", !(await p.evaluate(() => document.querySelector("#result").open)));
   await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("workout-log-v1")); for (const w of d.workouts) w.end ??= Date.now(); localStorage.setItem("workout-log-v1", JSON.stringify(d)); });
   await p.goto("http://localhost:8798/index.html"); await p.waitForTimeout(700);
-  await p.click('[data-tab="exercise"]'); await p.waitForTimeout(400);
+  await p.click('[data-tab="exercise"]'); await p.click("[data-exstat]"); await p.waitForTimeout(400);
   const chip = p.locator('[data-metric="loss"]');
   ok("종목별 기록에 속도 저하", (await chip.count()) === 1);
   if (await chip.count()) { await chip.click(); await p.waitForTimeout(300); await p.locator(".ex-stat-card").screenshot({ path: `${out}/3_stats.png` }); }

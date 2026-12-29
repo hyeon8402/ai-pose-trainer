@@ -56,6 +56,7 @@ check("연차·월차", (await cell("2026-12-30")) === "30 연" && (await cell("
 check("주말 정하기", (await cell("2026-12-26")) === "26 휴");
 await day("2026-12-24");
 await pl("add");
+await pl("kind", '[data-kind="week"]');
 await p.fill("#pf-name", "<b>수영</b>");
 await setTime("start", "16:50");
 await p.check("#pf-count");

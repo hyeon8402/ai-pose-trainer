@@ -43,6 +43,12 @@ export function quickForm(q, back = "quick-list") {
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${q.color === c ? "on" : ""}" style="--c:${c}" data-pl="quick-color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${q.color === c}"></button>`).join("")}</div>
     <button class="btn primary" type="button" data-pl="quick-save">저장</button>
     ${old ? `<button class="btn danger" type="button" data-pl="quick-remove">버튼 지우기</button>` : ""}`);
+  app.guard(() => quickKey(readQuick()) !== ui.first);
+}
+const quickKey = (q) => JSON.stringify([q.name || "", q.time || "", q.end || "", Boolean(q.ask)]);
+export function openQuick(q, back) {
+  ui.first = quickKey(q);
+  quickForm(q, back);
 }
 export const readQuick = () => {
   const v = (id) => document.getElementById(id);
@@ -106,13 +112,14 @@ export function itemSheet(id) {
 export function formSheet(item, back) {
   ui.form = { ...item, back };
   const f = ui.form;
-  const kinds = [["week", "매주"], ["once", "하루"], ["span", "여러 날"]];
+  const kinds = [["once", "하루"], ["week", "매주"], ["span", "여러 날"]];
   const field = (label, html) => `<label class="pl-field"><span>${label}</span>${html}</label>`;
   const old = app.data().plan.items.some((i) => i.id === f.id);
   app.openSheet(`
     ${head(old ? "일정 고치기" : f.makeup ? "보강 넣기" : "일정 추가", old && f.kind === "week" ? "고치면 시작 날짜부터 모두 바뀌어요" : "", back)}
     ${f.makeup ? "" : `<div class="pl-seg">${kinds.map(([k, n]) => `<button type="button" class="${f.kind === k ? "on" : ""}" data-pl="kind" data-kind="${k}" aria-pressed="${f.kind === k}">${n}</button>`).join("")}</div>`}
     ${field("이름", `<input id="pf-name" class="field" maxlength="40" value="${esc(f.name || "")}" placeholder="예: 피아노">`)}
+    ${old || f.makeup ? "" : reuseChips()}
     ${f.kind === "week" ? `<div class="pl-seg pl-days">${DOW.map((d, i) => `<button type="button" class="${f.dow === i ? "on" : ""}" data-pl="dow" data-dow="${i}" aria-pressed="${f.dow === i}">${d}</button>`).join("")}</div>` : ""}
     ${f.kind === "week" ? dateField("pf-from", "시작 날짜 (이날부터 매주)", f.from || "") : ""}
     ${f.kind === "week" && f.to ? `<div class="pl-two">${dateField("pf-to", "마지막 날", f.to)}<button class="btn" type="button" data-pl="no-end">끝없이 계속</button></div>` : ""}
@@ -122,8 +129,29 @@ export function formSheet(item, back) {
     ${memoField("pf-memo", f.kind === "week" ? "메모 (매주 같이 보여요)" : "메모", f.memo, "예: 준비물, 장소, 연락처")}
     <div class="pl-colors" role="group" aria-label="색">${COLORS.map((c, i) => `<button type="button" class="${f.color === c ? "on" : ""}" style="--c:${c}" data-pl="color" data-color="${c}" aria-label="색 ${i + 1}" aria-pressed="${f.color === c}"></button>`).join("")}</div>
     ${f.kind === "week" ? `<label class="pl-check"><input id="pf-count" type="checkbox" ${f.count ? "checked" : ""}><span>한 달 회차 세기 ①②③ <small class="muted">취소한 날은 빼요</small></span></label>` : ""}
-    <button class="btn primary" type="button" data-pl="save">저장</button>
+    <button class="btn primary" type="button" data-pl="save" id="pf-save">${saveLabel(f)}</button>
     ${old ? `<button class="btn danger" type="button" data-pl="wipe" data-id="${f.id}" data-back="${back}">일정 지우기</button>` : ""}`);
+  app.guard(() => formKey(readForm()) !== ui.first);
+}
+
+const isOld = (f) => app.data().plan.items.some((i) => i.id === f.id);
+/** What would be lost by closing the form: for a new event what was written, for an old one any change. */
+const formKey = (f) => JSON.stringify([f.name || "", f.time || "", f.end || "", f.memo || "", isOld(f) ? [f.kind, f.day || "", f.from || "", f.to || "", f.dow ?? "", f.color, Boolean(f.count)] : 0]);
+/** Open the form for something else than before (kind, colour… only draw it again). */
+export function openForm(item, back) {
+  ui.first = formKey(item);
+  formSheet(item, back);
+}
+
+/** "12월 30일에 저장", "매주 수요일로 저장": where it goes is on the button. */
+export const saveLabel = (f) => (f.kind === "once" && f.day ? `${Number(f.day.slice(5, 7))}월 ${Number(f.day.slice(8))}일에 저장` : f.kind === "week" ? `매주 ${DOW[f.dow]}요일로 저장` : "저장");
+
+/** The last few events by name: a tap fills in the name, the time and the colour. */
+function reuseChips() {
+  const seen = new Map();
+  for (const it of [...app.data().plan.items].reverse()) if (!it.makeup && !seen.has(it.name)) seen.set(it.name, it);
+  const last = [...seen.values()].slice(0, 4);
+  return last.length ? `<div class="pl-chips wrap pl-reuse" role="group" aria-label="최근 일정">${last.map((it) => `<button type="button" class="pl-chip" style="--c:${it.color}" data-pl="reuse" data-id="${it.id}">${esc(it.name)}${chipTime(it)}</button>`).join("")}</div>` : "";
 }
 
 /** What is typed so far, so switching 매주/하루 or a colour loses nothing. */
@@ -148,7 +176,7 @@ export function readForm() {
 
 export const newItem = (day) => {
   const used = new Set(app.data().plan.items.map((i) => i.color));
-  return { id: newId(), kind: "week", name: "", dow: dowOf(day), day, from: day, color: COLORS.find((c) => !used.has(c)) || COLORS[0] };
+  return { id: newId(), kind: "once", name: "", dow: dowOf(day), day, from: day, color: COLORS.find((c) => !used.has(c)) || COLORS[0] };
 };
 
 export function listSheet() {
@@ -157,6 +185,7 @@ export function listSheet() {
   const live = items.filter((i) => (i.kind === "once" ? i.day : i.to || "9") >= today);
   app.openSheet(`
     ${head("일정·설정")}
+    ${takeGone("all")?.html ?? ""}
     ${live.length ? live.map((it) => `<button type="button" class="pl-row" style="--c:${it.color}" data-pl="edit" data-id="${it.id}" data-back="list"><span class="grow"><b>${esc(it.name)}</b><small>${esc([whenText(it), it.kind === "once" ? dayText(it.day) : ""].filter(Boolean).join(" · "))}</small></span><span aria-hidden="true">›</span></button>`).join("") : `<p class="muted">아직 넣은 일정이 없어요. 달력에서 날짜를 눌러 넣을 수 있어요.</p>`}
     <button class="btn" type="button" data-pl="add" data-back="list">+ 일정 추가</button>
     <button class="btn" type="button" data-pl="quick-list">빠른 버튼 만들기·고치기</button>

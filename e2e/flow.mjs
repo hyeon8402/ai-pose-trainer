@@ -66,7 +66,7 @@ await step("운동 완료", async () => {
 });
 await step("홈·기록·통계·종목", async () => {
   const home = p.locator('[data-action="result-home"]'); if (await home.count()) await home.click(); await p.waitForTimeout(400);
-  let txt = await p.evaluate(() => document.body.innerText); ok("홈: 이번 주 운동 1회", /1회 · 월요일부터/.test(txt)); ok("홈: 회복 리포트에 가슴", /가슴 \d+%/.test(txt), (txt.match(/근육 회복 리포트[\s\S]{0,80}/) || [""])[0].replace(/\n/g, " "));
+  let txt = await p.evaluate(() => document.body.innerText); ok("홈: 이번 주 운동 1회", /이번 주 1회/.test(txt)); ok("홈: 몸 상태에 피로한 부위", /오늘 몸 상태\s*\S+[^\n]* \d+%/.test(txt), (txt.match(/근육 회복 리포트[\s\S]{0,80}/) || [""])[0].replace(/\n/g, " "));
   await p.click("[data-tab=history]"); await p.waitForTimeout(400); txt = await p.evaluate(() => document.body.innerText); ok("기록: 오늘 카드", /벤치프레스/.test(txt) && /스쿼트/.test(txt)); ok("기록: 달력 1회", /1회/.test(txt));
   // the 2D picture path (3D is checked by e2e/map3d.mjs)
   await p.click("#btn-settings"); await p.click("[data-sheet=set-me]"); await p.selectOption("#set-body", "photo"); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
