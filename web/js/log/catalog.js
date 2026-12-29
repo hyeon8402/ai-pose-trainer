@@ -5,6 +5,7 @@
  * muscles (they help). The fatigue map counts a set fully for primary muscles and half
  * for secondary ones. `kind` decides what a set records:
  *   weight: kg x reps    reps: reps (optional added kg)    time: seconds
+ *   assist: kg of help x reps (assisted pull-up, dip): lifted = body weight - help
  * `camera` links an exercise to the camera counter (camera.html).
  * (Written for the Korean fork; not part of the original project.)
  */

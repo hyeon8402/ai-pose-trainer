@@ -57,4 +57,25 @@ await run("이름으로 찾으면 부위·장비를 골라 놨어도 나옴", { 
   const name = await p.evaluate(async () => { const c = await import("/js/log/core.js"); return c.exName("ohp"); }); await p.fill("#manage-search", name); out.push(/숨김/.test(await p.innerText("#manage-list")));
   return out.every(Boolean) || out;
 });
+const set = (kg, reps, done = true) => ({ kg, reps, done, rir: null, type: "normal" });
+await run("어시스트 풀업: 기록 방식을 바꾸면 보조가 줄어든 세트가 기록이 되고, 볼륨은 몸무게에서 뺌", {
+  customExercises: [{ id: "ap", name: "어시스트 풀업", part: "등", eq: "머신", kind: "weight", primary: ["lats"], secondary: ["biceps"], mine: true }],
+  body: [{ day: "2026-01-01", kg: 75 }],
+  workouts: [{ id: "o", start: NOW - 9e7, end: NOW - 8.7e7, note: "", exercises: [{ exId: "ap", sets: [set(40, 8)] }] }, { id: "r", start: NOW - 6e5, end: null, note: "", exercises: [{ exId: "ap", sets: [set(60, 8, false), set(35, 8, false), set(0, 1, false)] }] }],
+}, async ({ p, store }) => {
+  await p.setViewportSize({ width: 360, height: 780 }); await p.addStyleTag({ content: "html{font-size:130%}" });
+  const out = []; const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(250), await p.screenshot({ path: `${process.env.SHOTS}/assist-${n}.png` }));
+  await p.evaluate(async () => (await import("/js/log/exercise-form.js")).openExerciseForm("ap", "manage"));
+  await p.click('#sheet button:has-text("기록 방식")'); await shot(1); await p.click('#sheet [data-opt="kind"][data-v="assist"]'); await shot(2);
+  await p.click('#sheet [data-sheet="save-exercise"], #sheet .form-save, #sheet button:has-text("저장")'); await p.waitForTimeout(150); out.push((await store()).customExercises[0].kind === "assist");
+  for (let i = 0; i < 3 && (await p.locator("#sheet[open]").count()); i++) await p.keyboard.press("Escape");
+  await p.click('[data-tab="workout"]'); if (!(await p.locator(".focus").count())) await p.click('[data-action="focus"]');
+  await p.click('[data-action="toggle-done"] >> nth=0'); await p.waitForTimeout(80); out.push((await p.locator(".is-pr").count()) === 0);
+  await p.click('[data-action="toggle-done"] >> nth=1'); await p.waitForTimeout(80); out.push((await p.locator(".is-pr").count()) === 1);
+  const rec = (await p.innerText(".rec-grid")).replace(/\s+/g, " "); out.push(/35 ?kg 최소 보조/.test(rec) && /440 ?kg 총 볼륨/.test(rec)); await shot(3);
+  await p.click('[data-action="toggle-done"] >> nth=2'); await p.waitForTimeout(80); out.push((await store()).workouts.find((w) => w.id === "r").exercises[0].sets[2].done === true);
+  await p.click('[data-tab="history"]'); out.push(/보조 40kg × 8/.test(await p.innerText("#view"))); await shot(4);
+  await p.click('[data-tab="exercise"]'); out.push(/최소 보조/.test(await p.innerText("#view"))); await shot(5);
+  return out.every(Boolean) || [out, rec];
+});
 await b.close(); srv.close(); process.exit(bad ? 1 : 0);

@@ -1,7 +1,7 @@
 /**
  * History tab: calendar, finished workouts, body weight and photos of a day, and editing a record.
  */
-import { dayKey, estimate1RM, isWorkSet, personalRecords, workoutSummary } from "./calc.js";
+import { dayKey, estimate1RM, isWorkSet, liftedSets, personalRecords, workoutSummary } from "./calc.js";
 import { MUSCLES } from "./catalog.js";
 import { photoCard } from "./photos.js";
 import { bodyOn, dayPhotos, setBody } from "./store.js";
@@ -55,7 +55,7 @@ export function workoutCardBody(w) {
   const lines = w.exercises
     .map((entry, ei) => {
       const kind = exOf(entry.exId)?.kind ?? "weight";
-      const work = entry.sets.filter(isWorkSet);
+      const work = liftedSets(entry.sets.filter(isWorkSet), entry.exId, w.start);
       if (!work.length) return "";
       const top = [...work].sort((a, b) => (estimate1RM(b.kg, b.reps, b.rir) ?? b.reps ?? b.sec ?? 0) - (estimate1RM(a.kg, a.reps, a.rir) ?? a.reps ?? a.sec ?? 0))[0];
       const pr = entry.sets.some((_, si) => prs.has(`${ei}-${si}`)) ? " 🏆" : "";

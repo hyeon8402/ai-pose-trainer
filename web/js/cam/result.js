@@ -27,7 +27,7 @@ export function showResult() {
     ${s.reps ? compareCard(was, numbers) : '<p class="legend-line">센 반복이 없어요. 끝까지 내려갔다가 끝까지 올라오면 한 회로 세요.</p>'}
     ${s.checkReps ? '<p class="legend-line">? = 확인 필요. 장면이 갑자기 바뀌었거나 올라오는 데 너무 오래 걸려서 세지 않았어요.</p>' : ""}
     ${logEx && s.reps ? `<div class="save-row">
-      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${logEx.kind === "weight" ? "kg" : "+kg"}" value="${lastKg}" aria-label="무게">
+      <input id="save-kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${{ weight: "kg", assist: "보조kg" }[logEx.kind] ?? "+kg"}" value="${lastKg}" aria-label="무게">
       <button class="btn primary" style="flex:1" type="button" id="save-log" ${app.savedReps === s.reps ? "disabled" : ""}>${app.savedReps === s.reps ? SAVED : `운동 기록에 ${s.reps}회 저장`}</button></div>` : ""}
     ${app.file && app.frameLog?.length && !app.running ? '<button class="btn" type="button" id="result-export">🎬 뼈대 영상 저장</button>' : ""}
     <button class="btn" type="button" id="close-result">닫기</button>`;

@@ -32,7 +32,30 @@ export function estimate1RM(kg, reps, rir = 0) {
 
 export const setVolume = (set) => (set.kg > 0 && set.reps > 0 ? set.kg * set.reps : 0);
 
-/** Per workout numbers for one exercise, oldest first (for charts). */
+/** Body weight known on that day: the last one written down, else the first one after it. */
+export function bodyKgAt(body, ms) {
+  const known = (body || []).filter((b) => b.kg > 0).sort((a, b) => (a.day < b.day ? -1 : 1));
+  const day = dayKey(ms);
+  return (known.filter((b) => b.day <= day).pop() ?? known[0])?.kg ?? null;
+}
+
+/**
+ * Assisted exercises (assisted pull-up, dip): the kg of a set is the help of the machine, so more
+ * of it is easier. What was lifted is the body weight without it. core.js says which exercises
+ * these are: (exId, ms) => undefined (not one) | body weight | null (not written down).
+ */
+let assistBody = () => undefined;
+export const setAssistRule = (rule) => (assistBody = rule);
+/** The sets with kg = what was really lifted; the help stands in `assist`. */
+export function liftedSets(sets, exId, at) {
+  const body = assistBody(exId, at);
+  if (body === undefined) return sets;
+  return sets.map((s) => ({ ...s, assist: s.kg, noBody: body === null, kg: s.kg !== null && body > s.kg ? Math.round((body - s.kg) * 100) / 100 : null }));
+}
+/** How good a set was, to find the best one. With no body weight: less help, then more reps. */
+export const setPower = (s) =>
+  estimate1RM(s.kg, s.reps, s.rir) ?? (s.noBody && s.assist !== null && s.reps > 0 ? 1000 - s.assist + s.reps / 1000 : 0);
+
 /**
  * Machines and cable stations feel different from gym to gym (150 kg on one leg press is not
  * 150 kg on another), so their records are compared within one gym. `gymId` narrows the
@@ -50,17 +73,20 @@ function measured(sets) {
   return { lower: avg("lower"), loss: avg("velocityLoss") };
 }
 
+/** Per workout numbers for one exercise, oldest first (for charts). */
 export function exerciseHistory(workouts, exId, gymId = null) {
   const rows = [];
   for (const w of [...workouts].filter((w) => w.end && atGym(w, gymId)).sort((a, b) => a.start - b.start)) {
-    const sets = w.exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter(isWorkSet);
+    const sets = liftedSets(w.exercises.filter((e) => e.exId === exId).flatMap((e) => e.sets).filter(isWorkSet), exId, w.start);
     if (!sets.length) continue;
+    const helps = sets.map((s) => s.assist).filter((v) => typeof v === "number");
     const e1rms = sets.map((s) => estimate1RM(s.kg, s.reps, s.rir)).filter((v) => v !== null);
     rows.push({
       workoutId: w.id,
       date: w.start,
       best1RM: e1rms.length ? Math.max(...e1rms) : null,
       maxKg: Math.max(0, ...sets.map((s) => s.kg || 0)),
+      minAssist: helps.length ? Math.min(...helps) : null,
       maxReps: Math.max(0, ...sets.map((s) => s.reps || 0)),
       maxSec: Math.max(0, ...sets.map((s) => s.sec || 0)),
       volume: sets.reduce((sum, s) => sum + setVolume(s), 0),
@@ -84,7 +110,7 @@ export function previousSets(workouts, exId, beforeId = null, gymId = null) {
 }
 
 /**
- * Which sets of `workout` beat every earlier estimated 1RM of their exercise.
+ * Which sets of `workout` beat every earlier one of their exercise (estimated 1RM, see setPower).
  * Returns a Set of "exerciseIndex-setIndex" keys. Only the best set per exercise counts.
  */
 export function personalRecords(workouts, workout, gymScoped = () => false) {
@@ -96,13 +122,13 @@ export function personalRecords(workouts, workout, gymScoped = () => false) {
       if (w.id === workout.id || !w.end || w.start >= workout.start || !atGym(w, gym)) continue;
       for (const e of w.exercises) {
         if (e.exId !== entry.exId) continue;
-        for (const s of e.sets.filter(isWorkSet)) before = Math.max(before, estimate1RM(s.kg, s.reps, s.rir) ?? 0);
+        for (const s of liftedSets(e.sets.filter(isWorkSet), e.exId, w.start)) before = Math.max(before, setPower(s));
       }
     }
     let best = { value: before, key: null };
-    entry.sets.forEach((s, si) => {
+    liftedSets(entry.sets, entry.exId, workout.start).forEach((s, si) => {
       if (!isWorkSet(s)) return;
-      const v = estimate1RM(s.kg, s.reps, s.rir) ?? 0;
+      const v = setPower(s);
       if (v > best.value + 1e-9) best = { value: v, key: `${ei}-${si}` };
     });
     // the first time an exercise is done is not a "record"
@@ -205,7 +231,7 @@ export function workoutSummary(workout, custom = []) {
   const muscles = new Set();
   for (const entry of workout.exercises) {
     const exercise = findExercise(entry.exId, custom);
-    const work = entry.sets.filter(isWorkSet);
+    const work = liftedSets(entry.sets.filter(isWorkSet), entry.exId, workout.start);
     sets += work.length;
     volume += work.reduce((sum, s) => sum + setVolume(s), 0);
     if (work.length && exercise) exercise.primary.forEach((m) => muscles.add(m));
@@ -258,8 +284,7 @@ function eachSet(workouts, list, start, end, fn) {
     for (const entry of w.exercises) {
       const exercise = findExercise(entry.exId, list);
       if (!exercise) continue;
-      for (const s of entry.sets) {
-        if (!isWorkSet(s)) continue;
+      for (const s of liftedSets(entry.sets.filter(isWorkSet), entry.exId, w.start)) {
         const t = s.doneAt || w.start;
         if (t >= start && t < end) fn(s, exercise, t);
       }

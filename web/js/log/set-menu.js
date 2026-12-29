@@ -30,7 +30,7 @@ export function openSetMenu(ei, si) {
   if (!s) return;
   state.setMenu = { ei, si };
   const kind = exOf(entry.exId)?.kind ?? "weight";
-  const what = kind === "time" ? (s.sec ? `${s.sec}초` : "") : [s.kg ? `${kgText(s.kg)}kg` : "", s.reps ? `${s.reps}회` : ""].filter(Boolean).join(" × ");
+  const what = kind === "time" ? (s.sec ? `${s.sec}초` : "") : [s.kg ? `${kind === "assist" ? "보조 " : ""}${kgText(s.kg)}kg` : "", s.reps ? `${s.reps}회` : ""].filter(Boolean).join(" × ");
   const sv = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   openSheet(`
     <div class="sheet-grip"></div>
@@ -44,7 +44,7 @@ export function openSetMenu(ei, si) {
     </div>
     <div class="action-sheet-group">
       ${setMenuItem("sm-type", sv('<path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/>'), "세트 타입", TYPE_NAME[s.type])}
-      ${kind === "weight" || kind === "reps" ? setMenuItem("sm-grip", sv('<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'), "그립 타입", GRIP_NAME[s.grip ?? "normal"]) : ""}
+      ${kind !== "time" ? setMenuItem("sm-grip", sv('<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'), "그립 타입", GRIP_NAME[s.grip ?? "normal"]) : ""}
       ${setMenuItem("sm-rir", sv('<path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/><circle cx="12" cy="12" r="3"/>'), "운동자각도", rirText(s.rir))}
       ${s.type === "warmup" ? "" : setMenuItem("sm-rest", sv('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'), "세트별 휴식 타이머", `${restText(restAfter(entry, s))}${typeof s.rest === "number" ? " (이 세트만)" : " (기본)"}`)}
     </div>

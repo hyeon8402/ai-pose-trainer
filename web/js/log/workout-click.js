@@ -7,7 +7,7 @@ import { MUSCLES } from "./catalog.js";
 import { normalizeSet } from "./store.js";
 import {
   SET_TYPE_LIST, cur, esc, exName, exOf, openSheet, persist, render, restAfter, restOf, state,
-  thumb, toast, workoutTitle,
+  thumb, toast, workoutTitle, setFilled,
 } from "./core.js";
 import { chooseGym, gymScoped } from "./gyms.js";
 import { startRest } from "./rest.js";
@@ -69,8 +69,7 @@ export function onWorkoutClick(target) {
       let lastDone = null;
       for (const x of entry.sets) {
         if (x.done) continue;
-        const ok = kind === "time" ? x.sec > 0 : x.reps > 0 && (kind !== "weight" || x.kg > 0);
-        if (!ok) {
+        if (!setFilled(x, kind)) {
           skipped += 1;
           continue;
         }
@@ -207,9 +206,8 @@ export function onWorkoutClick(target) {
             s[input.dataset.field] = Number(input.placeholder);
           }
         });
-        const missing = kind === "time" ? !(s.sec > 0) : !(s.reps > 0) || (kind === "weight" && !(s.kg > 0));
-        if (missing) {
-          toast(kind === "time" ? "시간(초)을 입력해 주세요" : kind === "weight" ? "무게와 횟수를 입력해 주세요" : "횟수를 입력해 주세요");
+        if (!setFilled(s, kind)) {
+          toast(kind === "time" ? "시간(초)을 입력해 주세요" : kind === "weight" ? "무게와 횟수를 입력해 주세요" : kind === "assist" ? "보조 무게와 횟수를 입력해 주세요" : "횟수를 입력해 주세요");
           return;
         }
         s.done = true;
@@ -222,7 +220,7 @@ export function onWorkoutClick(target) {
       }
       persist(true);
       render();
-      if (s.done && personalRecords(state.data.workouts, w, gymScoped).has(`${ei}-${si}`)) toast("🏆 개인 기록 달성! (추정 1RM)");
+      if (s.done && personalRecords(state.data.workouts, w, gymScoped).has(`${ei}-${si}`)) toast(`🏆 개인 기록 달성!${kind === "assist" ? "" : " (추정 1RM)"}`);
       return;
     }
     default:

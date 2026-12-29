@@ -3,6 +3,7 @@
  * small text helpers. Imports no other screen. `render` and `setTab` belong to app.js, which hands
  * them over with setScreen(), so a screen can ask for a redraw without importing app.js.
  */
+import { bodyKgAt, setAssistRule } from "./calc.js";
 import { exerciseList, findExercise } from "./catalog.js";
 import { mediaUrl } from "./media.js";
 import { STORAGE_KEY, dayPart, load, save } from "./store.js";
@@ -61,6 +62,10 @@ export const kgText = (n) => (n === null || n === undefined ? "" : fmt(n, 2));
 export const exList = () => exerciseList(state.data);
 export const exName = (id) => findExercise(id, exList())?.name ?? "삭제된 운동";
 export const exOf = (id) => findExercise(id, exList());
+setAssistRule((id, ms) => (exOf(id)?.kind === "assist" ? bodyKgAt(state.data.body, ms) : undefined));
+/** Has a set what it takes to be ticked? (help of 0 kg is a real number: none was needed) */
+export const setFilled = (s, kind) =>
+  kind === "time" ? s.sec > 0 : s.reps > 0 && (kind !== "weight" || s.kg > 0) && (kind !== "assist" || (s.kg !== null && s.kg >= 0));
 export const active = () => state.data.workouts.find((w) => w.end === null) || null;
 /** The workout the set rows belong to: the one being edited, else today's. */
 export const cur = () => (state.editId ? state.data.workouts.find((w) => w.id === state.editId) : active()) || null;
@@ -101,6 +106,7 @@ function startOfMonth(ms) {
 export function setText(set, kind) {
   if (kind === "time") return set.sec ? `${set.sec}초` : "-";
   if (kind === "reps") return `${set.kg ? `+${kgText(set.kg)}kg ` : ""}${set.reps ?? "-"}회`;
+  if (kind === "assist") return `보조 ${kgText(set.assist ?? set.kg) || "-"}kg × ${set.reps ?? "-"}`;
   return `${set.kg !== null ? kgText(set.kg) : "-"}kg × ${set.reps ?? "-"}`;
 }
 

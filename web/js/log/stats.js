@@ -31,6 +31,8 @@ export function renderExerciseStats() {
   const metrics =
     kind === "time"
       ? { maxSec: "최고 시간(초)" }
+      : kind === "assist"
+        ? { minAssist: "최소 보조", maxReps: "최고 횟수", volume: "볼륨" }
       : kind === "reps"
         ? { maxReps: "최고 횟수", volume: "볼륨" }
         : { best1RM: "추정 1RM", maxKg: "최고 무게", volume: "볼륨" };
@@ -38,13 +40,17 @@ export function renderExerciseStats() {
   if (hist.some((r) => r.lower !== null)) metrics.lower = "내려가는 시간";
   if (hist.some((r) => r.loss !== null)) metrics.loss = "속도 저하";
   const FORM_NOTE = {
+    minAssist: "그날 가장 적게 받은 보조 무게 (kg). 줄어들수록 실력이 는 거예요.",
     lower: "카메라로 잰 내려가는 시간의 평균 (초).",
     loss: "세트 처음보다 마지막 반복이 느려진 정도의 평균 (%). 클수록 한계에 가까운 세트예요.",
   };
   if (!(state.statsMetric in metrics)) state.statsMetric = Object.keys(metrics)[0];
   const best = (key) => (hist.length ? Math.max(...hist.map((r) => r[key] ?? 0)) : null);
+  const helps = hist.map((r) => r.minAssist).filter((v) => v !== null);
   const statBoxes =
-    kind === "weight"
+    kind === "assist"
+      ? `<div class="stat"><b>${helps.length ? fmt(Math.min(...helps), 2) : "-"}</b><span>최소 보조 (kg)</span></div><div class="stat"><b>${best("maxReps")}</b><span>최고 횟수</span></div>`
+      : kind === "weight"
       ? `<div class="stat"><b>${fmt(best("best1RM"))}</b><span>최고 추정 1RM (kg)</span></div>
          <div class="stat"><b>${fmt(best("maxKg"), 2)}</b><span>최고 무게 (kg)</span></div>`
       : kind === "reps"

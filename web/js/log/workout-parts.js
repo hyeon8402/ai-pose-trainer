@@ -27,7 +27,7 @@ export function recentSessions(exId, beforeId, gymId = null) {
       const d = new Date(w.start);
       const other = gymId && w.gymId !== gymId ? `<em class="other-gym">${esc(gymOf(w)?.name ?? "다른 곳")}</em>` : "";
       return `<div class="recent-col"><b><i></i>${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.${other}</b>
-        <ol>${sets.map((x) => `<li>${kind === "time" ? `${x.sec ?? 0}초` : `${kind === "weight" || x.kg ? `${kgText(x.kg ?? 0)}<small>kg</small> ` : ""}${x.reps ?? 0}<small>회</small>`}</li>`).join("")}</ol></div>`;
+        <ol>${sets.map((x) => `<li>${kind === "time" ? `${x.sec ?? 0}초` : `${kind !== "reps" || x.kg ? `${kind === "assist" ? "<small>보조</small> " : ""}${kgText(x.kg ?? 0)}<small>kg</small> ` : ""}${x.reps ?? 0}<small>회</small>`}</li>`).join("")}</ol></div>`;
     })
     .join("");
 }
@@ -61,7 +61,7 @@ export function renderExerciseCard(w, entry, ei, prs, bare = false) {
   const timeRow = kind === "time";
   const header = timeRow
     ? `<div class="set-row time header"><span>세트</span><span>초</span><span>완료</span><span></span></div>`
-    : `<div class="set-row header"><span>세트</span><span>${kind === "reps" ? "+kg" : "kg"}</span><span>회</span><span>완료</span><span></span></div>`;
+    : `<div class="set-row header"><span>세트</span><span>${{ reps: "+kg", assist: "보조kg" }[kind] ?? "kg"}</span><span>회</span><span>완료</span><span></span></div>`;
   let number = 0;
   const rows = entry.sets
     .map((s, si) => {
@@ -71,7 +71,7 @@ export function renderExerciseCard(w, entry, ei, prs, bare = false) {
       const isPr = prs.has(`${ei}-${si}`);
       const inputs = timeRow
         ? `<input data-field="sec" type="number" inputmode="numeric" min="0" placeholder="${p?.sec ?? "초"}" value="${s.sec ?? ""}">`
-        : `<input data-field="kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${p?.kg ?? (kind === "reps" ? "0" : "kg")}" value="${kgText(s.kg)}">
+        : `<input data-field="kg" type="number" inputmode="decimal" min="0" step="0.5" placeholder="${p?.kg ?? ({ reps: "0", assist: "보조" }[kind] ?? "kg")}" value="${kgText(s.kg)}">
            <input data-field="reps" type="number" inputmode="numeric" min="0" placeholder="${p?.reps ?? "회"}" value="${s.reps ?? ""}">`;
       return `<div class="swipe-wrap"><span class="swipe-hint add">＋ 세트 추가</span><span class="swipe-hint del">세트 삭제 −</span><div class="set-row${timeRow ? " time" : ""}${s.done ? " done" : ""}" data-ei="${ei}" data-si="${si}">
         <button class="set-type ${s.type}${isPr ? " is-pr" : ""}" type="button" data-action="cycle-type" aria-label="세트 종류: ${TYPE_NAME[s.type]}${isPr ? " · 개인 기록" : ""}"

@@ -11,7 +11,7 @@ import {
 import { openPicker, usage } from "./picker.js";
 import { openManage } from "./manage.js";
 
-const KINDS = [["weight", "무게 × 횟수"], ["reps", "오직 횟수만"], ["time", "오직 시간만"]];
+const KINDS = [["weight", "무게 × 횟수"], ["assist", "보조 무게 × 횟수"], ["reps", "오직 횟수만"], ["time", "오직 시간만"]];
 
 /**
  * Form for a new exercise (id null) or an existing one, laid out like the custom-exercise
@@ -64,7 +64,7 @@ export function openExerciseForm(id, from = "manage") {
     Object.entries(MUSCLES).map(([m, info]) => `<button type="button" class="opt ${chosen.includes(m) ? "on" : ""}" data-opt="${key}" data-v="${m}"><i class="box"></i>${info.name}</button>`).join("");
   const panels = {
     eq: ["카테고리", radio(EQUIPMENT.map((q) => [q, q]), v.eq, "eq")],
-    kind: ["기록 방식", radio(KINDS, v.kind, "kind")],
+    kind: ["기록 방식", `${radio(KINDS, v.kind, "kind")}<p class="legend">보조 무게 × 횟수: 어시스트 풀업·딥스처럼 기계가 몸을 받쳐 주는 운동이에요. 기계에 꽂은 무게를 적으면, 든 무게는 몸무게에서 빼서 계산해요.</p>`],
     primary: ["주 근육 (피로도 1세트)", checks("primary", v.primary)],
     secondary: ["보조 근육 (피로도 0.5세트)", checks("secondary", v.secondary)],
     more: ["더 보기", menu.join("")],

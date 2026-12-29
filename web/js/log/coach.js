@@ -1,7 +1,7 @@
 // "AI 코치용 기록": the last few weeks of training written out as Markdown, with a request on
 // top, so the user can hand it to any chat AI (GPT, Claude, Gemini) and get trainer-style advice:
 // per exercise, add weight / keep / deload / add an accessory. No AI is called from the app.
-import { estimate1RM, isWorkSet, dayKey, GYM_SCOPED_EQ } from "./calc.js";
+import { estimate1RM, isWorkSet, liftedSets, dayKey, GYM_SCOPED_EQ } from "./calc.js";
 import { MUSCLES, GEAR_GROUPS, findExercise } from "./catalog.js";
 
 export const COACH_GOALS = {
@@ -52,9 +52,10 @@ export function weightRange(from, to, step) {
   return out;
 }
 
-function setText(s) {
+function setText(s, kind) {
   let t;
   if (s.sec > 0 && !(s.reps > 0)) t = s.sec >= 120 ? `${round1(s.sec / 60)}분` : `${s.sec}초`;
+  else if (kind === "assist") t = `보조${kgText(s.kg ?? 0)}×${s.reps || 0}`;
   else t = `${s.kg > 0 ? kgText(s.kg) : "맨몸"}×${s.reps || 0}`;
   if (s.type === "failure") t += " @실패";
   else if (String(s.rir ?? "").trim() !== "" && Number.isFinite(Number(s.rir))) t += ` @${s.rir}`;
@@ -62,13 +63,13 @@ function setText(s) {
 }
 
 /** "80×8 영상: 내려감 1.4초, 속도 저하 18%"; "" when the set was not measured. */
-function formText(s) {
+function formText(s, kind) {
   const c = s.cam;
   if (!c) return "";
   const t = [];
   if (c.lower != null) t.push(`내려감 ${round1(c.lower)}초`);
   if (c.velocityLoss != null) t.push(`속도 저하 ${Math.round(c.velocityLoss)}%`);
-  return t.length ? `${setText(s)}${c.via ? (c.via.startsWith("file") ? " 영상" : " 실시간") : ""}: ${t.join(", ")}` : "";
+  return t.length ? `${setText(s, kind)}${c.via ? (c.via.startsWith("file") ? " 영상" : " 실시간") : ""}: ${t.join(", ")}` : "";
 }
 
 const GEAR_NAME = Object.fromEntries(GEAR_GROUPS.flatMap(([, items]) => items));
@@ -102,6 +103,7 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
   L.push("- 덤벨은 헬스장마다 적힌 무게만 있어. 그 사이 무게는 권하지 마.");
   L.push("- 머신·케이블은 헬스장마다 무게 느낌이 달라서, 같은 헬스장 기록끼리만 비교해줘.");
   L.push("- 세트 표기: 무게×횟수 @RIR (RIR = 더 할 수 있었던 횟수, 0이면 한계까지). @가 없으면 RIR을 안 적은 세트야.");
+  if (recent.some((w) => (w.exercises || []).some((e) => ex(e.exId)?.kind === "assist"))) L.push("- '보조40×8'은 어시스트 머신이 40kg을 받쳐 준 세트야. 보조가 줄수록 잘한 거고, 추정 1RM은 몸무게에서 보조를 뺀 무게로 계산했어.");
   L.push("- 추정 1RM은 앱이 세트 기록으로 계산한 값이라 참고만 해줘.");
   if (recent.some((w) => (w.exercises || []).some((e) => (e.sets || []).some((s) => isWorkSet(s) && formText(s))))) {
     L.push("- 속도 측정은 폰 카메라·센서로 잰 참고값이야. 속도 저하는 세트 처음보다 마지막 반복이 느려진 정도야.");
@@ -173,12 +175,12 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
     L.push(`- ${facts.join(" · ")}`);
     for (const g of groups) {
       const mine = g === null ? rows : rows.filter((r) => (r.w.gymId ?? "") === g);
-      const best = mine.map((r) => Math.max(0, ...r.sets.map((s) => estimate1RM(s.kg, s.reps, s.rir) ?? 0)));
+      const best = mine.map((r) => Math.max(0, ...liftedSets(r.sets, exId, r.w.start).map((s) => estimate1RM(s.kg, s.reps, s.rir) ?? 0)));
       const firstB = best.find((v) => v > 0);
       const lastB = [...best].reverse().find((v) => v > 0);
       if (!lastB) continue;
       const parts = [];
-      const top = Math.max(0, ...mine.flatMap((r) => r.sets.map((s) => s.kg || 0)));
+      const top = Math.max(0, ...mine.flatMap((r) => liftedSets(r.sets, exId, r.w.start).map((s) => s.kg || 0)));
       if (groups.length > 1 && top > 0) parts.push(`최고 무게 ${kgText(top)}kg`);
       if (firstB && mine.length > 1) {
         const pct = ((lastB - firstB) / firstB) * 100;
@@ -189,7 +191,7 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
       let peakAt = 0;
       for (const w of all.filter((x) => x.start <= now && (g === null || (x.gymId ?? "") === g)).sort((x, y) => x.start - y.start)) {
         const sets = (w.exercises || []).filter((x) => x.exId === exId).flatMap((x) => x.sets || []).filter(isWorkSet);
-        const v = Math.max(0, ...sets.map((s) => estimate1RM(s.kg, s.reps, s.rir) ?? 0));
+        const v = Math.max(0, ...liftedSets(sets, exId, w.start).map((s) => estimate1RM(s.kg, s.reps, s.rir) ?? 0));
         if (v > peak + 1e-9) {
           peak = v;
           peakAt = w.start;
@@ -205,10 +207,10 @@ export function coachReport({ data, exercises = [], now = Date.now(), weeks = 4,
     L.push(`| 날짜 |${many ? " 헬스장 |" : ""} 세트 |`);
     L.push(`|---|${many ? "---|" : ""}---|`);
     for (const r of rows.slice(-6)) {
-      L.push(`| ${mmdd(r.w.start)} |${many ? ` ${md(gymName(r.w.gymId) || "모름")} |` : ""} ${r.sets.map(setText).join(", ")} |`);
+      L.push(`| ${mmdd(r.w.start)} |${many ? ` ${md(gymName(r.w.gymId) || "모름")} |` : ""} ${r.sets.map((s) => setText(s, ex(exId)?.kind)).join(", ")} |`);
     }
     if (rows.length > 6) L.push(`(그 전 ${rows.length - 6}회 생략)`);
-    const form = rows.slice(-6).map((r) => [mmdd(r.w.start), r.sets.map(formText).filter(Boolean)]).filter(([, t]) => t.length);
+    const form = rows.slice(-6).map((r) => [mmdd(r.w.start), r.sets.map((s) => formText(s, ex(exId)?.kind)).filter(Boolean)]).filter(([, t]) => t.length);
     if (form.length) {
       L.push("");
       L.push("속도 측정 (카메라·센서, 세트마다):");

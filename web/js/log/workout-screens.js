@@ -3,7 +3,7 @@
  */
 import { bodyMapSvg } from "./body.js";
 import {
-  estimate1RM, exerciseHistory, isWorkSet, periodRange, personalRecords, setVolume, workoutSummary,
+  estimate1RM, exerciseHistory, isWorkSet, liftedSets, periodRange, personalRecords, setVolume, workoutSummary,
 } from "./calc.js";
 import { MUSCLES } from "./catalog.js";
 import {
@@ -73,13 +73,14 @@ function renderFocus(w, i) {
   const e = exOf(entry.exId);
   const kind = e?.kind ?? "weight";
   const prs = personalRecords(state.data.workouts, w, gymScoped);
-  const work = entry.sets.filter(isWorkSet);
+  const work = liftedSets(entry.sets.filter(isWorkSet), entry.exId, w.start);
   const volume = work.reduce((sum, x) => sum + setVolume(x), 0);
   const gym = gymFor(w, entry.exId);
   const last = exerciseHistory(state.data.workouts, entry.exId, gym).filter((r) => r.workoutId !== w.id).pop();
   const machine = machineFor(gymOf(w), entry.exId);
   const best1RM = Math.max(0, ...work.map((x) => estimate1RM(x.kg, x.reps, x.rir) ?? 0));
   const maxKg = Math.max(0, ...work.map((x) => x.kg || 0));
+  const helps = work.map((x) => x.assist).filter((v) => typeof v === "number");
   const reps = work.reduce((sum, x) => sum + (x.reps || 0), 0);
   const secs = work.reduce((sum, x) => sum + (x.sec || 0), 0);
   const dashes = w.exercises
@@ -107,7 +108,7 @@ function renderFocus(w, i) {
     <div class="focus-name"><h2>${esc(exName(entry.exId))}${dupTag(w, i)}</h2></div>
     <div class="focus-tools">${camera}${sensorBtn}<button class="btn small cam-inline-btn info-inline-btn" type="button" data-action="info" aria-label="운동 정보"><b aria-hidden="true">ⓘ</b><span>정보</span></button></div>
     ${machine ? `<div class="machine-line">${machine.photo ? `<img src="${machine.photo}" alt="">` : ""}<span><small>${esc(gymOf(w).name)} 기계</small>${esc(machine.name || "사진만 등록됨")}</span></div>` : ""}
-    ${kind !== "time" ? volumeLine(volume, last) : ""}
+    ${kind === "time" ? "" : kind === "assist" && !(state.data.body || []).some((b) => b.kg > 0) ? `<p class="muted small-text">기록 탭에 몸무게를 적으면 든 무게(몸무게 − 보조)와 볼륨도 계산해요.</p>` : volumeLine(volume, last)}
     <details class="memo" ${entry.note ? "open" : ""}><summary>메모</summary>
       <textarea data-note="${i}" rows="2" maxlength="300" placeholder="이 운동 메모 (예: 의자 높이 4, 그립 넓게)">${esc(entry.note ?? "")}</textarea></details>
     ${renderExerciseCard(w, entry, i, prs, true)}
@@ -117,7 +118,11 @@ function renderFocus(w, i) {
       <button type="button" class="link-btn next-ex" data-action="next">${i < w.exercises.length - 1 ? "다음 운동 →" : "목록으로 →"}</button>
     </div>
     <h3 class="sub">현재 기록</h3>
-    <div class="rec-grid">${kind === "weight"
+    <div class="rec-grid">${kind === "assist"
+      ? `<div><b>${helps.length ? kgText(Math.min(...helps)) : "-"}<small>kg</small></b><span>최소 보조</span></div>
+         <div><b>${reps}<small>회</small></b><span>총 횟수</span></div>
+         <div><b>${volume ? fmt(volume, 0) : "-"}<small>kg</small></b><span>총 볼륨</span></div>`
+      : kind === "weight"
       ? `<div><b>${best1RM ? fmt(best1RM, 1) : "-"}<small>kg</small></b><span>1RM 추정</span></div>
          <div><b>${maxKg ? kgText(maxKg) : "-"}<small>kg</small></b><span>최고 무게</span></div>
          <div><b>${fmt(volume, 0)}<small>kg</small></b><span>총 볼륨</span></div>`
@@ -174,7 +179,7 @@ function renderResult() {
       return `<div class="res-ex">${thumb(exOf(entry.exId))}<div class="grow">
         <b>${esc(exName(entry.exId))}${pr ? ' <span class="pr">🏆 PR</span>' : ""}</b>
         ${kind === "weight" ? `<small class="muted">최고 무게 ${kgText(top)}kg · 1RM ${fmt(rm, 1)}kg</small>` : ""}
-        <div class="chips-sets">${work.map((x) => `<span><b>${kind === "time" ? x.sec ?? 0 : kind === "weight" ? kgText(x.kg) : x.reps ?? 0}</b><small>${kind === "time" ? "초" : kind === "weight" ? `${x.reps}회` : "회"}</small></span>`).join("")}</div>
+        <div class="chips-sets">${work.map((x) => `<span><b>${kind === "time" ? x.sec ?? 0 : kind === "reps" ? x.reps ?? 0 : `${kind === "assist" ? "보조 " : ""}${kgText(x.kg)}`}</b><small>${kind === "time" ? "초" : kind === "reps" ? "회" : `${x.reps}회`}</small></span>`).join("")}</div>
       </div></div>`;
     })
     .join("");

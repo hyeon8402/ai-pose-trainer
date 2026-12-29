@@ -65,7 +65,11 @@ function toast(msg, ms = 2500) {
 
 // ---- exercise and direction --------------------------------------------------------
 /** The weight planned for the next set stands in the field. */
-const fillKg = () => ($("kg").value = plannedKg(loadLog(), st.exId) ?? "");
+const fillKg = () => {
+  const data = loadLog();
+  $("kg").value = plannedKg(data, st.exId) ?? "";
+  $("kg").placeholder = findExercise(st.exId, exerciseList(data))?.kind === "assist" ? "보조kg" : "kg";
+};
 
 function initExercise() {
   const data = loadLog();
