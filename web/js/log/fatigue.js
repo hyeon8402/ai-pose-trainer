@@ -93,7 +93,7 @@ export function fatigueCard() {
       : fatigueHint()}</div>
     <details class="tips"><summary>부위별 상태</summary>
       <div class="bars" id="fatigue-bars">${fatigueBars(list)}</div>
-      <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 22시간마다 피로가 절반으로 줄어든다고 보고, 주 근육은 1세트, 보조 근육은 0.5세트로 세요. 힘든 세트 8개를 방금 했으면 100%예요. RIR이 낮을수록(힘들게 할수록) 더 쌓이고, RIR을 안 적으면 RIR 2로 봐요. 18시간 안에 쓴 부위는 낮게 나와도 '회복됨' 대신 '가볍게 씀'으로 보여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>
+      <p class="legend">최근 7일 세트로 계산한 추정치예요. 큰 근육은 약 30시간, 작은 근육은 약 26시간마다 피로가 절반으로 줄어든다고 보고(한계까지 한 세트는 더 천천히), 주 근육은 1세트, 보조 근육은 0.5세트로 세요. 힘든 세트 8개를 방금 했으면 100%예요. RIR이 낮을수록(힘들게 할수록) 더 쌓이고, RIR을 안 적으면 최근 3개월 최고 기록과 무게·횟수를 비교해서 가벼운 세트는 적게 세고, 비교할 기록이 없으면 RIR 2로 봐요. 한계까지 했는지는 알 수 없으니 RIR 0이나 세트 타입 '실패'로 적어 주세요. 18시간 안에 쓴 부위는 낮게 나와도 '회복됨' 대신 '가볍게 씀'으로 보여요. 실제 회복은 잠·식사·컨디션에 따라 달라요.</p>
     </details>
   </section>`;
 }
@@ -144,5 +144,5 @@ function muscleDetail(m, f, at) {
     .map(([id, v]) => `<span class="chip">${esc(exName(id))} ${total ? Math.round((v / total) * 100) : 0}%</span>`).join("");
   return `<div class="row between"><b>${MUSCLES[m].name}</b><span>${Math.round(f.percent)}% · ${recoverText(f, at)}</span></div>
     ${src ? `<div class="chips-line">${src}</div>` : ""}
-    ${f.noRir ? `<span class="muted small-text">RIR을 안 적은 세트 ${f.noRir}개는 RIR 2로 계산했어요</span>` : ""}`;
+    ${f.noRir ? `<span class="muted small-text">${f.guessed ? `RIR을 안 적은 세트 ${f.guessed}개는 최고 기록과 비교해 짐작했어요` : `RIR을 안 적은 세트 ${f.noRir}개는 RIR 2로 계산했어요`}</span>` : ""}`;
 }

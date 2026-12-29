@@ -90,7 +90,7 @@ test("muscle fatigue: builds up, spreads to helpers, then recovers", () => {
   // triceps help (0.5 each): 8 x 0.5 = 4 of a capacity of 6
   assert.ok(Math.abs(right.triceps.percent - (4 / FATIGUE.capacity.small) * 100) < 1);
   assert.equal(right.quads.percent, 0);
-  assert.ok(right.chest.hoursToRecover > 40 && right.chest.hoursToRecover < 60, `${right.chest.hoursToRecover}`);
+  assert.ok(right.chest.hoursToRecover > 55 && right.chest.hoursToRecover < 75, `${right.chest.hoursToRecover}`);
 
   const later = muscleFatigue([w], now + 30 * H); // one half-life for a large muscle
   assert.ok(Math.abs(later.chest.percent - 50) < 1);
@@ -397,3 +397,48 @@ test("AI coach report: dumbbell ranges, sections, gym split, period, goal", asyn
   assert.ok(coachReport({ data, now, weeks: 8 }).includes("100×10"));
   assert.ok(coachReport({ data: { workouts: [] }, now }).includes("완료한 세트가 없어요"));
 });
+
+// ---- fatigue: light sets, sets to failure, small muscles (2026-12-29)
+{
+  const H = 3600e3, now = Date.parse("2026-12-29T12:00:00Z");
+  const S = (kg, reps, n = 4, more = {}) => Array.from({ length: n }, () => ({ kg, reps, done: true, type: "normal", rir: null, ...more }));
+  const W = (id, ago, sets, exId = "bench", more = {}) => ({ id, start: now - ago * H, end: now - ago * H, exercises: [{ exId, sets }], ...more });
+  const chest = (...ws) => muscleFatigue(ws, now).chest;
+  const old = W("old", 24 * 20, S(60, 10, 1));
+  const pct = (sets, ...rest) => Math.round(chest(old, W("a", 0, sets), ...rest).percent);
+
+  test("fatigue: without RIR a light set counts less, a usual one as before", () => {
+    assert.equal(pct(S(60, 10)), 43);
+    assert.ok(pct(S(50, 10)) < 30 && pct(S(50, 10)) > 20, String(pct(S(50, 10))));
+    assert.equal(pct(S(20, 10)), 10);
+    assert.ok(pct(S(20, 10)) < pct(S(40, 10, 4)) + 1);
+    assert.equal(chest(old, W("a", 0, S(20, 10))).hoursToRecover, 0);
+  });
+  test("fatigue: what must never be called light", () => {
+    assert.equal(Math.round(chest(W("a", 0, S(60, 10))).percent), 43, "first time");
+    assert.equal(Math.round(chest(W("z", 24 * 200, S(120, 10, 1)), W("a", 0, S(60, 10))).percent), 43, "a record of long ago");
+    assert.equal(pct(S(20, 10, 4, { type: "drop" })), 43, "drop sets");
+    assert.equal(pct(S(20, 10, 4, { rir: 2 })), 43, "a written RIR wins");
+    assert.equal(pct(S(20, 10, 4, { rir: 5 })), 30, "5+ stays 0.6");
+    const falling = pct([12, 9, 7, 5].map((r) => S(50, r, 1)[0]));
+    assert.ok(falling > 35, `reps going down: ${falling}`);
+    assert.equal(Math.round(muscleFatigue([W("p", 0, S(null, 10), "pushup")], now).chest.percent), 43, "no weight");
+  });
+  test("fatigue: a machine is compared within its gym", () => {
+    const heavy = W("h", 48 * 5, S(150, 10, 1), "leg-press", { gymId: "one" });
+    const at = (gymId) => Math.round(muscleFatigue([heavy, W("a", 0, S(60, 10), "leg-press", { gymId })], now).quads.percent);
+    assert.equal(at("two"), 43);
+    assert.ok(at("one") < 20);
+  });
+  test("fatigue: sets to failure fade slower, and the hour matches the percent", () => {
+    const fail = W("a", 0, S(60, 10, 8, { type: "failure" }));
+    const usual = W("a", 0, S(60, 10, 8, { rir: 0 }));
+    const f = chest(fail);
+    assert.equal(Math.round(f.percent), 100);
+    assert.equal(Math.round(f.hoursToRecover), 65);
+    assert.equal(Math.round(chest(usual).hoursToRecover), 65);
+    const mixed = W("m", 0, [...S(60, 10, 3, { rir: 0 }), ...S(60, 6, 3, { rir: 4 })]);
+    const h = chest(mixed).hoursToRecover;
+    assert.ok(h > 0 && Math.abs(muscleFatigue([mixed], now + h * H).chest.percent - FATIGUE.recoveredBelow) < 0.1);
+  });
+}

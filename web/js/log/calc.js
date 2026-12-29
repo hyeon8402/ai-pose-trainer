@@ -137,42 +137,99 @@ export function personalRecords(workouts, workout, gymScoped = () => false) {
   return keys;
 }
 
+/** A value between the points [[x, y], ...]; flat outside them. */
+function between(points, x) {
+  for (let i = 1; i < points.length; i += 1) {
+    const [[a, ya], [b, yb]] = [points[i - 1], points[i]];
+    if (x <= b) return ya + (yb - ya) * (Math.max(0, x - a) / (b - a));
+  }
+  return points.at(-1)[1];
+}
+/** RIR → how much of a hard set it was. Below 0.6 only for light sets (guessRir), never for a typed "5+". */
+const EFFORT = [[0, 1], [1, 0.95], [2, 0.85], [3, 0.75], [4, 0.65], [5, 0.6], [10, 0.35], [15, 0.2]];
+/** RIR → how much longer or shorter the recovery takes: sets to failure are felt a day longer. */
+const RECOVERY = [[0, 1.25], [1, 1.15], [2, 1], [3, 0.9], [4, 0.8]];
+export const NO_RIR = 2; // a hard set whose RIR was not written down counts as this
+
+/** The RIR that was written down (failure = 0), else null. RIR can be a string (old backups) or junk. */
+function typedRir(set) {
+  if (set.type === "failure") return 0;
+  return rirMissing(set) ? null : Math.min(5, Number(set.rir));
+}
+
 /** How hard a set was, 0..1: sets to failure count fully, easy sets less. */
-export function effort(set) {
-  if (set.type === "failure") return 1;
-  // RIR can arrive as a number, a string (old backups) or junk: anything that is not a
-  // real non-negative number counts as "not entered" (0.85), and halves interpolate.
-  const raw = set.rir;
-  if ((typeof raw !== "number" && typeof raw !== "string") || String(raw).trim() === "") return 0.85;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0) return 0.85;
-  const table = [1, 0.95, 0.85, 0.75, 0.65, 0.6];
-  const x = Math.min(5, n);
-  const i = Math.floor(x);
-  return table[i] + (table[Math.min(5, i + 1)] - table[i]) * (x - i);
+export const effort = (set) => between(EFFORT, typedRir(set) ?? NO_RIR);
+
+/** How many reps would have been possible with `kg` for someone with this estimated 1RM. */
+function repsPossible(kg, best) {
+  let r = 0;
+  while (r < 60 && estimate1RM(kg, r + 1) <= best + 1e-9) r += 1;
+  if (r === 0 || r === 60) return r;
+  const [a, b] = [estimate1RM(kg, r), estimate1RM(kg, r + 1)];
+  return r + (best - a) / (b - a);
+}
+
+/**
+ * RIR of a set without one, from its weight and reps against the best of the last three months.
+ * It only ever finds a set easier than NO_RIR: whether a set went to failure cannot be seen.
+ * Every work set before it in the same exercise costs a rep; fewer reps than the last set with
+ * that weight, or a kind of set that is done tired (drop, super…), is never called easy.
+ * @returns null when there is nothing to compare with
+ */
+export function guessRir(sets, i, best) {
+  const s = sets[i];
+  if (!(best > 0) || !(s.kg > 0) || !(s.reps > 0)) return null;
+  const before = sets.slice(0, i).filter(isWorkSet);
+  const last = before.at(-1);
+  if (s.type && s.type !== "normal") return NO_RIR;
+  if (last && last.kg === s.kg && s.reps < last.reps) return NO_RIR;
+  return Math.max(NO_RIR, repsPossible(s.kg, best) - s.reps - Math.min(4, before.length));
 }
 
 /** True when a set's RIR was left empty (or is unreadable). */
 export const rirMissing = (set) => set.type !== "failure" && !(String(set.rir ?? "").trim() !== "" && Number.isFinite(Number(set.rir)) && Number(set.rir) >= 0);
 
 export const FATIGUE = {
-  halfLifeHours: { large: 30, small: 22 }, // big muscles take longer to recover
+  halfLifeHours: { large: 30, small: 26 }, // small was 22: studies find little difference between muscles
   capacity: { large: 8, small: 8 }, // this many hard sets at once = 100 % (small was 6: four
-  // lateral raises read redder than four bench sets; small muscles already recover faster)
+  // lateral raises read redder than four bench sets; small muscles already recover a little faster)
   recoveredBelow: 30, // percent: under this a muscle counts as recovered
   recentHours: 18, // used this recently: say "lightly used", not "recovered", even under 30 %
   lookbackHours: 7 * 24,
+  bestDays: 90, // a set is compared with the best of this many days: an old record says little about today
 };
+
+/** (exId, workout, exercise) => best estimated 1RM up to that workout, see FATIGUE.bestDays; 0 = none. */
+function bestFinder(workouts) {
+  const known = new Map();
+  return (exId, w, exercise) => {
+    const key = `${exId}|${w.id}`;
+    if (!known.has(key)) {
+      const gym = GYM_SCOPED_EQ.includes(exercise.eq) ? w.gymId ?? "" : null;
+      let best = 0;
+      for (const o of workouts) {
+        if (o.start > w.start || o.start < w.start - FATIGUE.bestDays * 24 * HOUR || !atGym(o, gym)) continue;
+        for (const e of o.exercises || []) {
+          if (e.exId !== exId) continue;
+          for (const s of liftedSets((e.sets || []).filter(isWorkSet), exId, o.start)) best = Math.max(best, estimate1RM(s.kg, s.reps, typedRir(s) ?? 0) ?? 0);
+        }
+      }
+      known.set(key, best);
+    }
+    return known.get(key);
+  };
+}
 
 /**
  * Fatigue per muscle at time `now`, 0..100 (can exceed 100 after a very big session).
  * Each work set adds effort x (1 for primary, 0.5 for secondary muscles), which then
- * halves every half-life. Also returns the hours until each muscle drops below
- * FATIGUE.recoveredBelow.
+ * halves every half-life (longer after sets to failure, shorter after easy ones). Also returns
+ * the hours until each muscle drops below FATIGUE.recoveredBelow.
  */
 export function muscleFatigue(workouts, now, custom = []) {
-  const load = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
-  const info = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, { lastAt: 0, sources: {}, noRir: 0 }]));
+  const load = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, []])); // [[what is left now, half-life]]
+  const bestOf = bestFinder(workouts);
+  const info = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, { lastAt: 0, sources: {}, noRir: 0, guessed: 0 }]));
   const valid = (t) => typeof t === "number" && Number.isFinite(t) && t >= 0;
   for (const w of workouts) {
     for (const entry of w.exercises || []) {
@@ -182,37 +239,51 @@ export function muscleFatigue(workouts, now, custom = []) {
       const shares = new Map();
       for (const m of exercise.secondary || []) shares.set(m, 0.5);
       for (const m of exercise.primary || []) shares.set(m, 1);
-      for (const s of entry.sets || []) {
+      let lifted = null; // what the sets really were, only worked out when needed
+      for (const [si, s] of (entry.sets || []).entries()) {
         if (!isWorkSet(s)) continue;
         const at = [s.doneAt, w.end, w.start].find(valid);
         if (at === undefined) continue;
         const age = (now - at) / HOUR;
         if (age < 0 || age > FATIGUE.lookbackHours) continue;
-        const e = effort(s);
         const missing = rirMissing(s);
+        let guess = null;
+        if (missing && ["weight", "assist"].includes(exercise.kind ?? "weight")) {
+          lifted ??= liftedSets(entry.sets, entry.exId, w.start);
+          guess = guessRir(lifted, si, bestOf(entry.exId, w, exercise));
+        }
+        const rir = typedRir(s) ?? guess ?? NO_RIR;
         for (const [muscle, share] of shares) {
           if (!(muscle in load)) continue;
-          const size = MUSCLES[muscle].large ? "large" : "small";
-          const add = e * share * 0.5 ** (age / FATIGUE.halfLifeHours[size]);
-          load[muscle] += add;
+          const half = FATIGUE.halfLifeHours[MUSCLES[muscle].large ? "large" : "small"] * between(RECOVERY, rir);
+          const add = between(EFFORT, rir) * share * 0.5 ** (age / half);
+          load[muscle].push([add, half]);
           const i = info[muscle];
           i.lastAt = Math.max(i.lastAt, at);
           i.sources[entry.exId] = (i.sources[entry.exId] || 0) + add;
           if (missing) i.noRir++;
+          if (guess !== null) i.guessed++;
         }
       }
     }
   }
   const result = {};
-  for (const [m, value] of Object.entries(load)) {
-    const size = MUSCLES[m].large ? "large" : "small";
-    const percent = (value / FATIGUE.capacity[size]) * 100;
-    const hoursToRecover =
-      percent > FATIGUE.recoveredBelow
-        ? FATIGUE.halfLifeHours[size] * Math.log2(percent / FATIGUE.recoveredBelow)
-        : 0;
-    const { lastAt, sources, noRir } = info[m];
-    result[m] = { percent, hoursToRecover, lastAt, sources, noRir };
+  for (const [m, parts] of Object.entries(load)) {
+    const full = FATIGUE.capacity[MUSCLES[m].large ? "large" : "small"];
+    const at = (hours) => (parts.reduce((sum, [v, half]) => sum + v * 0.5 ** (hours / half), 0) / full) * 100;
+    const percent = at(0);
+    // each part fades at its own speed: look for the hour
+    let [lo, hi] = [0, 0];
+    if (percent > FATIGUE.recoveredBelow) {
+      hi = 24;
+      while (at(hi) > FATIGUE.recoveredBelow) hi *= 2;
+      for (let k = 0; k < 24; k += 1) {
+        const mid = (lo + hi) / 2;
+        if (at(mid) > FATIGUE.recoveredBelow) lo = mid;
+        else hi = mid;
+      }
+    }
+    result[m] = { percent, hoursToRecover: hi, ...info[m] };
   }
   return result;
 }
