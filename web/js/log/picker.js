@@ -1,6 +1,7 @@
 /**
  * Exercise picker: filters, list, ticking several, and putting the choice into the workout.
  */
+import { josa } from "./calendar/text.js";
 import { previousSets } from "./calc.js";
 import { EQUIPMENT, MUSCLES, MUSCLE_GROUPS, inMuscleGroup } from "./catalog.js";
 import { newId, normalizeSet } from "./store.js";
@@ -155,14 +156,14 @@ function renderPickAdd() {
   const n = state.pickSelected.length;
   btn.hidden = n === 0;
   $("pick-undo").hidden = n === 0;
-  btn.textContent = state.pickTarget === "routine" ? `루틴에 ${n}개 담기` : `＋ ${n} 운동 추가`;
+  btn.textContent = state.pickTarget === "routine" ? `루틴에 ${n}개 담기` : `＋ 운동 ${n}개 추가`;
 }
 
 /** Tap an exercise: it goes to the end of the order — again if it is already there. */
 export function togglePick(id) {
   const before = state.pickSelected.filter((x) => x === id).length;
   state.pickSelected.push(id);
-  if (before) toast(`${exName(id)}을(를) 한 번 더 담았어요 (${before + 1}번째) · 숫자를 누르면 빠져요`);
+  if (before) toast(`${josa(exName(id), "을를")} 한 번 더 담았어요 (${before + 1}번째) · 숫자를 누르면 빠져요`);
   renderPickList();
 }
 

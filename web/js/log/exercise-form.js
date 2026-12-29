@@ -1,6 +1,8 @@
 /**
  * Adding, editing, hiding and deleting an exercise.
  */
+import { josa } from "./calendar/text.js";
+import { KINDS, builtInEdit } from "./share/list.js";
 import { askConfirm } from "../ask.js";
 import { EQUIPMENT, MUSCLES, builtInExercise, partFor } from "./catalog.js";
 import { mediaUrl, putMedia } from "./media.js";
@@ -10,8 +12,6 @@ import {
 } from "./core.js";
 import { openPicker, usage } from "./picker.js";
 import { openManage } from "./manage.js";
-
-const KINDS = [["weight", "무게 × 횟수"], ["assist", "보조 무게 × 횟수"], ["reps", "오직 횟수만"], ["time", "오직 시간만"]];
 
 /**
  * Form for a new exercise (id null) or an existing one, laid out like the custom-exercise
@@ -188,7 +188,7 @@ export async function saveExercise() {
   const values = readExerciseForm();
   if (!values.name) return toast("이름을 입력해 주세요");
   const clash = exList().find((e) => e.id !== id && !e.deleted && e.name.replace(/\s/g, "") === values.name.replace(/\s/g, ""));
-  if (clash && !(await askConfirm(`'${clash.name}'이(가) 이미 있어요. 그래도 저장할까요?`))) return;
+  if (clash && !(await askConfirm(`${josa(`'${clash.name}'`, "이가")} 이미 있어요. 그래도 저장할까요?`))) return;
   if (!id) {
     const exercise = { id: `custom-${newId()}`, ...values };
     state.data.customExercises.push(exercise);
@@ -203,12 +203,8 @@ export async function saveExercise() {
     Object.assign(own, values);
   } else {
     // built-in: keep only what differs from the original
-    const original = builtInExercise(id);
-    const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-    const edit = {};
-    for (const key of ["name", "part", "kind", "eq", "imgFrom"]) if ((values[key] ?? null) !== (original[key] ?? null)) edit[key] = values[key];
-    for (const key of ["primary", "secondary"]) if (!same(values[key], original[key])) edit[key] = values[key];
-    if (Object.keys(edit).length) state.data.exerciseEdits[id] = edit;
+    const edit = builtInEdit(id, values);
+    if (edit) state.data.exerciseEdits[id] = edit;
     else delete state.data.exerciseEdits[id];
   }
   saveFolders(id);
@@ -248,11 +244,11 @@ export async function deleteExercise() {
   const used = usage().get(id) || 0;
   if (used) {
     // keep it so old records still show its name, but remove it everywhere else
-    if (!(await askConfirm(`'${own.name}'은(는) ${used}번 기록돼 있어요. 목록에서 지울까요? 지난 기록은 그대로 남아요.`))) return;
+    if (!(await askConfirm(`${josa(`'${own.name}'`, "은는")} ${used}번 기록돼 있어요. 목록에서 지울까요? 지난 기록은 그대로 남아요.`))) return;
     own.deleted = true;
     state.data.hiddenExercises = [...new Set([...state.data.hiddenExercises, id])];
   } else {
-    if (!(await askConfirm(`'${own.name}'을(를) 지울까요?`))) return;
+    if (!(await askConfirm(`${josa(`'${own.name}'`, "을를")} 지울까요?`))) return;
     state.data.customExercises = state.data.customExercises.filter((e) => e !== own);
     state.data.hiddenExercises = state.data.hiddenExercises.filter((h) => h !== id);
   }

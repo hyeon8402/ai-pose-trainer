@@ -7,7 +7,7 @@ import {
 import { esc, exList, exName, exOf, fmt, folders, state } from "./core.js";
 import { gymScoped } from "./gyms.js";
 import { bodyStatsCard } from "./history.js";
-import { amount, groupBars, lineChart, moreLess, periodChart, runChart, seg, verb } from "./charts.js";
+import { amount, groupBars, lineChart, moreLess, periodChart, runChart, seg, than, verb } from "./charts.js";
 import { fatigueCard } from "./fatigue.js";
 
 // ---- stats tab ------------------------------------------------------------------
@@ -123,14 +123,14 @@ export function renderStats() {
   <section class="card">
     <span class="eyebrow">CUMULATIVE TREND</span>
     <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(curRun[today])}</b> ${verb[st.metric]}<br>
-      <span class="muted">지난${unitName} ${dayName}보다 ${moreLess(curRun[today] - sameDayPrev)}</span></p>
+      <span class="muted">지난${unitName} ${dayName}${than(curRun[today] - sameDayPrev)} ${moreLess(curRun[today] - sameDayPrev)}</span></p>
     ${runChart(curRun, prevRun, today, week, prevDays)}
     <div class="chart-legend"><span><i class="c-cur line"></i>이번 ${unitName}</span><span><i class="c-prev line"></i>지난${unitName}</span></div>
   </section>
   <section class="card">
     <div class="row between"><h2>기간별 추이</h2>${seg("periods", [[3, "3"], [6, "6"], [9, "9"], [12, "12"]], st.periods)}</div>
     <p class="headline">${groupLabel}이번 ${unitName}에 <b class="gold">${amount(series[series.length - 1].value)}</b> ${verb[st.metric]}<br>
-      <span class="muted">지난 ${past.length}${week ? "주" : "개월"} 평균보다 ${moreLess(series[series.length - 1].value - average)}</span></p>
+      <span class="muted">지난 ${past.length}${week ? "주" : "개월"} 평균${than(series[series.length - 1].value - average)} ${moreLess(series[series.length - 1].value - average)}</span></p>
     ${periodChart(series, average, week)}
     <div class="chart-legend"><span><i class="c-avg"></i>평균</span></div>
   </section>

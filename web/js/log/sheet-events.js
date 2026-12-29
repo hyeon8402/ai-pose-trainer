@@ -16,6 +16,7 @@ import { openSettings } from "./settings.js";
 import { workoutSheetActions } from "./sheet-workout.js";
 import { exerciseSheetActions } from "./sheet-exercise.js";
 import { settingsSheetActions } from "./sheet-settings.js";
+import { shareSheetActions } from "./share/sheet.js";
 
 sheet.addEventListener("click", (event) => {
   if (event.target === sheet) closeSheet(); // tap outside
@@ -31,7 +32,7 @@ sheet.addEventListener("close", () => {
 });
 
 // data-sheet="…" buttons by name
-const ACTIONS = { ...workoutSheetActions, ...exerciseSheetActions, ...settingsSheetActions };
+const ACTIONS = { ...workoutSheetActions, ...exerciseSheetActions, ...settingsSheetActions, ...shareSheetActions };
 sheetBody.addEventListener("click", (event) => {
   const gh = event.target.closest("[data-ghsha]");
   if (gh) return ghRestore(gh.dataset.ghsha);

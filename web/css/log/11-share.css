@@ -1,0 +1,27 @@
+/* 운동 목록 한꺼번에: out as text or zip, and back in (js/log/share/) */
+.add-row { display: flex; gap: 8px; }
+.add-row .add-custom { flex: 1 1 auto; min-width: 0; }
+.add-many { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: none; color: var(--text-secondary); font: inherit; font-size: .9rem; font-weight: 700; white-space: nowrap; }
+.sh-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: 18px; background: #1b202b; }
+.sh-card h3, .sh-group h3 { margin: 0; font-size: 1rem; }
+.sh-card .legend { margin: 0; }
+.sh-opts, .sh-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.6em, 100%), 1fr)); gap: 8px; }
+.sh-opt { padding: 12px; border: 1.5px solid var(--border-default); border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; }
+.sh-opt b, .sh-opt small { display: block; }
+.sh-opt small { margin-top: 3px; color: var(--text-secondary); }
+.sh-opt.on { border-color: #ff5a3c; background: rgba(255, 90, 60, .12); }
+.sh-opt:disabled { opacity: .5; }
+.sh-btns .btn { padding-left: 6px; padding-right: 6px; font-size: .95rem; }
+#share-text { width: 100%; box-sizing: border-box; min-height: 6.5em; padding: 12px; resize: vertical; font-family: inherit; font-size: .95rem; }
+.sh-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.sh-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 14px; background: #1b202b; overflow-wrap: anywhere; }
+.sh-row .grow { min-width: 0; }
+.sh-row input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #ff5a3c; }
+.sh-row img { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; }
+.sh-row small { display: block; margin-top: 3px; color: var(--text-secondary); line-height: 1.4; }
+.sh-row:has(input:not(:checked)) > .grow { opacity: .5; }
+.sh-bad p { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(251, 191, 36, .1); color: #f5d48a; font-size: .9rem; overflow-wrap: anywhere; }
+.sh-scroll { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+.sh-scroll > .legend, .sh-scroll > .muted { margin: 0; }
+.sh-foot { display: grid; padding-top: 6px; }
+.sh-done { margin: 0; font-size: 1.1rem; font-weight: 800; }

@@ -108,6 +108,7 @@ export function openSettings(page = "list") {
       <input type="file" id="import-file" accept="application/json,.json" hidden>
       <div class="gh-box" id="gh-box"></div>
     </section>
+    <div class="set-list"><button class="menu-row" type="button" data-sheet="share-open-set"><span class="grow"><b>운동 목록 한꺼번에</b><small>운동 종류·폴더만 내보내고 불러오기 · AI와 함께 정리하기</small></span>${chev}</button></div>
     <div class="set-danger">
       <button class="btn set-danger-btn" type="button" data-sheet="wipe">기록 삭제 관리…</button>
     </div>`);

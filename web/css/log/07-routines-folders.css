@@ -130,7 +130,9 @@
   align-items: center;
   gap: 6px;
 }
+.folder-title-line > :not(b) { flex: none; }
 .folder-title-line b {
+  min-width: 0;
   font-size: 0.95rem;
   font-weight: 800;
   white-space: nowrap;

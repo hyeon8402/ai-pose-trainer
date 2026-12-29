@@ -1,6 +1,7 @@
 /**
  * Taps on a workout: every data-action button.
  */
+import { josa } from "./calendar/text.js";
 import { askConfirm } from "../ask.js";
 import { personalRecords } from "./calc.js";
 import { MUSCLES } from "./catalog.js";
@@ -167,7 +168,7 @@ export function onWorkoutClick(target) {
     case "edit-done":
       return finishEdit();
     case "remove-exercise":
-      if (entry) askConfirm(`${exName(entry.exId)}을(를) ${state.editId ? "이 기록" : "오늘 운동"}에서 뺄까요?`).then((yes) => {
+      if (entry) askConfirm(`${josa(exName(entry.exId), "을를")} ${state.editId ? "이 기록" : "오늘 운동"}에서 뺄까요?`).then((yes) => {
         if (!yes) return;
         w.exercises.splice(ei, 1);
         persist(true);

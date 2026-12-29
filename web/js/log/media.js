@@ -24,6 +24,7 @@ async function run(mode, action) {
     const result = action(tx.objectStore(STORE));
     tx.oncomplete = () => resolve(result && "result" in result ? result.result : undefined);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("no room")); // a full phone ends here, not in onerror
   });
 }
 

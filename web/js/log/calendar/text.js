@@ -5,7 +5,7 @@ import { dowOf, holidayOf } from "../plan.js";
 
 /** The right particle after a Korean word: josa("회식", "을를") = "회식을". */
 export const josa = (word, pair) => {
-  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  const c = (word.replace(/['")\]]+$/, "").at(-1) ?? "").charCodeAt(0) - 0xac00; // the sign after it is not read out
   const last = c >= 0 && c < 11172 ? c % 28 : -1; // -1: not Hangul
   if (last < 0) return `${word}${pair === "으로" ? "(으)로" : `${pair[0]}(${pair[1]})`}`;
   if (pair === "으로") return `${word}${last && last !== 8 ? "으로" : "로"}`;

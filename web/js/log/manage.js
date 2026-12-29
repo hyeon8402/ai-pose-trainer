@@ -31,7 +31,8 @@ export function openManage(fromPicker) {
     <div class="filter-row r2" id="manage-row2"></div>
     <div class="filter-row r3" id="manage-row3"></div>
     <div id="folder-bar"></div>
-    <button class="add-custom" type="button" data-sheet="new"><span>+</span> 커스텀 운동 추가</button>
+    <div class="add-row"><button class="add-custom" type="button" data-sheet="new"><span>+</span> 커스텀 운동 추가</button>
+      <button class="add-many" type="button" data-sheet="share-open" aria-label="운동 목록 한꺼번에 내보내기·불러오기">⇅ 한꺼번에</button></div>
     <div class="pick-scroll" id="manage-scroll"><div class="pick-rows" id="manage-list"></div></div>`, "tall");
   renderManageFilters();
   renderManageList();

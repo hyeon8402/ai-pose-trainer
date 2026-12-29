@@ -19,7 +19,7 @@ select.field {
 .grow { flex: 1; }
 .chips-line { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { background: var(--panel-2); border-radius: 999px; padding: 3px 10px; font-size: 0.8rem; color: var(--muted); }
-.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { background: var(--panel-2); border-radius: 12px; padding: 8px 10px; }
 .stat b { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 0.75rem; color: var(--muted); }
@@ -127,7 +127,7 @@ button.rest-time { background: none; border: 0; color: inherit; padding: 0; text
 .chart .dot.best { fill: #ffd166; }
 .chart .grid { stroke: #2a303c; stroke-width: 1; }
 .bars { display: grid; gap: 6px; }
-.bar-row { display: grid; grid-template-columns: 64px 1fr 34px; gap: 8px; align-items: center; font-size: 0.85rem; }
+.bar-row { display: grid; grid-template-columns: max(64px, 3.9rem) 1fr max(34px, 2.6rem); gap: 8px; align-items: center; font-size: 0.85rem; }
 .bar-row .bar { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; }
 .bar-row .bar div { height: 100%; background: var(--accent); }
 .bar-row b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -186,6 +186,7 @@ button.rest-time { background: none; border: 0; color: inherit; padding: 0; text
 .thumb.none { background: var(--panel-2); display: inline-grid; place-items: center; font-size: 1.4rem; }
 
 .thumb.hero { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 14px; }
+.thumb.hero.none { display: grid; font-size: 4rem; }
 .thumb.hero img { object-fit: contain; background: #fff; }
 .thumb-btn { padding: 0; border: 0; background: none; border-radius: 10px; flex: none; line-height: 0; }
 .ex-head .thumb { width: 44px; height: 44px; }
@@ -225,7 +226,7 @@ select.pill option { color: var(--text); background: var(--panel); }
 .chart-legend i.line { height: 4px; }
 .chart-legend .c-cur.line { background: #ff5a3c; }
 .chart-legend .c-avg { background: repeating-linear-gradient(90deg, #e0533c 0 5px, transparent 5px 9px); height: 3px; }
-.chart-legend .c-rprev { background: #f08a2a; }
+.chart-legend .c-rprev { background: #8b95a5; }
 .time-label { text-align: center; margin: 4px 0 0; }
 .time-slider { width: 100%; accent-color: #ff5a3c; height: 28px; }
 .tips summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0; }

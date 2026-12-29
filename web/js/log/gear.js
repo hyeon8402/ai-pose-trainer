@@ -8,7 +8,7 @@ import { FOLDER_SVG, ICON, esc, folderColor, toast } from "./core.js";
 import { MACHINE_GEAR } from "./gyms.js";
 
 /** Shrink a photo to at most 720 px on its long side as a JPEG (a machine photo, ~60–120 KB). */
-async function shrinkPhoto(file, max = 720) {
+export async function shrinkPhoto(file, max = 720) {
   try {
     const bmp = await createImageBitmap(file);
     const k = Math.min(1, max / Math.max(bmp.width, bmp.height));

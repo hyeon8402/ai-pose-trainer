@@ -42,7 +42,7 @@ function renderEdit() {
   </section>
   ${w.exercises.map((entry, ei) => renderExerciseCard(w, entry, ei, prs)).join("")}
   <p class="legend edit-tip">✓ 체크를 해제한 세트는 '수정 완료'를 누르면 기록에서 제외됩니다.</p>
-  <div class="bottom-action two">
+  <div class="bottom-action two main-last">
     <button class="btn add-routine" type="button" data-action="pick">＋ 운동 추가</button>
     <button class="btn free" type="button" data-action="edit-done">✓ 수정 완료</button>
   </div>`;

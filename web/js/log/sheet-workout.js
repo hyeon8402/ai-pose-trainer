@@ -1,6 +1,7 @@
 /**
  * Sheet buttons (data-sheet="…") about the running workout, a record, a routine, a set and the rest.
  */
+import { josa } from "./calendar/text.js";
 import { askConfirm } from "../ask.js";
 import { $, active, closeSheet, cur, persist, render, restText, setTab, state, toast } from "./core.js";
 import { showExercise } from "./exercise-info.js";
@@ -98,6 +99,6 @@ export const workoutSheetActions = {
     closeSheet();
     if (t) startRest(t);
     else stopRest();
-    toast(`기본 휴식 시간을 ${restText(t)}(으)로 바꿨어요`);
+    toast(`기본 휴식 시간을 ${josa(restText(t), "으로")} 바꿨어요`);
   },
 };

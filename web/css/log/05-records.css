@@ -39,6 +39,7 @@
   padding-right: 30px;
 }
 .w-date {
+  white-space: nowrap;
   font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.01em;

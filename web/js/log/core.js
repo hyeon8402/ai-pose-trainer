@@ -72,7 +72,7 @@ export const cur = () => (state.editId ? state.data.workouts.find((w) => w.id ==
 export const restOf = (entry) => entry?.rest ?? state.data.settings.restSeconds;
 /** Rest after one set: the set's own time if it has one, else the exercise's. */
 export const restAfter = (entry, set) => (typeof set?.rest === "number" ? set.rest : restOf(entry));
-const PART_ICON = { 가슴: "🫁", 등: "🔙", 어깨: "🤷", 팔: "💪", 하체: "🦵", 복근: "🧱", 유산소: "🏃" };
+const PART_ICON = { 가슴: "🫁", 어깨: "🤷", 팔: "💪", 하체: "🦵", 복근: "🧱", 유산소: "🏃" };
 
 /** Picture of an exercise: the user's own photo/GIF, else the two built-in photos taking turns. */
 export function thumb(e, cls = "thumb") {

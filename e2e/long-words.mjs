@@ -64,6 +64,18 @@ for (const [w, fz] of [[360, 130], [412, 130], [412, 100]]) {
   const mod = (file, name, ...a) => p.evaluate(async ([file, name, a]) => { (await import(file))[name](...a); }, [file, name, a]);
   await p.goto("http://localhost:8783/index.html");
   await p.waitForTimeout(500);
+  const go = (o) => p.evaluate(async (o) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); const { state, render } = await import("/js/log/core.js"); Object.assign(state, { editId: null, resultId: null }, o); render(); }, o);
+  await step("운동 결과", () => go({ tab: "workout", resultId: "a" }));
+  await step("종목", () => go({ tab: "exercise" }));
+  await step("헬스장 고르기", async () => {
+    await go({ tab: "workout" });
+    await p.evaluate(async () => { const { state } = await import("/js/log/core.js"); import("/js/log/gyms.js").then((g) => g.chooseGym(state.data.workouts[0])); });
+    await p.waitForSelector(".ask-opt");
+    const cut = await p.evaluate(() => { const l = document.querySelector(".ask-list"); return l.scrollWidth - l.clientWidth; });
+    if (cut > 1) throw new Error(`rows cut off by ${cut}px`);
+  });
+  await p.reload();
+  await p.waitForTimeout(400);
   for (const t of ["workout", "history", "calendar", "stats", "exercise"]) await step(`tab ${t}`, () => tab(t));
   await tab("calendar");
   await step("day sheet", () => p.click(".pl-day.today"));

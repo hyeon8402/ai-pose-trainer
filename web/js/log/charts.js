@@ -19,7 +19,7 @@ export function lineChart(rows, key, form = false) {
     lo -= 1;
   }
   const span = hi - lo;
-  lo -= span * 0.1;
+  lo = Math.min(...values) >= 0 ? Math.max(0, lo - span * 0.1) : lo - span * 0.1; // no "-4 kg" on the axis
   hi += span * 0.1;
   const x = (i) => pad.l + (i / (pts.length - 1)) * (W - pad.l - pad.r);
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
@@ -34,7 +34,7 @@ export function lineChart(rows, key, form = false) {
     .join("");
   const labelEvery = Math.ceil(pts.length / 5);
   const labels = pts
-    .map((r, i) => (i % labelEvery === 0 || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === pts.length - 1 ? "end" : "middle"}">${new Date(r.date).getMonth() + 1}/${new Date(r.date).getDate()}</text>` : ""))
+    .map((r, i) => ((i % labelEvery === 0 && x(pts.length - 1) - x(i) > 50) || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === pts.length - 1 ? "end" : "middle"}">${new Date(r.date).getMonth() + 1}/${new Date(r.date).getDate()}</text>` : ""))
     .join("");
   const dots = pts
     .map((r, i) => `<circle class="dot ${r[key] === top ? "best" : ""}" cx="${x(i)}" cy="${y(r[key])}" r="${r[key] === top ? 5 : 3.5}"><title>${form ? axis(r[key]) : fmt(r[key])}</title></circle>`)
@@ -50,6 +50,8 @@ const UNIT = { volume: "kg", sets: "세트", reps: "회" };
 const short = (v) => (v >= 10000 ? `${fmt(v / 1000, 0)}k` : v >= 1000 ? `${fmt(v / 1000, 1)}k` : fmt(v, 0));
 export const amount = (v, metric = state.st.metric) => `${Math.round(v).toLocaleString("ko-KR")}${UNIT[metric]}`;
 export const verb = { volume: "들었어요", sets: "했어요", reps: "했어요" };
+/** "지난주보다 3kg 더" but "지난주와 똑같이". */
+export const than = (diff) => (Math.abs(diff) < 0.5 ? "과" : "보다");
 export function moreLess(diff, metric = state.st.metric) {
   if (Math.abs(diff) < 0.5) return `<b>똑같이</b> ${verb[metric]}`;
   return diff > 0

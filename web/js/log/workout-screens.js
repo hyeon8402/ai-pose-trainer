@@ -191,7 +191,7 @@ function renderResult() {
         <h2>${workoutTitle(w)}</h2>
         <span class="muted small-text">${dateText(w.start, true)}</span>
       </div>
-      <span class="nth-badge">#${nth}번째 기록</span>
+      <span class="nth-badge">${nth}번째 기록</span>
     </div>
     <div class="target-map">${bodyMapSvg(targetMap(w), state.data.settings.bodyStyle)}</div>
     <div class="res-grid">
@@ -212,7 +212,7 @@ function renderResult() {
     <div class="stars">${[1, 2, 3, 4, 5].map((v) => `<button type="button" class="${(w.rating ?? 0) >= v ? "on" : ""}" data-action="rate" data-v="${v}" aria-label="${v}점">★</button>`).join("")}</div>
     <textarea id="w-note" rows="3" maxlength="500" placeholder="운동을 마치며 느낀 점을 메모해 보세요.">${esc(w.note ?? "")}</textarea>
   </section>
-  <div class="bottom-action two">
+  <div class="bottom-action two main-last">
     <button class="btn add-routine" type="button" data-goto="history">기록 보기</button>
     <button class="btn free" type="button" data-action="result-home">→ 홈으로</button>
   </div>`;

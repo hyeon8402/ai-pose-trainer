@@ -1,6 +1,7 @@
 /**
  * Swipes and drags on the main screen: next exercise, copy or delete a set, reorder.
  */
+import { josa } from "./calendar/text.js";
 import { askConfirm } from "../ask.js";
 import { normalizeSet } from "./store.js";
 import { $, active, cur, exName, persist, render, state, toast, view } from "./core.js";
@@ -166,7 +167,7 @@ const endOvSwipe = async () => {
   navigator.vibrate?.(25);
   persist(true);
   render();
-  toast(`${exName(entry.exId)}을(를) 뺐어요 · 여기를 누르면 되돌려요`, 4500);
+  toast(`${josa(exName(entry.exId), "을를")} 뺐어요 · 여기를 누르면 되돌려요`, 4500);
   state.undoFn = () => w.exercises.splice(Math.min(ei, w.exercises.length), 0, entry);
 };
 view.addEventListener("touchend", endOvSwipe);
