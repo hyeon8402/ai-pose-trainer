@@ -92,7 +92,7 @@ test("muscle fatigue: builds up, spreads to helpers, then recovers", () => {
   assert.equal(right.quads.percent, 0);
   assert.ok(right.chest.hoursToRecover > 55 && right.chest.hoursToRecover < 75, `${right.chest.hoursToRecover}`);
 
-  const later = muscleFatigue([w], now + 30 * H); // one half-life for a large muscle
+  const later = muscleFatigue([w], now + 37.5 * H); // one half-life of a large muscle after sets to failure (30 h x 1.25)
   assert.ok(Math.abs(later.chest.percent - 50) < 1);
   assert.ok(muscleFatigue([w], now + 8 * 24 * H).chest.percent === 0); // older than a week
   // warm-ups and unfinished sets do not tire you
