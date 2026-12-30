@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppInstallerPlugin.class);
         registerPlugin(MediaSaverPlugin.class);
         registerPlugin(PoseFilesPlugin.class);
+        registerPlugin(RestAlarmPlugin.class);
         super.onCreate(savedInstanceState);
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         updateCacheMode(cm);

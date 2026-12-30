@@ -1,8 +1,10 @@
 /**
  * Rest timer between sets: the bar at the bottom, its sheet, and the alarm (which also rings with
- * the screen off or in another app).
+ * the screen off or in another app: in our app Android rings it, in Chrome a sound file does).
  */
-import { $, clock, openSheet, state } from "./core.js";
+import { restAlarm } from "../native.js";
+import { $, active, clock, exName, openSheet, state, toast } from "./core.js";
+import { nextStep } from "./dock.js";
 import { durationWheels, initWheels } from "./wheels.js";
 
 // ---- rest timer -----------------------------------------------------------------
@@ -24,6 +26,7 @@ export function startRest(seconds = state.data.settings.restSeconds, set = null)
   if (!seconds) return;
   unlockAudio();
   begin({ end: Date.now() + seconds * 1000, total: seconds, alerted: false, set });
+  restAlarm?.ask();
 }
 
 /** The page was opened again (new screens, back from the camera or the sensor): the rest goes on. */
@@ -75,11 +78,12 @@ function tickRest() {
   // when the background sound file is playing it already holds the ticks and the alarm
   if (left > 0 && whole <= 3 && r.ticked !== whole && !r.alerted) {
     r.ticked = whole;
-    if (!r.bg) tick();
+    if (!r.bg || r.native) tick();
   }
   if (left <= 0 && !r.alerted) {
     r.alerted = true;
-    if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
+    // r.native: Android rings and vibrates
+    if (!r.native && !alarmOff() && navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
     if (!r.bg) beep();
   }
   if (left < -FORGOTTEN) stopRest(); // forgotten timer: hide it after two minutes
@@ -88,6 +92,8 @@ function tickRest() {
 // Phones only let a page play sound after a tap, so the sound is switched on when a rest
 // starts (always from a tap) and then plays by itself when the rest ends.
 const ALARM_LEVELS = { low: 0.35, mid: 0.7, high: 1 };
+/** 끔 (neither sound nor vibration); without a sound it still vibrates otherwise. */
+const alarmOff = () => Boolean(state.data.settings.alarmOff) && !state.data.settings.sound;
 function alarmLevel() {
   if (!state.data.settings.sound) return 0;
   return ALARM_LEVELS[state.data.settings.alarmVolume] ?? ALARM_LEVELS.high;
@@ -185,9 +191,39 @@ function buildAlarmWav(secondsLeft, level) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+/** For the notification: "벤치프레스 2세트 · 60kg × 8". */
+function nextText() {
+  const w = active();
+  if (!w || state.focus === null || !w.exercises[state.focus]) return "";
+  const step = nextStep(w, state.focus);
+  if (step.action === "finish") return "모든 세트를 마쳤어요";
+  if (step.action === "focus") return `다음: ${exName(w.exercises[step.ei].exId)}`;
+  return `다음: ${exName(w.exercises[state.focus].exId)} ${step.label.replace(/^✓ | 완료$/g, "")}${step.small ? ` · ${step.small}` : ""}`;
+}
+
+/** Android rings it, whatever happens to this page. */
+function setNativeAlarm(secondsLeft, level) {
+  const rest = state.rest;
+  rest.bg = rest.native = true;
+  restAlarm.set({ inMs: Math.max(1, secondsLeft * 1000), level, vibrate: true, title: "휴식 끝", text: nextText() }).then(
+    (r) => {
+      if (level && r?.volume === 0) toast("폰의 알람 음량이 0이라 소리가 안 나요. 볼륨 버튼 → 알람 음량을 올려 주세요", 5000);
+    },
+    () => {
+      if (state.rest !== rest) return;
+      rest.native = false; // this page has to do it
+      rest.bg = false;
+    },
+  );
+}
+
 function playRestSound(secondsLeft) {
   stopRestSound();
   const level = alarmLevel();
+  if (restAlarm && state.rest) {
+    if (!alarmOff()) setNativeAlarm(secondsLeft, level);
+    return;
+  }
   if (!level || !state.data.settings.bgAlarm || !state.rest) return;
   try {
     restSoundUrl = URL.createObjectURL(buildAlarmWav(secondsLeft, level));
@@ -213,12 +249,28 @@ function playRestSound(secondsLeft) {
 }
 
 function stopRestSound() {
-  if (state.rest) state.rest.bg = false;
+  if (state.rest) state.rest.bg = state.rest.native = false;
+  restAlarm?.cancel();
   restSound.pause();
   restSound.removeAttribute("src");
   restSound.load();
   if (restSoundUrl) URL.revokeObjectURL(restSoundUrl);
   restSoundUrl = null;
+}
+
+/** The sound was changed in the settings while a rest is going on. */
+export function refreshAlarm() {
+  if (state.rest && !state.rest.alerted) playRestSound((state.rest.end - Date.now()) / 1000);
+}
+
+/** 설정 → ▶ 듣기: what the end of a rest will be like. */
+export function testAlarm() {
+  if (alarmOff()) return;
+  if (!restAlarm) return alarmLevel() ? beep() : navigator.vibrate?.([400, 150, 400, 150, 400]);
+  restAlarm.test({ level: alarmLevel(), vibrate: true }).then(
+    (r) => alarmLevel() && r?.volume === 0 && toast("폰의 알람 음량이 0이에요. 볼륨 버튼 → 알람 음량을 올려 주세요", 5000),
+    () => beep(),
+  );
 }
 
 /** 3, 2, 1 seconds left: one short tick each. */

@@ -12,6 +12,8 @@
 //               (MediaSaverPlugin, app-7 and later; older apps: the share sheet)
 //   pictures, PDFs  saveFile(): a picture into the gallery (album "AI PT"), a PDF into the
 //               Download folder (apps built since 2026-12-28; older ones: the share sheet)
+//   rest alarm  restAlarm: the end of a rest is rung by Android, also when the app sleeps in
+//               the background (RestAlarmPlugin, apps built since 2026-12-31)
 //   share       navigator.share → the app's share sheet
 //   window.open another site → opened by Android (browser, or the ChatGPT / Gemini app)
 
@@ -231,6 +233,26 @@ async function saveAndShare(href, name) {
   const blob = await fetch(href).then((r) => r.blob());
   await shareUri(await writeCache(blob, name), name);
 }
+
+/**
+ * The rest alarm of the app; null in Chrome and in apps built before it.
+ * `ask`: may it show notifications? Asked once, at the first rest (it also rings without).
+ */
+const ASKED = "ai-pose-trainer.restAsked";
+export const restAlarm = isApp && P.RestAlarm ? {
+  set: (alarm) => P.RestAlarm.schedule(alarm),
+  cancel: () => P.RestAlarm.cancel().catch(() => {}),
+  test: (alarm) => P.RestAlarm.test(alarm),
+  async ask() {
+    try {
+      if (localStorage.getItem(ASKED)) return;
+      localStorage.setItem(ASKED, "1");
+      await P.RestAlarm.requestPermissions({ permissions: ["notifications"] });
+    } catch (_e) {
+      /* no notification, only the sound */
+    }
+  },
+} : null;
 
 /** Closing the share sheet is not an error. */
 async function shareUri(uri, name) {

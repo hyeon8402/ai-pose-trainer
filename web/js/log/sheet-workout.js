@@ -6,7 +6,7 @@ import { askConfirm } from "../ask.js";
 import { $, active, closeSheet, cur, persist, render, restText, setTab, state, toast } from "./core.js";
 import { showExercise } from "./exercise-info.js";
 import { moveExercise, openPicker } from "./picker.js";
-import { beep, startRest, stopRest } from "./rest.js";
+import { startRest, stopRest, testAlarm } from "./rest.js";
 import { saveRoutine } from "./routines.js";
 import { applySetRest, setMenuAction } from "./set-menu.js";
 import { finishWorkout, renameWorkout, repeatWorkout } from "./workout-actions.js";
@@ -81,7 +81,7 @@ export const workoutSheetActions = {
   "sm-rest": () => setMenuAction("sm-rest"),
   "sm-insert": () => setMenuAction("sm-insert"),
   "sm-delete": () => setMenuAction("sm-delete"),
-  "alarm-test": () => beep(),
+  "alarm-test": () => testAlarm(),
   "set-rest-one": () => applySetRest("one"),
   "set-rest-after": () => applySetRest("after"),
   "set-rest-clear": () => applySetRest("clear"),

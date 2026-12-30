@@ -2,6 +2,7 @@
  * Settings sheet, the sensor badge in the header and the AI coach text.
  */
 import { COACH_GOALS, COACH_WEEKS, coachReport } from "./coach.js";
+import { restAlarm } from "../native.js";
 import { ghConfig, ghReady } from "./ghbackup.js";
 import { deleteMedia, mediaIds } from "./media.js";
 import { allPhotos } from "./store.js";
@@ -22,8 +23,8 @@ function lastFileBackup() {
   return at ? `${agoText(at)} (${dateText(at)})` : "아직 없음";
 }
 const WHERE = () => (IN_APP() ? "이 앱에 저장" : "이 브라우저에 저장");
-const SOUND_NAME = { off: "소리 끔", low: "소리 작게", mid: "소리 보통", high: "소리 크게" };
-const soundKey = () => (state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : "off");
+const SOUND_NAME = { off: "소리 끔", vibrate: "진동만", low: "소리 작게", mid: "소리 보통", high: "소리 크게" };
+const soundKey = () => (state.data.settings.sound ? state.data.settings.alarmVolume ?? "high" : state.data.settings.alarmOff ? "off" : "vibrate");
 /** Calendar pictures no day points at any more (after 전체 교체 or 기록 삭제). */
 export async function dropLoosePhotos() {
   const used = new Set(allPhotos(state.data).map((p) => `d:${p.id}`));
@@ -50,12 +51,13 @@ export function openSettings(page = "list") {
       ${durationWheels(st.restSeconds)}
       <p class="legend">세트를 완료하면 이 시간만큼 휴식 타이머가 돌아요. 0분 00초로 두면 타이머를 꺼요. 지금 운동의 이번 휴식만 바꾸려면 운동 화면 아래 휴식 시간을 누르세요.</p>
       <div class="row between setting-line"><span>휴식 끝 알림 소리</span>
-        <span class="row" style="gap:6px"><select id="set-alarm" style="width:auto">${[["off", "끔"], ["low", "작게"], ["mid", "보통"], ["high", "크게"]]
+        <span class="row" style="gap:6px"><select id="set-alarm" style="width:auto">${[["off", "끔"], ["vibrate", "진동만"], ["low", "작게"], ["mid", "보통"], ["high", "크게"]]
           .map(([v, n]) => `<option value="${v}" ${soundKey() === v ? "selected" : ""}>${n}</option>`).join("")}</select>
         <button class="btn small" type="button" data-sheet="alarm-test">▶ 듣기</button></span></div>
-      <p class="legend">폰의 미디어 볼륨을 따라가요. 소리가 작으면 폰 옆 볼륨 버튼으로 미디어 볼륨도 올려 주세요.</p>
+      ${restAlarm ? `<p class="legend">폰의 <b>알람 음량</b>을 따라가요. 무음 모드여도 소리가 날 수 있으니 조용히 쓰려면 "진동만"을 골라 주세요.</p>
+      <p class="legend">화면이 꺼지거나 다른 앱에 있어도 폰이 직접 울려 주고, 알림을 누르면 하던 운동으로 돌아와요. 안 울리면 폰 설정 → 애플리케이션 → AI PT → 배터리를 "제한 없음"으로 바꿔 보세요.</p>` : `<p class="legend">폰의 미디어 볼륨을 따라가요. 소리가 작으면 폰 옆 볼륨 버튼으로 미디어 볼륨도 올려 주세요.</p>
       <label class="row between setting-line"><span>화면이 꺼져도 알림</span><input type="checkbox" class="toggle-switch" id="set-bg-alarm" ${st.bgAlarm !== false ? "checked" : ""}></label>
-      <p class="legend">휴식하는 동안 조용한 소리를 틀어 두는 방식이라, 화면이 꺼지거나 다른 앱에 있어도 알림이 울려요. 다른 앱에서 듣던 음악이 휴식 동안 멈추거나 작아질 수 있어요. 그게 불편하면 꺼 주세요.</p>
+      <p class="legend">휴식하는 동안 조용한 소리를 틀어 두는 방식이라, 화면이 꺼지거나 다른 앱에 있어도 알림이 울려요. 다른 앱에서 듣던 음악이 휴식 동안 멈추거나 작아질 수 있어요. 그게 불편하면 꺼 주세요.</p>`}
     </div>`);
     initWheels((t) => {
       state.data.settings.restSeconds = t;

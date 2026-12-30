@@ -1,0 +1,62 @@
+name: Android rest alarm check
+
+# Runs the real app in an Android emulator: the end of a rest must ring on time in the background,
+# with the screen off and with the app gone from memory. For branches named app-* that change it,
+# or by hand. No secrets. Android 17 (37) has its own rules for sound in the background.
+on:
+  push:
+    branches: ["app-*"]
+    paths:
+      - "android-app/**"
+      - "web/js/native.js"
+      - "web/js/log/rest.js"
+      - ".github/workflows/android-alarm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["35", "37.0"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build a debug app
+        working-directory: android-app
+        run: |
+          npm ci
+          npm run sync
+          cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E "system-images;android-3[67]" | cut -c1-110 | sort -u || true
+      - name: Ring it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          script: node android-app/scripts/alarm-check.mjs android-app/android/app/build/outputs/apk/debug/app-debug.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.api }}
+          path: shots
+          if-no-files-found: ignore

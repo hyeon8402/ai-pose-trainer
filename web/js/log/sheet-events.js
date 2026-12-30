@@ -8,7 +8,7 @@ import { keepFormName, motionRows, onFormOption, onMediaChosen, openExerciseForm
 import { setGym } from "./gyms.js";
 import { renderManageFilters, renderManageList, toggleFolderExercise } from "./manage.js";
 import { addExercise, renderPickFilters, renderPickList, togglePick } from "./picker.js";
-import { beep } from "./rest.js";
+import { refreshAlarm, testAlarm } from "./rest.js";
 import { ghRestore, importBackup } from "./restore.js";
 import { openRoutineEditor } from "./routines.js";
 import { menuSet } from "./set-menu.js";
@@ -209,10 +209,13 @@ sheetBody.addEventListener("input", (event) => {
   }
   if (event.target.id === "set-alarm") {
     const v = event.target.value;
-    state.data.settings.sound = v !== "off";
-    if (v !== "off") state.data.settings.alarmVolume = v;
+    const loud = ["low", "mid", "high"].includes(v);
+    state.data.settings.sound = loud;
+    state.data.settings.alarmOff = v === "off";
+    if (loud) state.data.settings.alarmVolume = v;
     persist(true);
-    beep();
+    refreshAlarm();
+    testAlarm();
   }
 });
 sheetBody.addEventListener("change", (event) => {
