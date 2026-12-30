@@ -2,7 +2,7 @@ name: Android rest alarm check
 
 # Runs the real app in an Android emulator: the end of a rest must ring on time in the background,
 # with the screen off and with the app gone from memory. For branches named app-* that change it,
-# or by hand. No secrets. Android 17 (37) has its own rules for sound in the background.
+# or by hand. No secrets. Android 17 (API 37) has its own rules for sound in the background.
 on:
   push:
     branches: ["app-*"]
