@@ -72,6 +72,11 @@ const rings = (r) => r.late !== null && r.late > -0.5 && r.late < 2 && r.played 
 process.on("exit", (code) => code && console.log(adb("logcat", "-d", "-t", "600").split("\n").filter((l) => /RestAlarm|Capacitor|AndroidRuntime|AudioHardening|hardening|AS\.|ANR/i.test(l)).slice(-60).join("\n")));
 console.log(`Android ${sh("getprop ro.build.version.release")} (API ${sh("getprop ro.build.version.sdk")})`);
 adb("install", "-r", apk);
+// no internet: with it the app would fetch the published screens and test those
+sh("cmd connectivity airplane-mode enable");
+sh("svc wifi disable");
+sh("svc data disable");
+await wait(3000);
 sh("cmd media_session volume --stream 4 --set 6 || true");
 launch();
 let run = await attach();
