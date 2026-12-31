@@ -80,11 +80,15 @@ const now = `Date.now()`;
 await run(`localStorage.setItem("ai-pose-trainer.appWelcome", "1"); localStorage.setItem("workout-log-v1", JSON.stringify({ customExercises: [], folders: [], routines: [], body: [], days: {}, settings: { restSeconds: 20 },
   workouts: [{ id: "w1", start: ${now} - 6e5, end: null, title: "가슴", rating: null, note: "", exercises: [{ exId: "bench", sets: [1, 2, 3, 4].map(() => ({ kg: 60, reps: 8, done: false })) }] }] }));
   localStorage.setItem("ai-pose-trainer.focus", JSON.stringify({ id: "w1", i: 0 })); return 1;`);
-// through a fresh start: the page would write its own data over it
-sh(`am force-stop ${APP}`);
-launch();
-run = await attach();
-await wait(4000);
+// opened again with that workout (the page may not write its own data over it on the way out)
+await run(`Storage.prototype.setItem = () => {}; setTimeout(() => location.reload(), 50); return 1;`);
+let ready = false;
+for (let i = 0; i < 20 && !ready; i++) {
+  await wait(1000);
+  ready = await run(`return Boolean(document.querySelector(".dock-go"));`).catch(() => false);
+}
+check("시험용 운동이 열림", ready);
+await wait(2000);
 
 // 1. the first rest asks for the notification
 adb("logcat", "-c");
