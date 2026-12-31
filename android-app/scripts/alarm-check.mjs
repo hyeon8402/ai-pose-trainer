@@ -44,13 +44,17 @@ const launch = () => sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`
 const front = () => /mResumedActivity|topResumedActivity/.test(sh("dumpsys activity activities")) && sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
 /** Tap the button with this text or id on the phone's own screens. */
 async function tap(re) {
-  for (let i = 0; i < 10; i++) {
-    sh("uiautomator dump /sdcard/ui.xml");
-    const node = sh("cat /sdcard/ui.xml").split("<node ").find((x) => re.test(x));
-    const m = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  let seen = "";
+  for (let i = 0; i < 25; i++) {
+    try {
+      sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml");
+      seen = sh("cat /sdcard/ui.xml");
+    } catch (_e) { /* something on the screen keeps moving: once more */ }
+    const m = seen.split("<node ").find((x) => re.test(x))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
     if (m) return sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`), true;
     await wait(1000);
   }
+  console.log("    on the screen:", [...seen.matchAll(/text="([^"]+)"/g)].map((x) => x[1]).join(" / ").slice(0, 400));
   return false;
 }
 const log = () => adb("logcat", "-d", "-v", "epoch", "-s", "RestAlarm:*").split("\n").filter((l) => /RestAlarm/.test(l));
@@ -76,21 +80,25 @@ adb("install", "-r", apk);
 sh("cmd connectivity airplane-mode enable");
 sh("svc wifi disable");
 sh("svc data disable");
-await wait(3000);
+sh("settings put global hide_error_dialogs 1"); // a slow emulator: "System UI isn't responding"
+await wait(20000);
 sh("cmd media_session volume --stream 4 --set 6 || true");
 launch();
 let run = await attach();
 await wait(3000);
-const now = `Date.now()`;
-await run(`localStorage.setItem("ai-pose-trainer.appWelcome", "1"); localStorage.setItem("workout-log-v1", JSON.stringify({ customExercises: [], folders: [], routines: [], body: [], days: {}, settings: { restSeconds: 20 },
-  workouts: [{ id: "w1", start: ${now} - 6e5, end: null, title: "가슴", rating: null, note: "", exercises: [{ exId: "bench", sets: [1, 2, 3, 4].map(() => ({ kg: 60, reps: 8, done: false })) }] }] }));
-  localStorage.setItem("ai-pose-trainer.focus", JSON.stringify({ id: "w1", i: 0 })); return 1;`);
-// opened again with that workout (the page may not write its own data over it on the way out)
-await run(`Storage.prototype.setItem = () => {}; setTimeout(() => location.reload(), 50); return 1;`);
+// opened again with a workout (the page may not write its own data over it on the way out)
 let ready = false;
-for (let i = 0; i < 20 && !ready; i++) {
-  await wait(1000);
-  ready = await run(`return Boolean(document.querySelector(".dock-go"));`).catch(() => false);
+for (let n = 0; n < 4 && !ready; n++) {
+  await run(`const now = Date.now(); localStorage.setItem("ai-pose-trainer.appWelcome", "1");
+    localStorage.setItem("workout-log-v1", JSON.stringify({ customExercises: [], folders: [], routines: [], body: [], days: {}, settings: { restSeconds: 20 },
+      workouts: [{ id: "w1", start: now - 6e5, end: null, title: "가슴", rating: null, note: "", exercises: [{ exId: "bench", sets: [1, 2, 3, 4].map(() => ({ kg: 60, reps: 8, done: false })) }] }] }));
+    localStorage.setItem("ai-pose-trainer.focus", JSON.stringify({ id: "w1", i: 0 }));
+    Storage.prototype.setItem = () => {}; setTimeout(() => location.reload(), 50); return 1;`);
+  for (let i = 0; i < 20 && !ready; i++) {
+    await wait(1000);
+    ready = await run(`return document.readyState === "complete" && Boolean(document.querySelector(".dock-go"));`).catch(() => false);
+  }
+  if (!ready) console.log("   ", await run(`return location.href + " · " + document.body.innerText.slice(0, 300);`).catch((e) => e.message));
 }
 check("시험용 운동이 열림", ready);
 await wait(2000);
@@ -103,6 +111,7 @@ await wait(2500);
 shot("1-permission");
 check("첫 휴식에 알림 허락을 물어봄", /permissioncontroller/.test(front()), front());
 check("허락 누르기", await tap(/permission_allow_button"/));
+sh(`pm grant ${APP} android.permission.POST_NOTIFICATIONS`); // for the rest of the checks, if the tap missed
 await wait(1000);
 check("정확한 알람으로 맡겨짐", /io\.github\.hyeon8402\.aipt/.test(sh("dumpsys alarm")) && /RestAlarmReceiver/.test(sh("dumpsys alarm")));
 let r = await rang(t0, 20);
