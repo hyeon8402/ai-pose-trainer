@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.Log;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -76,6 +77,7 @@ public class RestAlarmPlugin extends Plugin {
             call.reject("정확한 알람을 쓸 수 없어요", "NOT_ALLOWED");
             return;
         }
+        Log.i("RestAlarm", "set, in " + inMs.longValue() + " ms, exact: " + exact);
         JSObject r = new JSObject();
         r.put("exact", exact);
         r.put("notify", ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).areNotificationsEnabled());
@@ -89,6 +91,7 @@ public class RestAlarmPlugin extends Plugin {
         ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(pending(c, null));
         RestAlarmReceiver.clear(c);
         RestAlarmSound.stop();
+        Log.i("RestAlarm", "cancelled");
         call.resolve();
     }
 
